@@ -338,7 +338,7 @@
         </div>
         <!-- Fila 2: Equipos con subtotales (generada por JS) -->
         <div class="enc-row2" id="enc-row2"></div>
-        <!-- Fila 3: Operadores + Mininco + Dif (generada por JS) -->
+        <!-- Fila 3: Operadores + [Producción] Total CA|Vol.Portal|Dif.CA vs Portal + [Cumplimiento] Vol.Ofertado|Dif.vs Oferta|Cumpl.% (generada por JS) -->
         <div class="enc-row3" id="enc-row3"></div>
         <!-- Totales -->
         <div class="totales-bar" id="totales-bar"></div>
@@ -812,10 +812,10 @@ function actualizarTabla(){
   const dTc=difTot>=0?"dp":"dn";
   const difTotStr2=haCA&&haMN?(difTot>=0?"+":"")+fmt(difTot):"—";
 
-  // Grid template: 90px día | 1fr por operador | 110px TotalCA | 95px VolOfertado | 110px Mininco | 110px Dif
+  // Grid template: 90px día | 1fr por operador | [Producción] TotalCA | Vol.Portal | Dif.CA vs Portal | [Cumplimiento] Vol.Ofertado | Dif.vs Oferta | Cumpl.%
   let gtc="90px";
   equipos.forEach(eq=>{ opsXeq[eq].forEach(()=>{ gtc+=" minmax(90px,1fr)"; }); });
-  gtc+=" 110px 95px 110px 110px";
+  gtc+=" 110px 105px 120px 100px 115px 105px";
   const hasVM=Object.keys(S.datosVM).length>0;
 
   // ─── ENCABEZADO ──────────────────────────────────────────────────
@@ -839,23 +839,33 @@ function actualizarTabla(){
       <span class="enc-eq-sub" style="color:${c.txt}">${sub} m³</span>
     </div>`;
   });
-  r2html+=`<div class="enc-eq-cell" style="background:${CA_COLOR.bg}">
+  // Grupo Producción
+  r2html+=`<div class="enc-eq-cell" style="background:${CA_COLOR.bg};border-left:3px solid ${CA_COLOR.txt}">
     <span class="enc-eq-name" style="color:${CA_COLOR.txt}">Total CA</span>
     <span class="enc-eq-sub" style="color:${CA_COLOR.txt}">${haCA?fmt(tCA)+" m³":""}</span>
   </div>`;
-  r2html+=`<div class="enc-eq-cell" style="background:#4a3000">
-    <span class="enc-eq-name" style="color:#ffe082">Vol. Ofertado</span>
-    <span class="enc-eq-sub" style="color:#ffe082"></span>
-  </div>`;
   r2html+=`<div class="enc-eq-cell" style="background:${MN_COLOR.bg}">
-    <span class="enc-eq-name" style="color:${MN_COLOR.txt}">Mininco</span>
+    <span class="enc-eq-name" style="color:${MN_COLOR.txt}">Vol. Portal</span>
     <span class="enc-eq-sub" style="color:${MN_COLOR.txt}">${haMN?fmt0(tMN)+" m³":""}</span>
   </div>`;
   const difClr=difTot>=0?"#a8f8a8":"#f8a8a8";
-  const difTotLabel=haCA&&haMN?(difTot>=0?"+":"")+fmt(difTot)+" m³":"";
+  const difTotLabel=haCA&&haMN?(difTot>=0?"+":"")+fmt0(difTot)+" m³":"";
   r2html+=`<div class="enc-eq-cell" style="background:#1a3a1a">
-    <span class="enc-eq-name" style="color:${difClr}">Diferencia</span>
+    <span class="enc-eq-name" style="color:${difClr}">Dif. CA vs Portal</span>
     <span class="enc-eq-sub" style="color:${difClr}">${difTotLabel}</span>
+  </div>`;
+  // Grupo Cumplimiento
+  r2html+=`<div class="enc-eq-cell" style="background:#4a3000;border-left:3px solid #ffc107">
+    <span class="enc-eq-name" style="color:#ffe082">Vol. Ofertado</span>
+    <span class="enc-eq-sub" style="color:#ffe082"></span>
+  </div>`;
+  r2html+=`<div class="enc-eq-cell" style="background:#3a2800">
+    <span class="enc-eq-name" style="color:#ffd54f">Dif. vs Oferta</span>
+    <span class="enc-eq-sub" style="color:#ffd54f"></span>
+  </div>`;
+  r2html+=`<div class="enc-eq-cell" style="background:#2d2000">
+    <span class="enc-eq-name" style="color:#ffc107">Cumpl. Oferta %</span>
+    <span class="enc-eq-sub" style="color:#ffc107"></span>
   </div>`;
   row2.innerHTML=r2html;
 
@@ -870,10 +880,14 @@ function actualizarTabla(){
       r3html+=`<div class="enc-op-th" style="background:${c.hdr};color:${c.txt}">${apellido}</div>`;
     });
   });
-  r3html+=`<div class="enc-op-th" style="background:${CA_COLOR.hdr};color:${CA_COLOR.txt}">Total m³</div>`;
-  r3html+=`<div class="enc-op-th" style="background:#4a3000;color:#ffe082">Ofertado</div>`;
-  r3html+=`<div class="enc-op-th" style="background:${MN_COLOR.hdr};color:${MN_COLOR.txt}">Vol. m³</div>`;
-  r3html+=`<div class="enc-op-th" style="background:#0f2310;color:rgba(255,255,255,.5)">Dif. m³</div>`;
+  // Grupo Producción
+  r3html+=`<div class="enc-op-th" style="background:${CA_COLOR.hdr};color:${CA_COLOR.txt};border-left:3px solid ${CA_COLOR.txt}">Total m³</div>`;
+  r3html+=`<div class="enc-op-th" style="background:${MN_COLOR.hdr};color:${MN_COLOR.txt}">Vol. Portal</div>`;
+  r3html+=`<div class="enc-op-th" style="background:#0f2310;color:rgba(255,255,255,.5)">Dif. CA vs Portal</div>`;
+  // Grupo Cumplimiento
+  r3html+=`<div class="enc-op-th" style="background:#4a3000;color:#ffe082;border-left:3px solid #ffc107">Vol. Ofertado</div>`;
+  r3html+=`<div class="enc-op-th" style="background:#3a2800;color:#ffd54f">Dif. vs Oferta</div>`;
+  r3html+=`<div class="enc-op-th" style="background:#2d2000;color:#ffc107">Cumpl. %</div>`;
   row3.innerHTML=r3html;
 
   // TOTALES BAR
@@ -887,10 +901,21 @@ function actualizarTabla(){
       totHtml+=`<div class="tot-cell" style="background:${c.hdr};color:${c.txt}">${fmt(Math.round(s*1000)/1000)}</div>`;
     });
   });
-  totHtml+=`<div class="tot-cell" style="background:${CA_COLOR.hdr};color:${CA_COLOR.txt}">${haCA?fmt(tCA):"—"}</div>`;
-  totHtml+=`<div class="tot-cell" style="background:#4a3000;color:#ffe082">—</div>`;
+  // Grupo Producción
+  totHtml+=`<div class="tot-cell" style="background:${CA_COLOR.hdr};color:${CA_COLOR.txt};border-left:3px solid ${CA_COLOR.txt}">${haCA?fmt(tCA):"—"}</div>`;
   totHtml+=`<div class="tot-cell" style="background:${MN_COLOR.hdr};color:${MN_COLOR.txt}">${haMN?fmt0(tMN):"—"}</div>`;
-  totHtml+=`<div class="tot-cell" style="background:#0f2310;color:${difClr}">${difTotStr2}</div>`;
+  const difTotStr2b=haCA&&haMN?(difTot>=0?"+":"")+fmt0(difTot):"—";
+  const difTotClr2=difTot>=0?"#a8f8a8":"#f8a8a8";
+  totHtml+=`<div class="tot-cell" style="background:#0f2310;color:${difTotClr2}">${difTotStr2b}</div>`;
+  // Grupo Cumplimiento
+  const vmTot=Object.values(S.datosVM).reduce((s,v)=>s+v,0);
+  const difVOTot=haCA&&vmTot>0?Math.round(tCA-vmTot):null;
+  const cumplTot=haCA&&vmTot>0?Math.round((tCA/vmTot)*1000)/10:null;
+  const dvoTotClr=difVOTot===null?"#ffd54f":difVOTot>=0?"#64b5f6":"#ef9a9a";
+  const cumplTotClr=cumplTot===null?"#ffd54f":cumplTot>=100?"#64b5f6":"#ef9a9a";
+  totHtml+=`<div class="tot-cell" style="background:#4a3000;color:#ffe082;border-left:3px solid #ffc107">${vmTot>0?fmt0(vmTot):"—"}</div>`;
+  totHtml+=`<div class="tot-cell" style="background:#3a2800;color:${dvoTotClr}">${difVOTot!==null?(difVOTot>=0?"+":"")+fmt0(difVOTot):"—"}</div>`;
+  totHtml+=`<div class="tot-cell" style="background:#2d2000;color:${cumplTotClr}">${cumplTot!==null?cumplTot.toLocaleString("es-CL",{minimumFractionDigits:1,maximumFractionDigits:1})+"%":"—"}</div>`;
   totBar.innerHTML=totHtml;
 
   // ─── FILAS DE DATOS (display:grid, mismo gtc) ────────────────────
@@ -915,17 +940,27 @@ function actualizarTabla(){
         cells+=`<div class="data-cell" style="background:${c.bgL};color:${c.bg}">${v!==null?fmt(v):'<span style="color:#ccc">—</span>'}</div>`;
       });
     });
-    // Total CA = suma de todos los operadores de todos los equipos ese día
     const vTotCA = vCA;  // vCA ya es la suma total del día
-    cells+=`<div class="data-cell" style="background:${CA_COLOR.bgL};color:${CA_COLOR.bg};font-weight:700">${vTotCA!==null?fmt(vTotCA):'<span style="color:#ccc">—</span>'}</div>`;
-    // Vol. Ofertado (meta diaria desde config_volumen_meta)
-    const vVM=S.datosVM[dia]??null;
-    cells+=`<div class="data-cell" style="background:rgba(74,48,0,.12);color:#7a5000;font-weight:600">${vVM!==null&&vVM>0?fmt0(vVM):'<span style="color:#ccc">—</span>'}</div>`;
+    // ── GRUPO PRODUCCIÓN ──────────────────────────────────────────
+    cells+=`<div class="data-cell" style="background:${CA_COLOR.bgL};color:${CA_COLOR.bg};font-weight:700;border-left:3px solid ${CA_COLOR.bg}">${vTotCA!==null?fmt(vTotCA):'<span style="color:#ccc">—</span>'}</div>`;
+    // Vol. Portal (antes Mininco)
     cells+=`<div class="data-cell mn" style="background:${MN_COLOR.bgL}">${vMN!==null?fmt0(vMN)+manuTag:'<span style="color:#ccc">—</span>'}</div>`;
-    // Diferencia = Total CA - Mininco
-    const difCA=(vTotCA!==null&&vMN!==null)?Math.round((vTotCA-vMN)*1000)/1000:null;
+    // Dif. CA vs Portal
+    const difCA=(vTotCA!==null&&vMN!==null)?Math.round(vTotCA-vMN):null;
     const dcCA=difCA===null?"mt":difCA>=0?"dp":"dn";
-    cells+=`<div class="data-cell ${dcCA}">${difCA!==null?(difCA>=0?"+":"")+fmt(difCA):"—"}</div>`;
+    cells+=`<div class="data-cell ${dcCA}">${difCA!==null?(difCA>=0?"+":"")+fmt0(difCA):"—"}</div>`;
+    // ── GRUPO CUMPLIMIENTO ────────────────────────────────────────
+    const vVM=S.datosVM[dia]??null;
+    cells+=`<div class="data-cell" style="background:rgba(74,48,0,.12);color:#7a5000;font-weight:600;border-left:3px solid #ffc107">${vVM!==null&&vVM>0?fmt0(vVM):'<span style="color:#ccc">—</span>'}</div>`;
+    // Dif. vs Oferta = Total CA - Vol.Ofertado
+    const difVO=(vTotCA!==null&&vVM!==null&&vVM>0)?Math.round(vTotCA-vVM):null;
+    const dvoPosClr="#1565c0"; const dvoNegClr="#c62828";
+    const dvoClr=difVO===null?"#999":difVO>=0?dvoPosClr:dvoNegClr;
+    cells+=`<div class="data-cell" style="color:${dvoClr};font-weight:700">${difVO!==null?(difVO>=0?"+":"")+fmt0(difVO):'<span style="color:#ccc">—</span>'}</div>`;
+    // Cumpl. Oferta %
+    const cumpl=(vTotCA!==null&&vVM!==null&&vVM>0)?Math.round((vTotCA/vVM)*1000)/10:null;
+    const cumplClr=cumpl===null?"#999":cumpl>=100?"#1565c0":"#c62828";
+    cells+=`<div class="data-cell" style="color:${cumplClr};font-weight:700;text-align:center;justify-content:center">${cumpl!==null?cumpl.toLocaleString("es-CL",{minimumFractionDigits:1,maximumFractionDigits:1})+"%":'<span style="color:#ccc">—</span>'}</div>`;
     row.innerHTML=cells;
     container.appendChild(row);
   }
