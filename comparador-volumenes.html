@@ -127,10 +127,12 @@
       --eq-dif:#1b5e20;--eq-dif-l:rgba(27,94,32,.2);              /* dif */
     }
 
+    /* Contenedor de scroll horizontal compartido encabezado + datos */
+    .tabla-scroll{overflow-x:auto;box-shadow:0 1px 4px rgba(0,0,0,.06);border-radius:var(--rl)}
     /* ENCABEZADO JERÁRQUICO — TODO display:grid para alineación perfecta */
     .enc-wrap{
       border:1px solid var(--border);border-radius:var(--rl) var(--rl) 0 0;
-      overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.06);
+      overflow:visible;min-width:max-content;
     }
     /* fila 1: Línea */
     .enc-row1{background:#0f2310;display:flex;align-items:center;padding:8px 14px;border-bottom:1px solid rgba(255,255,255,.1)}
@@ -161,7 +163,7 @@
     .pill.mn{background:var(--mn-bg);color:var(--mn);border:1px solid rgba(26,122,184,.2)}
     .pill.dp{background:var(--pos-bg);color:var(--pos);border:1px solid rgba(26,122,26,.2)}
     .pill.dn{background:var(--neg-bg);color:var(--neg);border:1px solid rgba(192,57,43,.2)}
-    .tw{background:var(--surface);border:1px solid var(--border);border-top:none;border-radius:0 0 var(--rl) var(--rl);overflow-x:auto;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+    .tw{background:var(--surface);border:1px solid var(--border);border-top:none;border-radius:0 0 var(--rl) var(--rl);overflow-x:visible;min-width:max-content;box-shadow:none}
     /* Filas de datos como grid igual que encabezado */
     .data-row{display:grid;border-bottom:1px solid #ddeedd;transition:background .1s}
     .data-row:last-child{border-bottom:none}
@@ -329,26 +331,29 @@
 
     <!-- ZONA CAPTURADA para imagen/PDF -->
     <div id="zona-tabla">
-      <!-- ENCABEZADO JERÁRQUICO -->
-      <div class="enc-wrap" id="enc-wrap" style="display:none">
-        <!-- Fila 1: Línea + total línea -->
-        <div class="enc-row1">
-          <span class="enc-linea-txt" id="enc-linea-txt">—</span>
-          <span class="enc-linea-tot" id="enc-linea-tot"></span>
+      <!-- Contenedor scroll horizontal unificado (encabezado + datos se mueven juntos) -->
+      <div class="tabla-scroll" id="tabla-scroll">
+        <!-- ENCABEZADO JERÁRQUICO -->
+        <div class="enc-wrap" id="enc-wrap" style="display:none">
+          <!-- Fila 1: Línea + total línea -->
+          <div class="enc-row1">
+            <span class="enc-linea-txt" id="enc-linea-txt">—</span>
+            <span class="enc-linea-tot" id="enc-linea-tot"></span>
+          </div>
+          <!-- Fila 2: Equipos con subtotales (generada por JS) -->
+          <div class="enc-row2" id="enc-row2"></div>
+          <!-- Fila 3: Operadores + [Producción] Total CA|Vol.Portal|Dif.CA vs Portal + [Cumplimiento] Vol.Ofertado|Dif.vs Oferta|Cumpl.% (generada por JS) -->
+          <div class="enc-row3" id="enc-row3"></div>
+          <!-- Totales -->
+          <div class="totales-bar" id="totales-bar"></div>
         </div>
-        <!-- Fila 2: Equipos con subtotales (generada por JS) -->
-        <div class="enc-row2" id="enc-row2"></div>
-        <!-- Fila 3: Operadores + [Producción] Total CA|Vol.Portal|Dif.CA vs Portal + [Cumplimiento] Vol.Ofertado|Dif.vs Oferta|Cumpl.% (generada por JS) -->
-        <div class="enc-row3" id="enc-row3"></div>
-        <!-- Totales -->
-        <div class="totales-bar" id="totales-bar"></div>
-      </div>
 
-      <div class="tw">
-        <div id="data-rows">
-          <div class="empty">
-            <span class="ei">📊</span>
-            <p>Carga los datos de Corte Alto y el Excel del portal Mininco<br>para ver la comparación diaria.</p>
+        <div class="tw">
+          <div id="data-rows">
+            <div class="empty">
+              <span class="ei">📊</span>
+              <p>Carga los datos de Corte Alto y el Excel del portal Mininco<br>para ver la comparación diaria.</p>
+            </div>
           </div>
         </div>
       </div>
@@ -876,8 +881,10 @@ function actualizarTabla(){
   equipos.forEach((eq,i)=>{
     const c=EQ_COLORS[i%EQ_COLORS.length];
     opsXeq[eq].forEach(op=>{
-      const apellido=op.split(" ").slice(-1)[0];
-      r3html+=`<div class="enc-op-th" style="background:${c.hdr};color:${c.txt}">${apellido}</div>`;
+      // Inicial + Apellido: "Sebastian Riquelme" → "S. Riquelme"
+      const partes=op.trim().split(/\s+/);
+      const etiq=partes.length>=2?partes[0][0].toUpperCase()+". "+partes.slice(1).join(" "):op;
+      r3html+=`<div class="enc-op-th" style="background:${c.hdr};color:${c.txt}">${etiq}</div>`;
     });
   });
   // Grupo Producción
@@ -904,18 +911,18 @@ function actualizarTabla(){
   // Grupo Producción
   totHtml+=`<div class="tot-cell" style="background:${CA_COLOR.hdr};color:${CA_COLOR.txt};border-left:3px solid ${CA_COLOR.txt}">${haCA?fmt(tCA):"—"}</div>`;
   totHtml+=`<div class="tot-cell" style="background:${MN_COLOR.hdr};color:${MN_COLOR.txt}">${haMN?fmt0(tMN):"—"}</div>`;
-  const difTotStr2b=haCA&&haMN?(difTot>=0?"+":"")+fmt0(difTot):"—";
-  const difTotClr2=difTot>=0?"#a8f8a8":"#f8a8a8";
+  const difTotStr2b=haCA&&haMN?(difTot===0?"0":(difTot>0?"+":"")+fmt0(difTot)):"—";
+  const difTotClr2=difTot>0?"#a8f8a8":difTot<0?"#f8a8a8":"#e0e0e0";
   totHtml+=`<div class="tot-cell" style="background:#0f2310;color:${difTotClr2}">${difTotStr2b}</div>`;
   // Grupo Cumplimiento
   const vmTot=Object.values(S.datosVM).reduce((s,v)=>s+v,0);
   const difVOTot=haCA&&vmTot>0?Math.round(tCA-vmTot):null;
-  const cumplTot=haCA&&vmTot>0?Math.round((tCA/vmTot)*1000)/10:null;
-  const dvoTotClr=difVOTot===null?"#ffd54f":difVOTot>=0?"#64b5f6":"#ef9a9a";
-  const cumplTotClr=cumplTot===null?"#ffd54f":cumplTot>=100?"#64b5f6":"#ef9a9a";
+  const cumplTot=haCA&&vmTot>0?Math.round((tCA/vmTot)*100):null;
+  const dvoTotClr=difVOTot===null?"#ffd54f":difVOTot>0?"#64b5f6":difVOTot<0?"#ef9a9a":"#e0e0e0";
+  const cumplTotClr=cumplTot===null?"#ffd54f":cumplTot>=98?"#64b5f6":"#ef9a9a";
   totHtml+=`<div class="tot-cell" style="background:#4a3000;color:#ffe082;border-left:3px solid #ffc107">${vmTot>0?fmt0(vmTot):"—"}</div>`;
-  totHtml+=`<div class="tot-cell" style="background:#3a2800;color:${dvoTotClr}">${difVOTot!==null?(difVOTot>=0?"+":"")+fmt0(difVOTot):"—"}</div>`;
-  totHtml+=`<div class="tot-cell" style="background:#2d2000;color:${cumplTotClr}">${cumplTot!==null?cumplTot.toLocaleString("es-CL",{minimumFractionDigits:1,maximumFractionDigits:1})+"%":"—"}</div>`;
+  totHtml+=`<div class="tot-cell" style="background:#3a2800;color:${dvoTotClr}">${difVOTot!==null?(difVOTot===0?"0":(difVOTot>0?"+":"")+fmt0(difVOTot)):"—"}</div>`;
+  totHtml+=`<div class="tot-cell" style="background:#2d2000;color:${cumplTotClr}">${cumplTot!==null?cumplTot+"%":"—"}</div>`;
   totBar.innerHTML=totHtml;
 
   // ─── FILAS DE DATOS (display:grid, mismo gtc) ────────────────────
@@ -947,20 +954,22 @@ function actualizarTabla(){
     cells+=`<div class="data-cell mn" style="background:${MN_COLOR.bgL}">${vMN!==null?fmt0(vMN)+manuTag:'<span style="color:#ccc">—</span>'}</div>`;
     // Dif. CA vs Portal
     const difCA=(vTotCA!==null&&vMN!==null)?Math.round(vTotCA-vMN):null;
-    const dcCA=difCA===null?"mt":difCA>=0?"dp":"dn";
-    cells+=`<div class="data-cell ${dcCA}">${difCA!==null?(difCA>=0?"+":"")+fmt0(difCA):"—"}</div>`;
+    const dcCA=difCA===null?"mt":difCA>0?"dp":difCA<0?"dn":"mt";
+    const difCAstr=difCA===null?"—":difCA===0?"0":((difCA>0?"+":"")+fmt0(difCA));
+    cells+=`<div class="data-cell ${dcCA}">${difCAstr}</div>`;
     // ── GRUPO CUMPLIMIENTO ────────────────────────────────────────
     const vVM=S.datosVM[dia]??null;
     cells+=`<div class="data-cell" style="background:rgba(74,48,0,.12);color:#7a5000;font-weight:600;border-left:3px solid #ffc107">${vVM!==null&&vVM>0?fmt0(vVM):'<span style="color:#ccc">—</span>'}</div>`;
     // Dif. vs Oferta = Total CA - Vol.Ofertado
     const difVO=(vTotCA!==null&&vVM!==null&&vVM>0)?Math.round(vTotCA-vVM):null;
     const dvoPosClr="#1565c0"; const dvoNegClr="#c62828";
-    const dvoClr=difVO===null?"#999":difVO>=0?dvoPosClr:dvoNegClr;
-    cells+=`<div class="data-cell" style="color:${dvoClr};font-weight:700">${difVO!==null?(difVO>=0?"+":"")+fmt0(difVO):'<span style="color:#ccc">—</span>'}</div>`;
+    const dvoClr=difVO===null?"#999":difVO>0?dvoPosClr:difVO<0?dvoNegClr:"#999";
+    const difVOstr=difVO===null?null:difVO===0?"0":((difVO>0?"+":"")+fmt0(difVO));
+    cells+=`<div class="data-cell" style="color:${dvoClr};font-weight:700">${difVOstr!==null?difVOstr:'<span style="color:#ccc">—</span>'}</div>`;
     // Cumpl. Oferta %
-    const cumpl=(vTotCA!==null&&vVM!==null&&vVM>0)?Math.round((vTotCA/vVM)*1000)/10:null;
-    const cumplClr=cumpl===null?"#999":cumpl>=100?"#1565c0":"#c62828";
-    cells+=`<div class="data-cell" style="color:${cumplClr};font-weight:700;text-align:center;justify-content:center">${cumpl!==null?cumpl.toLocaleString("es-CL",{minimumFractionDigits:1,maximumFractionDigits:1})+"%":'<span style="color:#ccc">—</span>'}</div>`;
+    const cumpl=(vTotCA!==null&&vVM!==null&&vVM>0)?Math.round((vTotCA/vVM)*100):null;
+    const cumplClr=cumpl===null?"#999":cumpl>=98?"#1565c0":"#c62828";
+    cells+=`<div class="data-cell" style="color:${cumplClr};font-weight:700;text-align:center;justify-content:center">${cumpl!==null?cumpl+"%":'<span style="color:#ccc">—</span>'}</div>`;
     row.innerHTML=cells;
     container.appendChild(row);
   }
