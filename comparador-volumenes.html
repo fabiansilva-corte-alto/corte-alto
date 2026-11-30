@@ -849,7 +849,7 @@ function actualizarTabla(){
   </div>`;
   r2html+=`<div class="enc-eq-cell" style="background:${MN_COLOR.bg}">
     <span class="enc-eq-name" style="color:${MN_COLOR.txt}">Mininco</span>
-    <span class="enc-eq-sub" style="color:${MN_COLOR.txt}">${haMN?fmt(tMN)+" m³":""}</span>
+    <span class="enc-eq-sub" style="color:${MN_COLOR.txt}">${haMN?fmt0(tMN)+" m³":""}</span>
   </div>`;
   const difClr=difTot>=0?"#a8f8a8":"#f8a8a8";
   const difTotLabel=haCA&&haMN?(difTot>=0?"+":"")+fmt(difTot)+" m³":"";
@@ -889,7 +889,7 @@ function actualizarTabla(){
   });
   totHtml+=`<div class="tot-cell" style="background:${CA_COLOR.hdr};color:${CA_COLOR.txt}">${haCA?fmt(tCA):"—"}</div>`;
   totHtml+=`<div class="tot-cell" style="background:#4a3000;color:#ffe082">—</div>`;
-  totHtml+=`<div class="tot-cell" style="background:${MN_COLOR.hdr};color:${MN_COLOR.txt}">${haMN?fmt(tMN):"—"}</div>`;
+  totHtml+=`<div class="tot-cell" style="background:${MN_COLOR.hdr};color:${MN_COLOR.txt}">${haMN?fmt0(tMN):"—"}</div>`;
   totHtml+=`<div class="tot-cell" style="background:#0f2310;color:${difClr}">${difTotStr2}</div>`;
   totBar.innerHTML=totHtml;
 
@@ -920,8 +920,8 @@ function actualizarTabla(){
     cells+=`<div class="data-cell" style="background:${CA_COLOR.bgL};color:${CA_COLOR.bg};font-weight:700">${vTotCA!==null?fmt(vTotCA):'<span style="color:#ccc">—</span>'}</div>`;
     // Vol. Ofertado (meta diaria desde config_volumen_meta)
     const vVM=S.datosVM[dia]??null;
-    cells+=`<div class="data-cell" style="background:rgba(74,48,0,.12);color:#7a5000;font-weight:600">${vVM!==null&&vVM>0?fmt(vVM):'<span style="color:#ccc">—</span>'}</div>`;
-    cells+=`<div class="data-cell mn" style="background:${MN_COLOR.bgL}">${vMN!==null?fmt(vMN)+manuTag:'<span style="color:#ccc">—</span>'}</div>`;
+    cells+=`<div class="data-cell" style="background:rgba(74,48,0,.12);color:#7a5000;font-weight:600">${vVM!==null&&vVM>0?fmt0(vVM):'<span style="color:#ccc">—</span>'}</div>`;
+    cells+=`<div class="data-cell mn" style="background:${MN_COLOR.bgL}">${vMN!==null?fmt0(vMN)+manuTag:'<span style="color:#ccc">—</span>'}</div>`;
     // Diferencia = Total CA - Mininco
     const difCA=(vTotCA!==null&&vMN!==null)?Math.round((vTotCA-vMN)*1000)/1000:null;
     const dcCA=difCA===null?"mt":difCA>=0?"dp":"dn";
@@ -947,6 +947,7 @@ function tablaVacia(){
   pillsEl.style.display="none";
 }
 function fmt(n){return Number(n).toLocaleString("es-CL",{minimumFractionDigits:3,maximumFractionDigits:3});}
+function fmt0(n){return Number(n).toLocaleString("es-CL",{minimumFractionDigits:0,maximumFractionDigits:0});}
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/dom-to-image/2.6.0/dom-to-image.min.js"></script>
 <script>
