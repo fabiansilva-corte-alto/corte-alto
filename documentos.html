@@ -3798,7 +3798,12 @@ function fechaLegibleAnexos(iso){
 const ESTADOS_SEGUIMIENTO = {
   enviado_faena: { label: "Anexo enviado a faena", color: "var(--blue)", bg: "var(--blue-bg)" },
   jefe_envio_oficina: { label: "Jefe de faena envió a oficina", color: "var(--amber)", bg: "var(--amber-bg)" },
-  recepcionado_falta_subir: { label: "Recepcionado, falta subir a servidor", color: "var(--purple)", bg: "var(--purple-bg)" }
+  recepcionado_falta_subir: { label: "Recepcionado, falta subir a servidor", color: "var(--purple)", bg: "var(--purple-bg)" },
+  // Situaciones del trabajador (no etapas del trámite) — pedido por la jefa de RRHH, 30 nov 2026.
+  // Solo etiquetan la fila: siguen contando como pendientes y se muestran en el correo diario.
+  // `esTramite: false` = no arrastran el "centro al que se envió el anexo".
+  en_vacaciones: { label: "En vacaciones", color: "#00695c", bg: "#e0f2f1", esTramite: false },
+  con_licencia_medica: { label: "Con licencia médica", color: "#ad1457", bg: "#fce4ec", esTramite: false }
 };
 
 // Selector único (en vez de botones) — pedido por Fabián 29 oct 2026: una columna aparte
@@ -3836,8 +3841,9 @@ window.actualizarSeguimientoAnexo = async function(claveFila, estado, selectEl){
       const actualizadoPor = (usuarioActual && usuarioActual.nombre) || "—";
       const actualizadoEn = new Date().toISOString();
       const datos = { estado, actualizadoPor, actualizadoEn };
-      // Si ya se había dicho a qué centro se envió, se conserva mientras el trámite avanza.
-      if(fila && fila.seguimiento && fila.seguimiento.centroEnvio) datos.centroEnvio = fila.seguimiento.centroEnvio;
+      // Si ya se había dicho a qué centro se envió, se conserva mientras el trámite avanza
+      // (no aplica a "En vacaciones" / "Con licencia médica", que no son etapas del trámite).
+      if(ESTADOS_SEGUIMIENTO[estado] && ESTADOS_SEGUIMIENTO[estado].esTramite !== false && fila && fila.seguimiento && fila.seguimiento.centroEnvio) datos.centroEnvio = fila.seguimiento.centroEnvio;
       await setDoc(doc(db, "anexos_seguimiento", claveFila), datos);
       if(fila) fila.seguimiento = datos;
     }else{
