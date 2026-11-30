@@ -366,7 +366,7 @@
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-import { getFirestore, collection, getDocs, query, where, orderBy }
+import { getFirestore, collection, getDocs, getDoc, doc, query, where, orderBy }
   from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 
 const app = initializeApp({
@@ -386,6 +386,7 @@ const S = {
   datosCA:[],    // [{dia, volumen, n, desglose:{eq:{op:vol}}}]
   datosMN:[], manuales:{},
   estructuraEq:{}, // {equipo:[operadores]} para encabezado
+  datosVM:{},   // {dia: volumenMeta}  — viene de config_volumen_meta
 };
 
 // DOM
@@ -495,6 +496,35 @@ btnCar.addEventListener("click", async()=>{
     const tot=S.datosCA.reduce((s,d)=>s+d.volumen,0);
     infoCA.textContent=`✓ ${[...S.equipos].join(", ")} · ${snap.size} reporte(s) · ${S.datosCA.length} día(s) · ${fmt(tot)} m³`;
     infoCA.className="ibox v ok";
+
+    // ── Cargar volumen meta desde config_volumen_meta ─────────────────
+    // ID del doc: "{linea}_{anio}-{mes}" usando la fecha inicial del rango
+    S.datosVM={};
+    try{
+      // Puede haber datos en más de un mes si el rango cruza meses
+      const mesesVisto=new Set();
+      const allDias=[...S.datosCA.map(d=>d.dia)];
+      // Usamos fechaDesde para inferir año/mes base
+      const [yD,mD] = S.fechaDesde.split("-").map(Number);
+      const [yH,mH] = S.fechaHasta.split("-").map(Number);
+      // Iterar meses del rango
+      let y=yD, m=mD;
+      while(y<yH||(y===yH&&m<=mH)){
+        const mesStr=String(m).padStart(2,"0");
+        const idVM=`${S.linea}_${y}-${mesStr}`;
+        if(!mesesVisto.has(idVM)){
+          mesesVisto.add(idVM);
+          const snapVM=await getDoc(doc(db,"config_volumen_meta",idVM));
+          if(snapVM.exists()){
+            const vals=snapVM.data().valores||[];
+            // vals es array: índice 0 = día 1
+            vals.forEach((v,i)=>{ if(v!=null&&v!=="") S.datosVM[i+1]=parseFloat(v)||0; });
+          }
+        }
+        m++; if(m>12){m=1;y++;}
+      }
+    }catch(eVM){ console.warn("No se pudo cargar vol. meta:",eVM); }
+
     actualizarTabla();
   }catch(e){
     infoCA.textContent=`⚠ Error Firestore: ${e.message}`;
@@ -782,10 +812,11 @@ function actualizarTabla(){
   const dTc=difTot>=0?"dp":"dn";
   const difTotStr2=haCA&&haMN?(difTot>=0?"+":"")+fmt(difTot):"—";
 
-  // Grid template: 90px día | 1fr por operador | 110px TotalCA | 110px Mininco | 110px Dif
+  // Grid template: 90px día | 1fr por operador | 110px TotalCA | 95px VolOfertado | 110px Mininco | 110px Dif
   let gtc="90px";
   equipos.forEach(eq=>{ opsXeq[eq].forEach(()=>{ gtc+=" minmax(90px,1fr)"; }); });
-  gtc+=" 110px 110px 110px";
+  gtc+=" 110px 95px 110px 110px";
+  const hasVM=Object.keys(S.datosVM).length>0;
 
   // ─── ENCABEZADO ──────────────────────────────────────────────────
   document.getElementById("enc-wrap").style.display="block";
@@ -812,6 +843,10 @@ function actualizarTabla(){
     <span class="enc-eq-name" style="color:${CA_COLOR.txt}">Total CA</span>
     <span class="enc-eq-sub" style="color:${CA_COLOR.txt}">${haCA?fmt(tCA)+" m³":""}</span>
   </div>`;
+  r2html+=`<div class="enc-eq-cell" style="background:#4a3000">
+    <span class="enc-eq-name" style="color:#ffe082">Vol. Ofertado</span>
+    <span class="enc-eq-sub" style="color:#ffe082"></span>
+  </div>`;
   r2html+=`<div class="enc-eq-cell" style="background:${MN_COLOR.bg}">
     <span class="enc-eq-name" style="color:${MN_COLOR.txt}">Mininco</span>
     <span class="enc-eq-sub" style="color:${MN_COLOR.txt}">${haMN?fmt(tMN)+" m³":""}</span>
@@ -836,6 +871,7 @@ function actualizarTabla(){
     });
   });
   r3html+=`<div class="enc-op-th" style="background:${CA_COLOR.hdr};color:${CA_COLOR.txt}">Total m³</div>`;
+  r3html+=`<div class="enc-op-th" style="background:#4a3000;color:#ffe082">Ofertado</div>`;
   r3html+=`<div class="enc-op-th" style="background:${MN_COLOR.hdr};color:${MN_COLOR.txt}">Vol. m³</div>`;
   r3html+=`<div class="enc-op-th" style="background:#0f2310;color:rgba(255,255,255,.5)">Dif. m³</div>`;
   row3.innerHTML=r3html;
@@ -852,6 +888,7 @@ function actualizarTabla(){
     });
   });
   totHtml+=`<div class="tot-cell" style="background:${CA_COLOR.hdr};color:${CA_COLOR.txt}">${haCA?fmt(tCA):"—"}</div>`;
+  totHtml+=`<div class="tot-cell" style="background:#4a3000;color:#ffe082">—</div>`;
   totHtml+=`<div class="tot-cell" style="background:${MN_COLOR.hdr};color:${MN_COLOR.txt}">${haMN?fmt(tMN):"—"}</div>`;
   totHtml+=`<div class="tot-cell" style="background:#0f2310;color:${difClr}">${difTotStr2}</div>`;
   totBar.innerHTML=totHtml;
@@ -881,6 +918,9 @@ function actualizarTabla(){
     // Total CA = suma de todos los operadores de todos los equipos ese día
     const vTotCA = vCA;  // vCA ya es la suma total del día
     cells+=`<div class="data-cell" style="background:${CA_COLOR.bgL};color:${CA_COLOR.bg};font-weight:700">${vTotCA!==null?fmt(vTotCA):'<span style="color:#ccc">—</span>'}</div>`;
+    // Vol. Ofertado (meta diaria desde config_volumen_meta)
+    const vVM=S.datosVM[dia]??null;
+    cells+=`<div class="data-cell" style="background:rgba(74,48,0,.12);color:#7a5000;font-weight:600">${vVM!==null&&vVM>0?fmt(vVM):'<span style="color:#ccc">—</span>'}</div>`;
     cells+=`<div class="data-cell mn" style="background:${MN_COLOR.bgL}">${vMN!==null?fmt(vMN)+manuTag:'<span style="color:#ccc">—</span>'}</div>`;
     // Diferencia = Total CA - Mininco
     const difCA=(vTotCA!==null&&vMN!==null)?Math.round((vTotCA-vMN)*1000)/1000:null;
