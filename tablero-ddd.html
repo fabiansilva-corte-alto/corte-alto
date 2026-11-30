@@ -348,6 +348,8 @@ table.tabla-ddd tr.seccion td{
   position:sticky;left:0;white-space:normal;
 }
 table.tabla-ddd td.resumen,table.tabla-ddd th.resumen{background:#e3edd3;font-weight:700}
+table.tabla-ddd td.resumen-mes,table.tabla-ddd th.resumen-mes{background:#d0e8f7;font-weight:700;border-left:2px solid #5a9ec4}
+table.tabla-ddd tr.tr-indic td.resumen-mes{background:#b8d8ef}
 table.tabla-ddd td.azul{color:#1560c4;font-weight:700}
 table.tabla-ddd td.rojo{color:#c0392b;font-weight:700}
 table.tabla-ddd tr.rodal-a td.lbl{background:#d7e8c4}
@@ -910,13 +912,118 @@ window.cargarDatos=async function(){
       return;
     }
 
+    // ── 6. Mes a mostrar en columna resumen mensual ──
+    const mesSel=pedirMesResumen();
+    // mesSel = {anio, mes, label} | null (no mostrar columna mes)
+    let dataMes=null;
+    if(mesSel){
+      // Rango: 1 del mes elegido hasta hoy
+      const hoy=new Date();
+      const desdeMes=`${mesSel.anio}-${String(mesSel.mes).padStart(2,'0')}-01`;
+      const hastaMes=`${hoy.getFullYear()}-${String(hoy.getMonth()+1).padStart(2,'0')}-${String(hoy.getDate()).padStart(2,'0')}`;
+      // Generar lista de días del mes hasta hoy
+      const diasMesArr=[];
+      const cur=new Date(mesSel.anio,mesSel.mes-1,1);
+      const fin=new Date(hastaMes+'T00:00:00');
+      while(cur<=fin){
+        diasMesArr.push(`${cur.getFullYear()}-${String(cur.getMonth()+1).padStart(2,'0')}-${String(cur.getDate()).padStart(2,'0')}`);
+        cur.setDate(cur.getDate()+1);
+      }
+      try{
+        // Consultar producción del mes
+        const snapProdMes=await getDocs(query(
+          collection(db,COL_PROD),
+          where('fecha','>=',desdeMes),
+          where('fecha','<=',hastaMes),
+          where('linea','==',linea)
+        ));
+        const docsProdMes=snapProdMes.docs.map(d=>d.data())
+          .filter(d=>fundosSel.length===0||fundosSel.includes(d.fundo));
+        const volRealMesMap={},metaMesMap={};
+        docsProdMes.forEach(d=>{
+          const f=d.fecha;
+          // Misma lógica que el rango semanal: cartolas filtradas o totalGlobal
+          const cartolas=(d.cartolas||[]).filter(c=>!madSel.length||madSel.includes(c.equipo));
+          let vol=0;
+          if(madSel.length){cartolas.forEach(c=>vol+=(c.total||0));}
+          else{vol=d.totalGlobal||0;}
+          if(vol>0)volRealMesMap[f]=(volRealMesMap[f]||0)+vol;
+        });
+        // Meta del mes
+        const mesesMesSet={};
+        diasMesArr.forEach(f=>{const[y,m]=f.split('-');const k=`${y}-${m}`;if(!mesesMesSet[k])mesesMesSet[k]={anio:+y,mes:+m};});
+        for(const k of Object.keys(mesesMesSet)){
+          const{anio:ay,mes:am}=mesesMesSet[k];
+          const idDoc=idMeta(linea,am,ay);
+          try{
+            const snap=await getDoc(doc(db,COL_META,idDoc));
+            if(snap.exists()){
+              const vals=snap.data().valores||[];
+              vals.forEach((v,i)=>{
+                const fStr=`${ay}-${String(am).padStart(2,'0')}-${String(i+1).padStart(2,'0')}`;
+                if(diasMesArr.includes(fStr)&&v!=null&&!isNaN(v))metaMesMap[fStr]=Number(v);
+              });
+            }
+          }catch(e){}
+        }
+        // Consultar jefe del mes (OEE, seguridad, causales)
+        const snapJefeMes=await getDocs(query(
+          collection(db,COL_JEFE),
+          where('fecha','>=',desdeMes),
+          where('fecha','<=',hastaMes),
+          where('linea','==',linea)
+        ));
+        const docsJefeMes=snapJefeMes.docs.map(d=>d.data())
+          .filter(d=>fundosSel.includes(d.fundo));
+        const segMesMap={},oeeMesMap={},fdMesMap={},feMesMap={},tobMesMap={},tocMesMap={},tpMesMap={},causalesMesMap={};
+        docsJefeMes.forEach(d=>{
+          const f=d.fecha;
+          const s=d.seguridad||{};
+          segMesMap[f]=segMesMap[f]||{accidenteCTP:0,accidenteSTP:0,cuasiAccidente:0,incidenteMedioAmb:0};
+          segMesMap[f].accidenteCTP+=(s.accidenteCTP||0);
+          segMesMap[f].accidenteSTP+=(s.accidenteSTP||0);
+          segMesMap[f].cuasiAccidente+=(s.cuasiAccidente||0);
+          segMesMap[f].incidenteMedioAmb+=(s.incidenteMedioAmb||0);
+          (d.equipos||[]).forEach(eq=>{
+            if(procesador&&eq.equipo!==procesador)return;
+            if(eq.tipo!=='PROCESADOR'||eq.reportaOEE!==true)return;
+            if(eq.fd!=null){fdMesMap[f]=fdMesMap[f]||[];fdMesMap[f].push(eq.fd);}
+            if(eq.fe!=null){feMesMap[f]=feMesMap[f]||[];feMesMap[f].push(eq.fe);}
+            if(eq.oee!=null){oeeMesMap[f]=oeeMesMap[f]||[];oeeMesMap[f].push(eq.oee);}
+            if(eq.tob!=null){tobMesMap[f]=(tobMesMap[f]||0)+eq.tob;}
+            if(eq.toc!=null){tocMesMap[f]=(tocMesMap[f]||0)+eq.toc;}
+            const tpVal=eq.tp??eq.tpProgramado??null;
+            if(tpVal!=null){tpMesMap[f]=(tpMesMap[f]||0)+tpVal;}
+            (eq.detenciones||[]).forEach(det=>{
+              let k=det.motivo||'(sin motivo)';
+              if(k.startsWith('(14)'))k='(14) FALLA EQUIPO';
+              else if(k.startsWith('(99)'))k='(99) OTRO';
+              causalesMesMap[k]=causalesMesMap[k]||{};
+              causalesMesMap[k][f]=(causalesMesMap[k][f]||0)+(det.horas||0);
+            });
+          });
+        });
+        dataMes={
+          dias:diasMesArr,label:mesSel.label,
+          volRealPorDia:volRealMesMap,metaPorDia:metaMesMap,
+          segPorDia:segMesMap,
+          oeePorDia:oeeMesMap,fdPorDia:fdMesMap,fePorDia:feMesMap,
+          tobPorDia:tobMesMap,tocPorDia:tocMesMap,tpPorDia:tpMesMap,
+          causalesPorDia:causalesMesMap
+        };
+      }catch(e){
+        console.error('Error cargando mes:',e);
+        toast('⚠️ No se pudo cargar datos del mes',3000);
+      }
+    }
+
     // ── RENDER ──
     renderHeader(linea,fundoStr,desde,hasta);
     renderTablaDdd({
       dias,procesador,procPorDia,
       segPorDia,volRealPorDia,metaPorDia,
       oeePorDia,fdPorDia,fePorDia,tobPorDia,tocPorDia,tpPorDia,
-      causalesPorDia,rodalMap,stock
+      causalesPorDia,rodalMap,stock,dataMes
     });
 
     // Mostrar bloques
@@ -949,6 +1056,23 @@ function pedirStockBodega(){
   };
 }
 
+function pedirMesResumen(){
+  // Genera lista de los últimos 4 meses para elegir
+  const nombres=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+  const hoy=new Date();
+  const opciones=[];
+  for(let i=0;i<4;i++){
+    const d=new Date(hoy.getFullYear(),hoy.getMonth()-i,1);
+    opciones.push({anio:d.getFullYear(),mes:d.getMonth()+1,label:`${nombres[d.getMonth()]} ${d.getFullYear()}`});
+  }
+  const lineas=opciones.map((o,i)=>`${i+1}. ${o.label}`).join('\n');
+  const resp=prompt(`¿Qué mes quiere ver en la columna resumen?\n\n${lineas}\n\n(Ingrese el número 1-${opciones.length}, o Cancelar para no mostrar)`,'1');
+  if(resp===null)return null; // canceló
+  const idx=parseInt(resp)-1;
+  if(isNaN(idx)||idx<0||idx>=opciones.length)return null;
+  return opciones[idx];
+}
+
 function renderHeader(linea,fundo,desde,hasta){
   $id('hdr-titulo').textContent=`Línea ${linea}`;
   $id('hdr-fundo').textContent=fundo;
@@ -970,11 +1094,27 @@ function claseAlertaVsMeta(dif,pct){
 function renderTablaDdd(ctx){
   const{dias,procesador,procPorDia,segPorDia,volRealPorDia,metaPorDia,
         oeePorDia,fdPorDia,fePorDia,tobPorDia,tocPorDia,tpPorDia,
-        causalesPorDia,rodalMap,stock}=ctx;
+        causalesPorDia,rodalMap,stock,dataMes}=ctx;
 
   const avg=arr=>(arr&&arr.length)?arr.filter(v=>v!=null).reduce((a,b)=>a+b,0)/arr.filter(v=>v!=null).length:null;
   const sumObj=obj=>Object.values(obj).reduce((a,b)=>a+(b||0),0);
   const nd=dias.length; // cantidad de días del rango
+
+  // ── Columna Mes (datos cargados desde Firestore para el mes elegido) ──
+  const hayMes=!!dataMes;
+  const diasMes=hayMes?dataMes.dias:[];
+  const labelMes=hayMes?dataMes.label:'';
+  // Mapas del mes (atajos para usar igual que los del rango)
+  const segMes=hayMes?dataMes.segPorDia:{};
+  const volRealMes=hayMes?dataMes.volRealPorDia:{};
+  const metaMes=hayMes?dataMes.metaPorDia:{};
+  const oeeMes=hayMes?dataMes.oeePorDia:{};
+  const fdMes=hayMes?dataMes.fdPorDia:{};
+  const feMes=hayMes?dataMes.fePorDia:{};
+  const tobMes=hayMes?dataMes.tobPorDia:{};
+  const tocMes=hayMes?dataMes.tocPorDia:{};
+  const tpMes=hayMes?dataMes.tpPorDia:{};
+  const causalesMes=hayMes?dataMes.causalesPorDia:{};
 
   // ── Encabezado ──
   const diasCortos=dias.map(fmtDiaCorto);
@@ -984,6 +1124,7 @@ function renderTablaDdd(ctx){
     <td></td><td></td><td style="font-size:9px;color:#888;padding:2px 6px">Proc. OEE</td>
     ${dias.map(f=>{const s=procPorDia[f];return `<td style="text-align:center;font-size:9px;color:#2d6a10;font-weight:600">${s?[...s].join('/'):'—'}</td>`;}).join('')}
     <td></td>
+    ${hayMes?`<td></td>`:''}
   </tr>`:''  ;
   $id('thead-ddd').innerHTML=`<tr>
     <th class="lbl" style="min-width:28px;max-width:34px"></th>
@@ -991,6 +1132,7 @@ function renderTablaDdd(ctx){
     <th class="lbl">KPI</th>
     ${diasCortos.map(d=>`<th>${d}</th>`).join('')}
     <th class="resumen">${rangoLabel}</th>
+    ${hayMes?`<th class="resumen-mes">${labelMes}</th>`:''}
   </tr>${filaProcDia}`;
 
   // Helper: celda vacía de grupo (cuando la fila no es la primera del grupo)
@@ -1014,7 +1156,10 @@ function renderTablaDdd(ctx){
     const totalCls=total>0?'rojo':'';
     const grupoCell=i===0?`<td class="grupo g-seg" rowspan="${segCampos.length}">Seguridad y Med. Ambiente</td>`:'';
     const subCell=i===0?`<td class="grupo g-sub" rowspan="${segCampos.length}">Seguridad</td>`:'';
-    filas.push(`<tr>${grupoCell}${subCell}<td class="lbl">${lbl}</td>${celdas}<td class="resumen ${totalCls}">${fmt(total,0)}</td></tr>`);
+    const totalMes=diasMes.reduce((a,f)=>a+((segMes[f]||{})[campo]??0),0);
+    const mesCls=totalMes>0?'rojo':'';
+    const mesCell=hayMes?`<td class="resumen-mes ${mesCls}">${fmt(totalMes,0)}</td>`:'';
+    filas.push(`<tr>${grupoCell}${subCell}<td class="lbl">${lbl}</td>${celdas}<td class="resumen ${totalCls}">${fmt(total,0)}</td>${mesCell}</tr>`);
   });
 
   // ─────────────────────────────────────────────
@@ -1036,15 +1181,27 @@ function renderTablaDdd(ctx){
     {lbl:'Diferencia m³ Meta vs Real',   vals:difVals,     total:difTot,
       fn:v=>v==null?'':(v>=0?'azul':'rojo'), dec:0}
   ];
+  // Resumen mes Producción
+  const volRealMesTot=diasMes.reduce((a,f)=>a+(volRealMes[f]||0),0);
+  const volMetaMesTot=diasMes.reduce((a,f)=>a+(metaMes[f]||0),0);
+  const cumplMes=(volMetaMesTot>0)?(volRealMesTot/volMetaMesTot*100):null;
+  const difMes=(volMetaMesTot>0)?volRealMesTot-volMetaMesTot:null;
+  const prodMesResumen=[cumplMes,volMetaMesTot||null,volRealMesTot||null,difMes];
+  const prodMesSuf=['%',null,null,null];
+
   // Divisor antes de Producción
-  filas.push(`<tr class="div-bloque"><td colspan="${3+dias.length+1}"></td></tr>`);
+  filas.push(`<tr class="div-bloque"><td colspan="${3+dias.length+1+(hayMes?1:0)}"></td></tr>`);
   prodFilas.forEach(({lbl,vals,total,fn,dec,suf},i)=>{
     const s=suf||'';
     const celdas=vals.map(v=>{const c=fn?fn(v):'';return `<td class="${c}">${v!=null?fmt(v,dec)+s:'—'}</td>`;}).join('');
     const tc=fn?fn(total):'';
     const grupoCell=i===0?`<td class="grupo g-prod" rowspan="${prodFilas.length}">Producción</td>`:'';
     const subCell=i===0?`<td class="grupo g-sub" rowspan="${prodFilas.length}">Programa</td>`:'';
-    filas.push(`<tr>${grupoCell}${subCell}<td class="lbl">${lbl}</td>${celdas}<td class="resumen ${tc}">${total!=null?fmt(total,dec)+s:'—'}</td></tr>`);
+    const mv=hayMes?prodMesResumen[i]:null;
+    const ms=prodMesSuf[i]||'';
+    const mc=hayMes&&fn?fn(mv):'';
+    const mesCell=hayMes?`<td class="resumen-mes ${mc}">${mv!=null?fmt(mv,dec)+ms:'—'}</td>`:'';
+    filas.push(`<tr>${grupoCell}${subCell}<td class="lbl">${lbl}</td>${celdas}<td class="resumen ${tc}">${total!=null?fmt(total,dec)+s:'—'}</td>${mesCell}</tr>`);
   });
 
   // ─────────────────────────────────────────────
@@ -1069,9 +1226,19 @@ function renderTablaDdd(ctx){
   motivosTotal.sort((a,b)=>b[1]-a[1]);
   const motivos=motivosTotal.slice(0,10).map(([m])=>m);
 
-  // Total filas del bloque procesador = 5 indicadores + causales
+  // Total filas del bloque procesador = indicadores + causales
   const nIndicadores=6;
   const nCausales=Math.max(motivos.length,1);
+
+  // Calcular top3 del mes para la columna mes (sin filas extra — siempre en posición 0,1,2)
+  const _todosMotivosMes=hayMes?Object.keys(causalesMes):[];
+  const _totalesCausalesMes=_todosMotivosMes.map(m=>{
+    const t=diasMes.reduce((a,f)=>a+((causalesMes[m]&&causalesMes[m][f])||0),0);
+    return{m,t};
+  });
+  _totalesCausalesMes.sort((a,b)=>b.t-a.t);
+  const _top3Mes=_totalesCausalesMes.slice(0,3);
+
   const nProc=nIndicadores+nCausales;
 
   // Nombre del procesador: el seleccionado, o los que reportaron OEE en el período
@@ -1091,30 +1258,76 @@ function renderTablaDdd(ctx){
     {lbl:'TP (Horas)',                   vals:tpVals,  total:tpTot,  fn:null, dec:2}
   ];
 
+  // Resumen mes Procesador
+  const oeeMesTodos=diasMes.flatMap(f=>oeeMes[f]||[]).filter(v=>v!=null);
+  const fdMesTodos= diasMes.flatMap(f=>fdMes[f]||[]).filter(v=>v!=null);
+  const feMesTodos= diasMes.flatMap(f=>feMes[f]||[]).filter(v=>v!=null);
+  const tobMesTot=diasMes.reduce((a,f)=>a+(tobMes[f]||0),0);
+  const tocMesTot=diasMes.reduce((a,f)=>a+(tocMes[f]||0),0);
+  const tpMesTot= diasMes.reduce((a,f)=>a+(tpMes[f]||0),0);
+  const metaTOB_mes=2.75*diasMes.length;
+  const indicMesVals=[
+    avg(oeeMesTodos)!=null?avg(oeeMesTodos)*100:null,
+    avg(fdMesTodos)!=null?avg(fdMesTodos)*100:null,
+    avg(feMesTodos)!=null?avg(feMesTodos)*100:null,
+    tobMesTot||null, tocMesTot||null, tpMesTot||null
+  ];
+  const indicMesFnTotal=[claseMeta(66),claseMeta(75),claseMeta(88),
+    t=>t<=metaTOB_mes?'azul':'rojo',null,null];
+
   // Divisor antes de Procesador
-  filas.push(`<tr class="div-bloque"><td colspan="${3+dias.length+1}"></td></tr>`);
+  filas.push(`<tr class="div-bloque"><td colspan="${3+dias.length+1+(hayMes?1:0)}"></td></tr>`);
   indicFilas.forEach(({lbl,vals,total,fn,fnTotal,dec,suf},i)=>{
     const s=suf||'';
     const celdas=vals.map(v=>{const c=fn?fn(v):'';return `<td class="${c}">${v!=null?fmt(v,dec)+s:'—'}</td>`;}).join('');
     const tc=fnTotal?fnTotal(total):(fn?fn(total):'');
     const grupoCell=i===0?`<td class="grupo g-proc" rowspan="${nProc}">${procNombre}</td>`:'';
     const subCell=i===0?`<td class="grupo g-sub" rowspan="${nIndicadores}">Indicadores</td>`:'';
-    filas.push(`<tr class="tr-indic">${grupoCell}${subCell}<td class="lbl">${lbl}</td>${celdas}<td class="resumen ${tc}">${total!=null?fmt(total,dec)+s:'—'}</td></tr>`);
+    const mv=hayMes?indicMesVals[i]:null;
+    const mfn=indicMesFnTotal[i];
+    const mc=hayMes&&mfn?mfn(mv):'';
+    const mesCell=hayMes?`<td class="resumen-mes ${mc}">${mv!=null?fmt(mv,dec)+s:'—'}</td>`:'';
+    filas.push(`<tr class="tr-indic">${grupoCell}${subCell}<td class="lbl">${lbl}</td>${celdas}<td class="resumen ${tc}">${total!=null?fmt(total,dec)+s:'—'}</td>${mesCell}</tr>`);
   });
 
   // Divisor secundario entre Indicadores y Causales — via borde en primera fila de causales
 
   // Causales (filas variables, subgrupo con rowspan)
   if(motivos.length===0){
-    filas.push(`<tr><td class="grupo g-sub">T. Perdidos Obvios</td><td class="lbl">Sin causales registradas</td>${dias.map(()=>'<td>—</td>').join('')}<td class="resumen">—</td></tr>`);
+    filas.push(`<tr><td class="grupo g-sub">T. Perdidos Obvios</td><td class="lbl">Sin causales registradas</td>${dias.map(()=>'<td>—</td>').join('')}<td class="resumen">—</td>${hayMes?'<td class="resumen-mes">—</td>':''}</tr>`);
   }else{
-    // Calcular totales para semáforo top 3
-    const totalesCausales=motivos.map(m=>({m,t:Object.values(causalesPorDia[m]).reduce((a,b)=>a+b,0)}));
-    totalesCausales.sort((a,b)=>b.t-a.t);
-    const coloresSemaforo={};
-    if(totalesCausales[0])coloresSemaforo[totalesCausales[0].m]='background:#c0392b;color:#fff';
-    if(totalesCausales[1])coloresSemaforo[totalesCausales[1].m]='background:#e0a030;color:#fff';
-    if(totalesCausales[2])coloresSemaforo[totalesCausales[2].m]='background:#2e7d32;color:#fff';
+    // Semáforo top 3 de la SEMANA (para columna resumen semanal)
+    const totalesCausalesSem=motivos.map(m=>({m,t:Object.values(causalesPorDia[m]).reduce((a,b)=>a+b,0)}));
+    totalesCausalesSem.sort((a,b)=>b.t-a.t);
+    const coloresSemSem={};
+    if(totalesCausalesSem[0])coloresSemSem[totalesCausalesSem[0].m]='background:#c0392b;color:#fff';
+    if(totalesCausalesSem[1])coloresSemSem[totalesCausalesSem[1].m]='background:#e0a030;color:#fff';
+    if(totalesCausalesSem[2])coloresSemSem[totalesCausalesSem[2].m]='background:#2e7d32;color:#fff';
+
+    // Semáforo top 3 del MES — reutilizar cálculo previo
+    const top3Mes=_top3Mes;
+    const coloresSemMes={};
+    const bgTop3=['background:#c0392b;color:#fff','background:#e0a030;color:#fff','background:#2e7d32;color:#fff'];
+    top3Mes.forEach((x,i)=>coloresSemMes[x.m]=bgTop3[i]);
+
+    // Helper: celda mes para posición i (fila i de causales)
+    // Las 3 primeras filas muestran el top3 del MES (rank 0=rojo, 1=naranja, 2=verde)
+    // independiente de qué causal semanal esté en esa fila
+    const mesCeldaPorPosicion=(posicion)=>{
+      if(!hayMes)return'';
+      if(posicion>=3)return`<td class="resumen-mes"></td>`;
+      const entry=top3Mes[posicion];
+      if(!entry)return`<td class="resumen-mes"></td>`;
+      const{m}=entry;
+      const totalMesCausal=diasMes.reduce((a,f)=>a+((causalesMes[m]&&causalesMes[m][f])||0),0);
+      const sinCodigo=m.replace(/^\(\d+\)\s*/,'');
+      const palabras=sinCodigo.split(' ');
+      const abrev=palabras.slice(0,3).map(p=>p.substring(0,3)).join('.').toUpperCase();
+      const etiq=`<span style="font-size:9px;opacity:.9;display:block;line-height:1.1">${abrev}</span>`;
+      const bg=coloresSemMes[m]||'';
+      return`<td class="resumen-mes" style="${bg};font-weight:700;border-radius:4px;">${fmt(totalMesCausal,2)}${etiq}</td>`;
+    };
+
     motivos.forEach((m,i)=>{
       const vals=dias.map(f=>causalesPorDia[m][f]??null);
       const total=vals.reduce((a,b)=>a+(b||0),0);
@@ -1123,8 +1336,8 @@ function renderTablaDdd(ctx){
       const celdas=vals.map(v=>`<td style="${esBorde}">${v!=null?fmt(v,2):'—'}</td>`).join('');
       const lblCell=`<td class="lbl" style="${esBorde}">${m}</td>`;
       let resumenStyle=esBorde;
-      if(coloresSemaforo[m])resumenStyle+=coloresSemaforo[m]+';font-weight:700;border-radius:4px;';
-      filas.push(`<tr>${subCell}${lblCell}${celdas}<td class="resumen" style="${resumenStyle}">${fmt(total,2)}</td></tr>`);
+      if(coloresSemSem[m])resumenStyle+=coloresSemSem[m]+';font-weight:700;border-radius:4px;';
+      filas.push(`<tr>${subCell}${lblCell}${celdas}<td class="resumen" style="${resumenStyle}">${fmt(total,2)}</td>${mesCeldaPorPosicion(i)}</tr>`);
     });
   }
 
@@ -1140,7 +1353,7 @@ function renderTablaDdd(ctx){
   const nAprov=rodales.length===0?1:rodales.length*(1+tiposAprov.length); // fila cabecera rodal + 4 tipos
 
   // Divisor antes de Aprovechamiento
-  filas.push(`<tr class="div-bloque"><td colspan="${3+dias.length+1}"></td></tr>`);
+  filas.push(`<tr class="div-bloque"><td colspan="${3+dias.length+1+(hayMes?1:0)}"></td></tr>`);
   if(rodales.length===0){
     filas.push(`<tr>
       <td class="grupo g-aprov">Aprov. Trozado</td>
@@ -1148,6 +1361,7 @@ function renderTablaDdd(ctx){
       <td class="lbl">Sin datos de rodales</td>
       ${dias.map(()=>'<td>—</td>').join('')}
       <td class="resumen">—</td>
+      ${hayMes?`<td class="resumen-mes">—</td>`:''}
     </tr>`);
   }else{
     let primeraFilaAprov=true;
@@ -1159,7 +1373,7 @@ function renderTablaDdd(ctx){
       // Fila cabecera rodal
       const grupoCell=primeraFilaAprov?`<td class="grupo g-aprov" rowspan="${nAprov}">Aprov. Trozado</td>`:'';
       const subCell=`<td class="grupo g-sub" rowspan="${nFilasEsteRodal}">Rodal ${rodal}</td>`;
-      filas.push(`<tr class="${clsB}">${grupoCell}${subCell}<td class="lbl" style="font-weight:700">RODAL: ${rodal} <span style="font-weight:400;font-size:11px;color:#6a8a5a">(${r._fundo||''})</span></td>${dias.map(()=>'<td></td>').join('')}<td class="resumen"></td></tr>`);
+      filas.push(`<tr class="${clsB}">${grupoCell}${subCell}<td class="lbl" style="font-weight:700">RODAL: ${rodal} <span style="font-weight:400;font-size:11px;color:#6a8a5a">(${r._fundo||''})</span></td>${dias.map(()=>'<td></td>').join('')}<td class="resumen"></td>${hayMes?'<td class="resumen-mes"></td>':''}</tr>`);
       primeraFilaAprov=false;
       // Filas tipos
       tiposAprov.forEach(([lbl,key])=>{
@@ -1180,7 +1394,9 @@ function renderTablaDdd(ctx){
             resumenCls=Math.abs(promedio-metaVal)<=3?'azul':'rojo';
           }
         }
-        filas.push(`<tr class="${clsB}"><td class="lbl" style="padding-left:22px">${lbl}${metaStr}</td>${celdas}<td class="resumen ${resumenCls}">${resumenTxt}</td></tr>`);
+        // Columna mes aprovechamiento: sin datos del mes completo por rodal, se omite
+        const mesCell=hayMes?`<td class="resumen-mes" style="color:#aaa;font-size:11px">—</td>`:'';
+        filas.push(`<tr class="${clsB}"><td class="lbl" style="padding-left:22px">${lbl}${metaStr}</td>${celdas}<td class="resumen ${resumenCls}">${resumenTxt}</td>${mesCell}</tr>`);
       });
     });
   }
@@ -1194,11 +1410,12 @@ function renderTablaDdd(ctx){
     {lbl:'Stock Madera Manchada',  val:stock.manchada}
   ];
   // Divisor antes de Bodega
-  filas.push(`<tr class="div-bloque"><td colspan="${3+dias.length+1}"></td></tr>`);
+  filas.push(`<tr class="div-bloque"><td colspan="${3+dias.length+1+(hayMes?1:0)}"></td></tr>`);
   bodFilas.forEach(({lbl,val},i)=>{
     const grupoCell=i===0?`<td class="grupo g-bod" rowspan="${bodFilas.length}">Bodega Faena</td>`:'';
     const subCell=i===0?`<td class="grupo g-sub" rowspan="${bodFilas.length}">Stock</td>`:'';
-    filas.push(`<tr>${grupoCell}${subCell}<td class="lbl">${lbl}</td>${dias.map(()=>'<td>—</td>').join('')}<td class="resumen">${val}</td></tr>`);
+    const mesCell=hayMes?`<td class="resumen-mes">${val}</td>`:'';
+    filas.push(`<tr>${grupoCell}${subCell}<td class="lbl">${lbl}</td>${dias.map(()=>'<td>—</td>').join('')}<td class="resumen">${val}</td>${mesCell}</tr>`);
   });
 
   $id('tbody-ddd').innerHTML=filas.join('');
