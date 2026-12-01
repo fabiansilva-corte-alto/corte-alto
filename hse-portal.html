@@ -19,18 +19,47 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);min-height:1
 .hidden{display:none !important}
 button{font-family:inherit}
 .wrap{max-width:1100px;margin:0 auto;padding:18px}
-header.top{background:var(--green);color:#fff;padding:14px 18px}
-header.top .in{max-width:1100px;margin:0 auto;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
-header.top .t1{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#c8e6c9}
-header.top .t2{font-size:20px;font-weight:700}
-header.top .who{margin-left:auto;text-align:right;font-size:12px;color:#c8e6c9}
-header.top .who button{margin-top:4px;background:transparent;border:1px solid #81c784;color:#fff;border-radius:8px;padding:4px 10px;font-size:12px;cursor:pointer}
-.back{color:#fff;text-decoration:none;font-size:13px;opacity:.85}
-.tabs{display:flex;gap:6px;margin:4px 0 14px;flex-wrap:wrap}
-.tab{height:38px;padding:0 14px;border-radius:99px;border:1px solid var(--border);background:#fff;color:var(--text2);font-weight:600;font-size:13.5px;cursor:pointer}
-.tab.on{background:var(--green);color:#fff;border-color:var(--green)}
-.tab .n{display:inline-block;min-width:20px;padding:0 6px;margin-left:6px;border-radius:99px;background:#eef1ed;color:var(--text2);font-size:12px}
-.tab.on .n{background:#fff;color:var(--green)}
+.back{color:var(--text3);text-decoration:none;font-size:13px}
+/* Menú lateral (mismo estilo que Documentos & RRHH) */
+#pantalla-app{display:grid;grid-template-columns:270px minmax(0,1fr);min-height:100vh}
+aside.side{background:#fff;border-right:1px solid var(--border);display:flex;flex-direction:column;position:sticky;top:0;height:100vh}
+.side .brand{padding:22px 20px 18px;border-bottom:1px solid #eef1ed}
+.side .brand .row1{display:flex;align-items:center;gap:12px;margin-top:14px}
+.side .logo{width:38px;height:38px;border-radius:10px;background:var(--green-bg);color:var(--green);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.side .bt{font-size:16.5px;font-weight:800;letter-spacing:-.01em;line-height:1.2}
+.side .bs{font-size:12px;color:var(--text3)}
+.tabs{display:flex;flex-direction:column;gap:4px;padding:14px 12px;flex:1;overflow-y:auto}
+.tab{display:flex;align-items:center;gap:12px;width:100%;height:46px;padding:0 14px;border-radius:12px;border:none;background:transparent;color:var(--text);font-size:15px;font-weight:500;cursor:pointer;text-align:left}
+.tab svg{width:19px;height:19px;flex-shrink:0;stroke:var(--text2)}
+.tab:hover{background:#f3f5f1}
+.tab.on{background:var(--green-bg);color:var(--green);font-weight:600}
+.tab.on svg{stroke:var(--green)}
+.tab .l{flex:1}
+.tab .n{min-width:24px;height:22px;padding:0 7px;border-radius:99px;background:#eef1ed;color:var(--text2);font-size:12px;font-weight:700;display:inline-flex;align-items:center;justify-content:center}
+.tab .n.alerta{background:#c62828;color:#fff}
+.tab .n.cero{display:none}
+.side .who{border-top:1px solid #eef1ed;padding:16px 20px}
+.side .who .u{display:flex;align-items:center;gap:12px}
+.side .av{width:40px;height:40px;border-radius:50%;background:var(--green-bg);color:var(--green);font-weight:800;font-size:13.5px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.side .who .nm{font-size:14.5px;font-weight:700}
+.side .who .rl{font-size:12.5px;color:var(--text3)}
+.side .who button{margin-top:10px;background:none;border:none;color:var(--text3);font-size:13px;cursor:pointer;padding:0}
+.side .who button:hover{color:var(--red)}
+main.contenido{min-width:0}
+.contenido .wrap{max-width:1200px;margin:0;padding:34px 40px}
+.titulo h1{font-size:28px;font-weight:800;letter-spacing:-.02em;margin-bottom:6px}
+.titulo p{font-size:14.5px;color:var(--text3);margin-bottom:22px}
+@media (max-width:900px){
+  #pantalla-app{grid-template-columns:1fr}
+  aside.side{position:static;height:auto;border-right:none;border-bottom:1px solid var(--border)}
+  .side .brand{padding:14px 16px}
+  .tabs{flex-direction:row;overflow-x:auto;padding:8px 10px}
+  .tab{width:auto;white-space:nowrap;height:40px;font-size:14px}
+  .side .who{display:flex;align-items:center;justify-content:space-between;padding:10px 16px}
+  .side .who button{margin-top:0}
+  .contenido .wrap{padding:18px 16px}
+  .titulo h1{font-size:22px}
+}
 .card{background:var(--card);border:1px solid var(--border);border-radius:14px}
 .field{display:flex;flex-direction:column;gap:6px;font-size:12.5px;font-weight:700;color:var(--text2);margin-bottom:12px}
 .input,select.input{height:42px;border:1px solid #c5cfc6;border-radius:10px;padding:0 12px;font:inherit;font-size:14px;font-weight:500;color:var(--text);background:#fff;width:100%}
@@ -79,29 +108,35 @@ table.cat td{padding:8px 10px;border-bottom:1px solid #eef1ed;vertical-align:top
 .acc .ok.on{background:var(--green);color:#fff;border-color:var(--green)}
 .acc .no.on{background:#b42318;color:#fff;border-color:#b42318}
 .acc .st.on{background:#9a6400;color:#fff;border-color:#9a6400}
+.filtros.f5{grid-template-columns:2fr 1fr 1fr 1fr 1fr}
+.barra{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.barra .muted{margin-right:auto}
+table.hist{width:100%;border-collapse:collapse;font-size:13px;background:#fff}
+table.hist th{text-align:left;font-size:12px;color:var(--text3);padding:9px 10px;border-bottom:1px solid var(--border);white-space:nowrap;background:#fafbf9}
+table.hist td{padding:9px 10px;border-bottom:1px solid #eef1ed;vertical-align:top}
+table.hist tr.anul td{background:#fdf3f2;color:#7a4a47}
+table.hist td.num,table.hist th.num{text-align:right}
+table.hist .acc button{white-space:nowrap}
+table.hist .rut{white-space:nowrap}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.kpi{padding:14px}
+.kpi .v{font-size:26px;font-weight:700;margin-top:4px}
+.kpi .l{font-size:12.5px;color:var(--text3);font-weight:600}
+.barpct{height:8px;border-radius:99px;background:#eef1ed;overflow:hidden;min-width:70px}
+.barpct span{display:block;height:100%;background:var(--green2)}
+.dos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+@media (max-width:900px){ .filtros.f5{grid-template-columns:1fr 1fr} .kpis{grid-template-columns:1fr 1fr} .dos{grid-template-columns:1fr} }
 @media (max-width:700px){ .it{grid-template-columns:1fr} .filtros{grid-template-columns:1fr} }
 </style>
 </head>
 <body>
 
-<header class="top">
-  <div class="in">
-    <a class="back" href="index.html">‹ Corte Alto</a>
-    <div>
-      <div class="t1">Prevención · EPP</div>
-      <div class="t2">Portal de administración</div>
-    </div>
-    <div class="who hidden" id="who">
-      <div id="who-nombre"></div>
-      <div id="who-rol"></div>
-      <button onclick="cerrarSesion()">Cerrar sesión</button>
-    </div>
-  </div>
-</header>
+
 
 <section id="pantalla-login" class="center hidden">
   <div class="card login">
-    <div style="font-size:18px;font-weight:700;margin-bottom:4px">Ingresar</div>
+    <a class="back" href="index.html">‹ Corte Alto</a>
+    <div style="font-size:18px;font-weight:700;margin:10px 0 4px">Portal EPP · Ingresar</div>
     <div class="muted" style="margin-bottom:16px">Usa la misma cuenta del sistema de RRHH.</div>
     <div class="msg err hidden" id="login-error"></div>
     <label class="field">Correo<input class="input" id="login-correo" type="email" autocomplete="username"></label>
@@ -120,10 +155,26 @@ table.cat td{padding:8px 10px;border-bottom:1px solid #eef1ed;vertical-align:top
 </section>
 
 <section id="pantalla-app" class="hidden">
-  <div class="wrap">
-    <div class="tabs" id="tabs"></div>
-    <div id="vista"></div>
-  </div>
+  <aside class="side">
+    <div class="brand">
+      <a class="back" href="index.html">‹ Corte Alto</a>
+      <div class="row1">
+        <div class="logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+        <div><div class="bt">Portal EPP</div><div class="bs">Prevención de riesgos</div></div>
+      </div>
+    </div>
+    <nav class="tabs" id="tabs"></nav>
+    <div class="who" id="who">
+      <div class="u"><div class="av" id="who-ini"></div><div><div class="nm" id="who-nombre"></div><div class="rl" id="who-rol"></div></div></div>
+      <button onclick="cerrarSesion()">Cerrar sesión</button>
+    </div>
+  </aside>
+  <main class="contenido">
+    <div class="wrap">
+      <div class="titulo" id="titulo"></div>
+      <div id="vista"></div>
+    </div>
+  </main>
 </section>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -901,9 +952,34 @@ table.cat td{padding:8px 10px;border-bottom:1px solid #eef1ed;vertical-align:top
   }
 
   // ---------- render ----------
+  const ICO = {
+    revisar: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+    despachar: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
+    faena: '<rect x="1" y="6" width="14" height="10" rx="1"/><path d="M15 9h4l3 3v4h-7"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>',
+    cerradas: '<circle cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6"/>',
+    entregas: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>',
+    indicadores: '<path d="M3 3v18h18"/><path d="M7 15v-4M12 15V7M17 15v-6"/>',
+    catalogo: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/>'
+  };
+  const SECCIONES = [
+    ['revisar', 'Por revisar', 'Solicitudes de los jefes de faena esperando aprobación. Revisa cada EPP y apruébalo, recházalo o márcalo sin stock.'],
+    ['despachar', 'Por despachar', 'EPP aprobados agrupados por centro, listos para enviar a faena.'],
+    ['faena', 'En faena', 'EPP enviados que aún no se entregan al trabajador. Se destacan los que llevan más de ' + DIAS_ALERTA_FAENA + ' días.'],
+    ['cerradas', 'Cerradas', 'Solicitudes terminadas: todo entregado o rechazado.'],
+    ['entregas', 'Historial de entregas', 'Todas las entregas firmadas. Busca, descarga comprobantes, exporta a Excel o anula con motivo.'],
+    ['indicadores', 'Indicadores', 'Cumplimiento de EPP de la dotación activa según la matriz cargo–EPP.'],
+    ['catalogo', 'Catálogo EPP', 'Elementos de protección, su vigencia y a qué cargos corresponden.']
+  ];
   function renderTabs(tab, cuenta){
-    const t = [['revisar', 'Por revisar', cuenta.revisar], ['despachar', 'Por despachar', cuenta.despachar], ['faena', 'En faena', cuenta.faena], ['cerradas', 'Cerradas', null], ['catalogo', 'Catálogo EPP', null]];
-    return t.map(([k, l, n]) => '<button class="tab' + (tab === k ? ' on' : '') + '" onclick="mostrarTab(\'' + k + '\')">' + l + (n != null ? '<span class="n">' + n + '</span>' : '') + '</button>').join('');
+    return SECCIONES.map(([k, l]) => {
+      const n = cuenta[k];
+      return '<button class="tab' + (tab === k ? ' on' : '') + '" onclick="mostrarTab(\'' + k + '\')"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + ICO[k] + '</svg>' +
+        '<span class="l">' + l + '</span>' + (n != null ? '<span class="n' + (n === 0 ? ' cero' : k === 'revisar' ? ' alerta' : '') + '">' + n + '</span>' : '') + '</button>';
+    }).join('');
+  }
+  function renderTitulo(tab){
+    const x = SECCIONES.find(s => s[0] === tab) || SECCIONES[0];
+    return '<h1>' + esc(x[1]) + '</h1><p>' + esc(x[2]) + '</p>';
   }
   function renderFiltros(texto, centro, centros){
     return '<div class="filtros"><input class="input" id="f-texto" placeholder="Buscar trabajador, jefe o EPP" value="' + esc(texto) + '">' +
@@ -967,11 +1043,194 @@ table.cat td{padding:8px 10px;border-bottom:1px solid #eef1ed;vertical-align:top
     return sols.slice(0, 200).map(s => '<div class="card sol">' + cabeceraSol(s, ctx.hoy) + (s.items || []).map(it =>
       '<div class="it"><span class="main"><span class="n" style="font-size:13.5px">' + esc(it.nombre) + '</span><span class="d">' + it.cantidad + ' · ' + esc(it.talla) + ' · ' + esc(it.motivo) + (it.motivoRechazo ? ' · rechazo: ' + esc(it.motivoRechazo) : '') + '</span></span>' +
       '<span class="acc"><span class="chip ' + (it.estado === 'rechazado' ? 'c-vencido' : 'c-vigente') + '">' + esc(H.ESTADO_ITEM[it.estado]) + '</span>' +
+      (it.entregaId && ctx.entregas && ctx.entregas[it.entregaId] && ctx.entregas[it.entregaId].anulada ? '<span class="chip c-vencido">Entrega anulada</span>' : '') +
       (it.entregaId ? '<button data-id="' + esc(it.entregaId) + '" onclick="verComprobante(this.dataset.id)">⬇ Descargar PDF</button>' : '') + '</span></div>').join('') + '</div>').join('');
   }
 
-  window.PORTAL = { ROLES_PORTAL, puedeGestionar, DIAS_ALERTA_FAENA, diasDesde, clasificar, agruparPorCentro, filtrarSol, filtrarRefs, historialEpp,
-    aplicarDecision, aplicarDespacho, idDespacho, renderTabs, renderFiltros, renderRevisar, renderDespachar, renderFaena, renderCerradas };
+
+  // ================= Ronda 6: historial, anulación, indicadores, Excel =================
+  const ESTADOS_HIST = [['todas', 'Todas'], ['validas', 'Válidas'], ['anuladas', 'Anuladas']];
+  function ordenarEntregas(lista){
+    return (lista || []).slice().sort((a, b) => String(b.fechaHoraLocal || b.fecha || '').localeCompare(String(a.fechaHoraLocal || a.fecha || '')));
+  }
+  // f = { texto, centro, desde, hasta, estado }
+  function filtrarEntregas(lista, f){
+    f = f || {};
+    const q = H.normalizar(f.texto || ''), qr = H.limpiarRut(f.texto || '').replace(/-/g, '');
+    return ordenarEntregas(lista).filter(e => {
+      if (f.centro && e.centro !== f.centro) return false;
+      if (f.desde && String(e.fecha) < f.desde) return false;
+      if (f.hasta && String(e.fecha) > f.hasta) return false;
+      if (f.estado === 'validas' && e.anulada) return false;
+      if (f.estado === 'anuladas' && !e.anulada) return false;
+      if (!q) return true;
+      return H.normalizar(e.trabajadorNombre).includes(q) || H.normalizar(e.entregadoPorNombre).includes(q) ||
+        H.normalizar(e.codigoVerificacion).includes(q) || (e.cargos || []).some(c => H.normalizar(c).includes(q)) ||
+        (qr.length >= 3 && H.limpiarRut(e.rut).replace(/-/g, '').includes(qr)) ||
+        (e.items || []).some(i => H.normalizar(i.nombre).includes(q));
+    });
+  }
+  function validarAnulacion(e, motivo, rol){
+    if (rol !== 'prevencionista') return 'Solo Prevención puede anular una entrega.';
+    if (!e) return 'No se encontró la entrega.';
+    if (e.anulada) return 'Esta entrega ya está anulada.';
+    if (String(motivo || '').trim().length < 10) return 'Escribe el motivo de la anulación (al menos 10 caracteres).';
+    return null;
+  }
+  // Solo estos 4 campos: es lo único que las reglas permiten cambiar en una entrega
+  function armarAnulacion(usuario, motivo, ahoraIso){
+    return { anulada: true, anuladaPor: { uid: usuario.uid, nombre: usuario.nombre || '' }, anuladaEn: ahoraIso, motivoAnulacion: String(motivo).trim().slice(0, 300) };
+  }
+  const nombreAnulador = e => (e.anuladaPor && typeof e.anuladaPor === 'object') ? (e.anuladaPor.nombre || '') : '';
+
+  // Indicadores. dotacion = trabajadores activos (ya filtrados por centro si corresponde)
+  function indicadores(dotacion, catalogo, fichas, entregasPorRut, entregas, hoyIso){
+    const tot = { trabajadores: 0, requeridos: 0, vigente: 0, por_vencer: 0, vencido: 0, falta: 0 };
+    const porCentro = {}, porCargo = {}, porEpp = {}, peores = [];
+    const suma = (o, k, st) => { const x = o[k] = o[k] || { nombre: k, trabajadores: new Set(), requeridos: 0, vigente: 0, por_vencer: 0, vencido: 0, falta: 0 }; x.requeridos++; x[st]++; return x; };
+    dotacion.forEach(t => {
+      const rut = t.rut || t.id;
+      const fe = H.fichaEpp(t, catalogo, fichas[rut], entregasPorRut[rut] || [], hoyIso);
+      if (!fe.lista.length) return;
+      tot.trabajadores++;
+      const cargosT = H.cargosDe(t);
+      fe.lista.forEach(it => {
+        const st = it.st.estado; tot.requeridos++; tot[st]++;
+        suma(porCentro, t.centro || 'Sin centro', st).trabajadores.add(rut);
+        const cs = it.esAdicional ? ['(EPP adicionales)'] : cargosT.filter(c => (it.cargos || []).some(x => H.normalizar(x) === H.normalizar(c)));
+        cs.forEach(c => suma(porCargo, c, st).trabajadores.add(rut));
+        if (st === 'falta' || st === 'vencido') { const x = porEpp[it.nombre] = porEpp[it.nombre] || { nombre: it.nombre, falta: 0, vencido: 0 }; x[st]++; }
+      });
+      const pend = fe.resumen.falta + fe.resumen.vencido;
+      if (pend) peores.push({ rut, nombre: t.nombre, centro: t.centro, pendientes: pend, requeridos: fe.lista.length });
+    });
+    const cierra = o => Object.values(o).map(x => ({ ...x, trabajadores: x.trabajadores.size, cumplimiento: x.requeridos ? (x.vigente + x.por_vencer) / x.requeridos : 1 }))
+      .sort((a, b) => a.cumplimiento - b.cumplimiento || a.nombre.localeCompare(b.nombre, 'es'));
+    tot.cumplimiento = tot.requeridos ? (tot.vigente + tot.por_vencer) / tot.requeridos : 1;
+
+    // Reposiciones anticipadas (daño, pérdida, garantía) en los últimos 12 meses, entregas válidas
+    const hace12 = H.isoFecha(H.sumarMeses(hoyIso, -12));
+    const ant = { total: 0, porMotivo: {}, porTrabajador: {} };
+    const meses = {};
+    for (let i = 5; i >= 0; i--) { const m = H.isoFecha(H.sumarMeses(hoyIso.slice(0, 8) + '01', -i)).slice(0, 7); meses[m] = { mes: m, entregas: 0, unidades: 0 }; }
+    (entregas || []).forEach(e => {
+      if (e.anulada) return;
+      const m = String(e.fecha || '').slice(0, 7);
+      if (meses[m]) { meses[m].entregas++; (e.items || []).forEach(i => meses[m].unidades += (+i.cantidad || 0)); }
+      if (String(e.fecha) < hace12) return;
+      (e.items || []).forEach(i => {
+        if (!H.MOTIVOS_ANTICIPADOS.includes(i.motivo)) return;
+        ant.total++; ant.porMotivo[i.motivo] = (ant.porMotivo[i.motivo] || 0) + 1;
+        const k = e.rut; const x = ant.porTrabajador[k] = ant.porTrabajador[k] || { rut: k, nombre: e.trabajadorNombre, centro: e.centro, cantidad: 0 }; x.cantidad++;
+      });
+    });
+    return {
+      total: tot, porCentro: cierra(porCentro), porCargo: cierra(porCargo),
+      eppPendientes: Object.values(porEpp).sort((a, b) => (b.falta + b.vencido) - (a.falta + a.vencido)).slice(0, 10),
+      peores: peores.sort((a, b) => b.pendientes - a.pendientes || String(a.nombre).localeCompare(String(b.nombre), 'es')).slice(0, 10),
+      anticipadas: { total: ant.total, porMotivo: ant.porMotivo, reincidentes: Object.values(ant.porTrabajador).filter(x => x.cantidad >= 2).sort((a, b) => b.cantidad - a.cantidad) },
+      porMes: Object.values(meses)
+    };
+  }
+
+  // ---- filas para Excel ----
+  const COLS_ENTREGAS = ['Fecha', 'Hora', 'Código verificación', 'Trabajador', 'RUT', 'Cargo(s)', 'Centro', 'Empresa', 'EPP', 'Cantidad', 'Talla', 'Motivo', 'Entregó', 'Tipo de entrega', 'Latitud', 'Longitud', 'Precisión GPS (m)', 'Estado', 'Motivo anulación', 'Anulada por', 'Fecha anulación', 'ID entrega'];
+  function filasExcelEntregas(lista){
+    const f = [];
+    ordenarEntregas(lista).forEach(e => (e.items || []).forEach(i => f.push([
+      H.fmtFecha(H.parseFecha(e.fecha)), String(e.fechaHoraLocal || '').slice(11, 16), e.codigoVerificacion || '', e.trabajadorNombre || '', H.formatRut(e.rut),
+      (e.cargos || []).join(' + '), e.centro || '', e.empresa || '', i.nombre || '', +i.cantidad || 0, i.talla || '', i.motivo || '',
+      e.entregadoPorNombre || '', e.origen === 'directa' ? 'Directa' : 'Por solicitud',
+      e.gps ? e.gps.lat : '', e.gps ? e.gps.lng : '', e.gps ? e.gps.precision : '',
+      e.anulada ? 'ANULADA' : 'Válida', e.motivoAnulacion || '', nombreAnulador(e), e.anulada ? String(e.anuladaEn || '').replace('T', ' ').slice(0, 16) : '', e.id || ''
+    ])));
+    return f;
+  }
+  const COLS_ESTADO = ['Trabajador', 'RUT', 'Centro', 'Cargo(s)', 'EPP', 'Estado', 'Última entrega', 'Vence', 'Talla', 'Adicional'];
+  function filasExcelEstado(dotacion, catalogo, fichas, entregasPorRut, hoyIso){
+    const f = [];
+    dotacion.slice().sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es')).forEach(t => {
+      const rut = t.rut || t.id;
+      H.fichaEpp(t, catalogo, fichas[rut], entregasPorRut[rut] || [], hoyIso).lista.forEach(it => f.push([
+        t.nombre || '', H.formatRut(rut), t.centro || '', H.cargosDe(t).join(' + '), it.nombre,
+        { falta: 'Nunca entregado', vencido: 'Vencido', por_vencer: 'Por vencer', vigente: 'Vigente' }[it.st.estado],
+        it.ultima ? H.fmtFecha(H.parseFecha(it.ultima)) : '', it.st.vence ? H.fmtFecha(it.st.vence) : '', it.talla || '', it.esAdicional ? 'Sí' : ''
+      ]));
+    });
+    return f;
+  }
+  // CSV de respaldo (si no carga el generador de Excel). Separador ; para Excel en español.
+  function aCsv(cols, filas){
+    const c = v => { const x = String(v == null ? '' : v); return /[";\n\r]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x; };
+    return '﻿' + [cols].concat(filas).map(r => r.map(c).join(';')).join('\r\n');
+  }
+
+  // ---- render ----
+  const pct = x => Math.round(x * 100) + '%';
+  function renderFiltrosEntregas(f, centros, total, mostradas, rol){
+    return '<div class="filtros f5"><input class="input" id="h-texto" placeholder="Buscar trabajador, RUT, código, EPP o quien entregó" value="' + esc(f.texto || '') + '">' +
+      '<select class="input" id="h-centro"><option value="">Todos los centros</option>' + centros.map(c => '<option' + (c === f.centro ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select>' +
+      '<input class="input" type="date" id="h-desde" value="' + esc(f.desde || '') + '" title="Desde">' +
+      '<input class="input" type="date" id="h-hasta" value="' + esc(f.hasta || '') + '" title="Hasta">' +
+      '<select class="input" id="h-estado">' + ESTADOS_HIST.map(([k, l]) => '<option value="' + k + '"' + ((f.estado || 'todas') === k ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></div>' +
+      '<div class="barra"><span class="muted">' + total + (total === 1 ? ' entrega' : ' entregas') + (mostradas < total ? ' · se muestran las ' + mostradas + ' más recientes (exporta para ver todas)' : '') + '</span>' +
+      '<button class="btn2" onclick="limpiarFiltrosHist()">Limpiar filtros</button>' +
+      '<button class="btn2" onclick="exportarEntregas()"' + (total ? '' : ' disabled') + '>⬇ Excel de estas entregas</button></div>';
+  }
+  const MAX_FILAS_HIST = 300;
+  function renderHistorial(lista, rol){
+    if (!lista.length) return '<div class="card" style="padding:18px"><div class="muted">No hay entregas con estos filtros.</div></div>';
+    const anular = rol === 'prevencionista';
+    return '<div class="card scroll"><table class="hist"><thead><tr><th>Fecha</th><th>Trabajador</th><th>Centro</th><th>EPP entregados</th><th>Entregó</th><th>Código</th><th></th></tr></thead><tbody>' +
+      lista.slice(0, MAX_FILAS_HIST).map(e => '<tr' + (e.anulada ? ' class="anul"' : '') + '>' +
+        '<td style="white-space:nowrap">' + esc(H.fmtFecha(H.parseFecha(e.fecha))) + '<div class="muted">' + esc(String(e.fechaHoraLocal || '').slice(11, 16)) + '</div></td>' +
+        '<td><strong>' + esc(e.trabajadorNombre) + '</strong><div class="muted rut">' + esc(H.formatRut(e.rut)) + '</div></td>' +
+        '<td>' + esc(e.centro || '') + '</td>' +
+        '<td>' + (e.items || []).map(i => esc(i.cantidad + ' × ' + i.nombre) + (i.talla && i.talla !== 'Única' ? ' <span class="muted">(' + esc(i.talla) + ')</span>' : '') + ' <span class="muted">· ' + esc(i.motivo) + '</span>').join('<br>') + '</td>' +
+        '<td>' + esc(e.entregadoPorNombre || '') + (e.origen === 'directa' ? '<div class="muted">directa</div>' : '') + '</td>' +
+        '<td style="white-space:nowrap">' + esc(e.codigoVerificacion || '') + (e.gps ? '' : '<div><span class="chip c-por_vencer">Sin GPS</span></div>') +
+          (e.anulada ? '<div><span class="chip c-vencido">Anulada</span></div><div class="muted" style="white-space:normal;max-width:220px">' + esc(e.motivoAnulacion || '') + (nombreAnulador(e) ? ' — ' + esc(nombreAnulador(e)) : '') + '</div>' : '') + '</td>' +
+        '<td><div class="acc" style="flex-wrap:nowrap"><button data-id="' + esc(e.id) + '" onclick="verComprobante(this.dataset.id)">⬇ PDF</button>' +
+          (anular && !e.anulada ? '<button class="no" data-id="' + esc(e.id) + '" onclick="anularEntrega(this.dataset.id)">Anular</button>' : '') + '</div></td></tr>').join('') +
+      '</tbody></table></div>';
+  }
+  function tablaCumpl(titulo, filas, etiqueta){
+    if (!filas.length) return '';
+    return '<div class="card scroll" style="margin-bottom:14px"><div class="sec" style="margin:12px 14px 4px">' + titulo + '</div><table class="hist"><thead><tr><th>' + etiqueta + '</th><th class="num">Trab.</th><th class="num">Vigentes</th><th class="num">Por vencer</th><th class="num">Vencidos</th><th class="num">Nunca entregados</th><th>Cumplimiento</th></tr></thead><tbody>' +
+      filas.map(x => '<tr><td><strong>' + esc(x.nombre) + '</strong></td><td class="num">' + x.trabajadores + '</td><td class="num">' + x.vigente + '</td><td class="num">' + x.por_vencer + '</td>' +
+        '<td class="num"' + (x.vencido ? ' style="color:var(--red);font-weight:700"' : '') + '>' + x.vencido + '</td><td class="num"' + (x.falta ? ' style="color:var(--red);font-weight:700"' : '') + '>' + x.falta + '</td>' +
+        '<td><div style="display:flex;align-items:center;gap:8px"><div class="barpct" style="flex:1"><span style="width:' + Math.round(x.cumplimiento * 100) + '%"></span></div><strong style="min-width:38px;text-align:right">' + pct(x.cumplimiento) + '</strong></div></td></tr>').join('') +
+      '</tbody></table></div>';
+  }
+  const NOMBRE_MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  function renderIndicadores(ind, centro, centros){
+    const t = ind.total;
+    let h = '<div class="filtros"><div class="muted" style="align-self:center">Estado de los EPP de la dotación activa según la matriz cargo–EPP. Cumplimiento = vigentes + por vencer sobre el total requerido.</div>' +
+      '<select class="input" id="i-centro"><option value="">Todos los centros</option>' + centros.map(c => '<option' + (c === centro ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select></div>';
+    h += '<div class="kpis">' +
+      '<div class="card kpi"><div class="l">Cumplimiento EPP</div><div class="v" style="color:var(--green)">' + pct(t.cumplimiento) + '</div><div class="muted">' + (t.vigente + t.por_vencer) + ' de ' + t.requeridos + ' EPP al día</div></div>' +
+      '<div class="card kpi"><div class="l">Nunca entregados</div><div class="v" style="color:var(--red)">' + t.falta + '</div><div class="muted">en ' + t.trabajadores + ' trabajadores</div></div>' +
+      '<div class="card kpi"><div class="l">Vencidos</div><div class="v" style="color:var(--red)">' + t.vencido + '</div><div class="muted">por vencer: ' + t.por_vencer + '</div></div>' +
+      '<div class="card kpi"><div class="l">Reposiciones anticipadas</div><div class="v" style="color:var(--amber)">' + ind.anticipadas.total + '</div><div class="muted">últimos 12 meses' + (Object.keys(ind.anticipadas.porMotivo).length ? ' · ' + Object.entries(ind.anticipadas.porMotivo).map(([k, v]) => esc(k.replace('Reposición por ', '')) + ' ' + v).join(' · ') : '') + '</div></div></div>';
+    h += '<div class="barra"><span class="muted">Planilla con el estado de cada EPP de cada trabajador (sirve para fiscalización).</span><button class="btn2" onclick="exportarEstado()">⬇ Excel estado EPP por trabajador</button></div>';
+    h += tablaCumpl('Por centro', ind.porCentro, 'Centro');
+    h += tablaCumpl('Por cargo', ind.porCargo, 'Cargo');
+    h += '<div class="dos">';
+    h += '<div class="card scroll"><div class="sec" style="margin:12px 14px 4px">Trabajadores con más EPP pendientes</div>' + (ind.peores.length ? '<table class="hist"><tbody>' +
+      ind.peores.map(x => '<tr><td><strong>' + esc(x.nombre) + '</strong><div class="muted">' + esc(H.formatRut(x.rut)) + ' · ' + esc(x.centro || '') + '</div></td><td class="num"><strong style="color:var(--red)">' + x.pendientes + '</strong> <span class="muted">de ' + x.requeridos + '</span></td></tr>').join('') + '</tbody></table>' : '<div class="muted" style="padding:0 14px 14px">Nadie tiene EPP vencidos ni sin entregar.</div>') + '</div>';
+    h += '<div class="card scroll"><div class="sec" style="margin:12px 14px 4px">EPP más pendientes</div>' + (ind.eppPendientes.length ? '<table class="hist"><thead><tr><th>EPP</th><th class="num">Nunca entr.</th><th class="num">Vencidos</th></tr></thead><tbody>' +
+      ind.eppPendientes.map(x => '<tr><td>' + esc(x.nombre) + '</td><td class="num">' + x.falta + '</td><td class="num">' + x.vencido + '</td></tr>').join('') + '</tbody></table>' : '<div class="muted" style="padding:0 14px 14px">Sin pendientes.</div>') + '</div>';
+    h += '<div class="card scroll"><div class="sec" style="margin:12px 14px 4px">Entregas por mes</div><table class="hist"><thead><tr><th>Mes</th><th class="num">Entregas</th><th class="num">Unidades</th></tr></thead><tbody>' +
+      ind.porMes.map(m => '<tr><td>' + NOMBRE_MES[+m.mes.slice(5, 7) - 1] + ' ' + m.mes.slice(0, 4) + '</td><td class="num">' + m.entregas + '</td><td class="num">' + m.unidades + '</td></tr>').join('') + '</tbody></table></div>';
+    h += '<div class="card scroll"><div class="sec" style="margin:12px 14px 4px">Reposiciones anticipadas repetidas (12 meses)</div>' + (ind.anticipadas.reincidentes.length ? '<table class="hist"><tbody>' +
+      ind.anticipadas.reincidentes.map(x => '<tr><td><strong>' + esc(x.nombre) + '</strong><div class="muted">' + esc(x.centro || '') + '</div></td><td class="num"><strong style="color:var(--amber)">' + x.cantidad + '</strong> veces</td></tr>').join('') + '</tbody></table>' : '<div class="muted" style="padding:0 14px 14px">Ningún trabajador tiene 2 o más reposiciones por daño, pérdida o garantía.</div>') + '</div>';
+    h += '</div>';
+    return h;
+  }
+
+  window.PORTAL = { ESTADOS_HIST, MAX_FILAS_HIST, ordenarEntregas, filtrarEntregas, validarAnulacion, armarAnulacion, indicadores, COLS_ENTREGAS, filasExcelEntregas, COLS_ESTADO, filasExcelEstado, aCsv, renderFiltrosEntregas, renderHistorial, renderIndicadores,
+    ROLES_PORTAL, puedeGestionar, DIAS_ALERTA_FAENA, diasDesde, clasificar, agruparPorCentro, filtrarSol, filtrarRefs, historialEpp,
+    aplicarDecision, aplicarDespacho, idDespacho, renderTabs, renderTitulo, renderFiltros, renderRevisar, renderDespachar, renderFaena, renderCerradas };
 })();
 </script>
 
@@ -979,7 +1238,7 @@ table.cat td{padding:8px 10px;border-bottom:1px solid #eef1ed;vertical-align:top
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { initializeFirestore, persistentLocalCache, doc, getDoc, setDoc, collection, getDocs, writeBatch, serverTimestamp, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { initializeFirestore, persistentLocalCache, doc, getDoc, setDoc, updateDoc, collection, getDocs, writeBatch, serverTimestamp, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getStorage, ref as sRef, getDownloadURL, getBlob } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 const firebaseConfig = {
@@ -996,7 +1255,7 @@ const db = initializeFirestore(app, { localCache: persistentLocalCache() });
 const storage = getStorage(app);
 const H = window.HSE, P = window.PORTAL;
 
-const S = { usuario: null, dotacion: [], catalogo: [], solicitudes: [], entregasPorRut: {}, tab: 'revisar', texto: '', centro: '', aviso: '' };
+const S = { usuario: null, dotacion: [], catalogo: [], solicitudes: [], entregasPorRut: {}, tab: 'revisar', texto: '', centro: '', aviso: '', fichas: {}, hist: { texto: '', centro: '', desde: '', hasta: '', estado: 'todas' }, indCentro: '' };
 const $ = id => document.getElementById(id);
 const hoyIso = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); };
 const ahoraIso = () => { const d = new Date(); return hoyIso() + 'T' + String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'); };
@@ -1012,7 +1271,6 @@ window.ingresar = async function(){
 window.cerrarSesion = () => signOut(auth);
 
 onAuthStateChanged(auth, async user => {
-  $('who').classList.toggle('hidden', !user);
   if (!user) { mostrar('pantalla-login'); return; }
   try {
     const snap = await getDoc(doc(db, 'usuarios', user.uid));
@@ -1028,6 +1286,7 @@ onAuthStateChanged(auth, async user => {
     S.usuario = { uid: user.uid, nombre: u.nombre || user.email, rolHSE: u.rolHSE };
     $('who-nombre').textContent = S.usuario.nombre;
     $('who-rol').textContent = H.ROLES[u.rolHSE];
+    $('who-ini').textContent = String(S.usuario.nombre).split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0]).join('').toUpperCase();
     mostrar('pantalla-app');
     $('vista').innerHTML = '<div class="muted">Cargando…</div>';
     await cargarTodo();
@@ -1040,12 +1299,14 @@ onAuthStateChanged(auth, async user => {
 
 async function cargarTodo(){
   const vacio = () => ({ forEach(){} });
-  const [dot, cat, ent, sol] = await Promise.all([
+  const [dot, cat, ent, sol, fic] = await Promise.all([
     getDocs(collection(db, 'dotacion')),
     getDocs(collection(db, 'hse_epp')),
     getDocs(collection(db, 'hse_entregas')).catch(vacio),
-    getDocs(collection(db, 'hse_solicitudes'))
+    getDocs(collection(db, 'hse_solicitudes')),
+    getDocs(collection(db, 'hse_fichas')).catch(vacio)
   ]);
+  S.fichas = {}; fic.forEach(d => { S.fichas[d.id] = d.data(); });
   S.dotacion = []; dot.forEach(d => S.dotacion.push({ id: d.id, ...d.data() }));
   S.catalogo = []; cat.forEach(d => S.catalogo.push({ id: d.id, ...d.data() }));
   S.catalogo.sort((a, b) => (a.orden || 0) - (b.orden || 0));
@@ -1054,11 +1315,14 @@ async function cargarTodo(){
   S.solicitudes.sort((a, b) => String(a.fechaLocal).localeCompare(String(b.fechaLocal))); // más antiguas primero: se atienden en orden
 }
 
-function ctx(){ return { hoy: hoyIso(), entregasPorRut: S.entregasPorRut, solicitudes: S.solicitudes, puede: P.puedeGestionar(S.usuario.rolHSE) }; }
+function ctx(){ return { hoy: hoyIso(), entregasPorRut: S.entregasPorRut, entregas: S.entregas, solicitudes: S.solicitudes, puede: P.puedeGestionar(S.usuario.rolHSE) }; }
 function pintar(){
   const c = P.clasificar(S.solicitudes);
   $('tabs').innerHTML = P.renderTabs(S.tab, { revisar: c.revisar.length, despachar: c.despachar.length, faena: c.faena.length });
+  $('titulo').innerHTML = P.renderTitulo(S.tab);
   if (S.tab === 'catalogo') return pintarCatalogo();
+  if (S.tab === 'entregas') return pintarHistorial();
+  if (S.tab === 'indicadores') return pintarIndicadores();
   const centros = Array.from(new Set(S.solicitudes.map(s => s.centro).filter(Boolean))).sort();
   let cuerpo;
   if (S.tab === 'revisar') cuerpo = P.renderRevisar(P.filtrarSol(c.revisar, S.texto, S.centro), ctx());
@@ -1070,7 +1334,7 @@ function pintar(){
   $('f-texto').oninput = e => { S.texto = e.target.value; const pos = e.target.selectionStart; pintar(); const n = $('f-texto'); n.focus(); n.setSelectionRange(pos, pos); };
   $('f-centro').onchange = e => { S.centro = e.target.value; pintar(); };
 }
-window.mostrarTab = function(k){ S.tab = k; pintar(); };
+window.mostrarTab = function(k){ S.tab = k; pintar(); window.scrollTo(0, 0); };
 function aviso(tipo, txt){ S.aviso = '<div class="msg ' + tipo + '">' + H.esc(txt) + '</div>'; }
 
 // Actualiza los ítems de UNA solicitud con transacción (evita pisar cambios de otra persona)
@@ -1154,6 +1418,83 @@ window.verComprobante = async function(id){
     S.aviso = '<div class="msg err">No se pudo descargar el comprobante' + (url ? ' directamente. <a href="' + H.esc(url) + '" target="_blank" rel="noopener">Abrirlo en otra pestaña</a> y guardarlo desde ahí.' : '. Revisa la conexión.') + '</div>';
     pintar();
   }
+};
+
+// ---- Historial de entregas ----
+const centrosDe = l => Array.from(new Set(l.map(x => x.centro).filter(Boolean))).sort();
+function entregasFiltradas(){ return P.filtrarEntregas(Object.values(S.entregas || {}), S.hist); }
+function pintarHistorial(){
+  const lista = entregasFiltradas();
+  $('vista').innerHTML = (S.aviso || '') + P.renderFiltrosEntregas(S.hist, centrosDe(Object.values(S.entregas || {})), lista.length, Math.min(lista.length, P.MAX_FILAS_HIST), S.usuario.rolHSE) +
+    P.renderHistorial(lista, S.usuario.rolHSE);
+  S.aviso = '';
+  $('h-texto').oninput = e => { S.hist.texto = e.target.value; const pos = e.target.selectionStart; pintarHistorial(); const n = $('h-texto'); n.focus(); n.setSelectionRange(pos, pos); };
+  [['h-centro', 'centro'], ['h-desde', 'desde'], ['h-hasta', 'hasta'], ['h-estado', 'estado']].forEach(([id, k]) => { $(id).onchange = e => { S.hist[k] = e.target.value; pintarHistorial(); }; });
+}
+window.limpiarFiltrosHist = function(){ S.hist = { texto: '', centro: '', desde: '', hasta: '', estado: 'todas' }; pintarHistorial(); };
+window.anularEntrega = async function(id){
+  const e = S.entregas[id];
+  let err = P.validarAnulacion(e, 'xxxxxxxxxx', S.usuario.rolHSE);
+  if (err) { aviso('err', err); return pintarHistorial(); }
+  const motivo = prompt('Anular la entrega ' + (e.codigoVerificacion || id) + ' de ' + e.trabajadorNombre + '.\n\nLa entrega NO se borra: queda en el historial marcada como anulada, y sus EPP vuelven a aparecer como pendientes en la ficha del trabajador.\n\nMotivo de la anulación:', '');
+  if (motivo === null) return;
+  err = P.validarAnulacion(e, motivo, S.usuario.rolHSE);
+  if (err) { aviso('err', err); return pintarHistorial(); }
+  if (!confirm('¿Confirmas la anulación? No se puede deshacer.')) return;
+  const datos = P.armarAnulacion(S.usuario, motivo, ahoraIso());
+  try {
+    await updateDoc(doc(db, 'hse_entregas', id), datos);
+    Object.assign(e, datos);
+    aviso('ok', 'Entrega ' + (e.codigoVerificacion || id) + ' anulada.');
+  } catch(x) {
+    console.error(x);
+    aviso('err', /permission/.test(x.code || '') ? 'No tienes permiso para anular (solo Prevención).' : 'No se pudo anular. Revisa la conexión e intenta de nuevo.');
+  }
+  pintarHistorial();
+};
+
+// ---- Indicadores ----
+function dotacionActiva(centro){ return S.dotacion.filter(t => H.esActivo(t) && (!centro || t.centro === centro)); }
+function pintarIndicadores(){
+  const ind = P.indicadores(dotacionActiva(S.indCentro), S.catalogo, S.fichas, S.entregasPorRut, Object.values(S.entregas || {}).filter(e => !S.indCentro || e.centro === S.indCentro), hoyIso());
+  $('vista').innerHTML = (S.aviso || '') + P.renderIndicadores(ind, S.indCentro, centrosDe(S.dotacion.filter(H.esActivo)));
+  S.aviso = '';
+  $('i-centro').onchange = e => { S.indCentro = e.target.value; pintarIndicadores(); };
+}
+
+// ---- Exportar a Excel (SheetJS se carga solo al exportar; si no carga, se baja CSV) ----
+let xlsxPromesa = null;
+function cargarXlsx(){
+  if (window.XLSX) return Promise.resolve(window.XLSX);
+  return xlsxPromesa = xlsxPromesa || new Promise((ok, no) => {
+    const sc = document.createElement('script');
+    sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+    sc.onload = () => ok(window.XLSX); sc.onerror = () => { xlsxPromesa = null; no(new Error('sin xlsx')); };
+    document.head.appendChild(sc);
+  });
+}
+async function exportar(nombreBase, hoja, cols, filas, anchos){
+  const nombre = nombreBase + '_' + hoyIso().replace(/-/g, '');
+  try {
+    const X = await cargarXlsx();
+    const ws = X.utils.aoa_to_sheet([cols].concat(filas));
+    ws['!cols'] = anchos.map(w => ({ wch: w }));
+    ws['!autofilter'] = { ref: X.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: filas.length, c: cols.length - 1 } }) };
+    ws['!freeze'] = { xSplit: 0, ySplit: 1 };
+    const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, hoja);
+    const buf = X.write(wb, { bookType: 'xlsx', type: 'array' });
+    descargarBlob(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), nombre + '.xlsx');
+  } catch(e) {
+    console.warn(e);
+    descargarBlob(new Blob([P.aCsv(cols, filas)], { type: 'text/csv;charset=utf-8' }), nombre + '.csv');
+  }
+}
+window.exportarEntregas = function(){
+  exportar('Entregas_EPP', 'Entregas', P.COLS_ENTREGAS, P.filasExcelEntregas(entregasFiltradas()), [11, 6, 16, 30, 13, 34, 14, 22, 32, 8, 8, 20, 22, 14, 11, 11, 10, 9, 30, 20, 16, 22]);
+};
+window.exportarEstado = function(){
+  exportar('Estado_EPP' + (S.indCentro ? '_' + H.normalizar(S.indCentro).replace(/[^A-Z0-9]/g, '') : ''), 'Estado EPP', P.COLS_ESTADO,
+    P.filasExcelEstado(dotacionActiva(S.indCentro), S.catalogo, S.fichas, S.entregasPorRut, hoyIso()), [30, 13, 14, 34, 32, 16, 13, 13, 8, 9]);
 };
 
 // ---- Catálogo (mismo que en la app de terreno) ----
