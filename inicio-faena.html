@@ -192,9 +192,7 @@ textarea{resize:vertical;min-height:60px}
         <div class="field"><label>Línea<span class="req">*</span></label>
           <select id="linea" onchange="verificarPreLlenado()"><option value="">— Seleccionar —</option><option>LÍNEA T1</option><option>LÍNEA T2</option><option>LÍNEA T3</option></select>
         </div>
-        <div class="field"><label>Cosecha en</label>
-          <select id="cosecha"><option value="">— Seleccionar —</option><option>Tierra</option><option>Ripio</option><option>BioWeed</option></select>
-        </div>
+
       </div>
       <div class="grid-3" style="margin-bottom:10px">
         <div class="field"><label>Fecha<span class="req">*</span></label><input type="date" id="fecha" onchange="verificarPreLlenado()"></div>
@@ -205,7 +203,7 @@ textarea{resize:vertical;min-height:60px}
             <option value="otro">Otro</option>
           </select>
         </div>
-        <div class="field"><label>Ingeniero de Operaciones</label><input type="text" id="ingeniero" placeholder="Nombre"></div>
+        
       </div>
       <div id="sup-otro-field" class="hidden" style="margin-bottom:10px">
         <div class="field"><label>Nombre supervisor EESS</label><input type="text" id="supervisor-otro" placeholder="Escriba el nombre"></div>
@@ -531,7 +529,7 @@ const DOT_LBL={op:'Operativo',rev:'En revisión',no:'No operativo'};
 const LBL_CLS={op:'dot-label label-op',rev:'dot-label label-rev',no:'dot-label label-no'};
 const EQ_PROC=['Procesador 4','Procesador 5','Komatsu 2','Komatsu 3','ProcShov'];
 const CAMPOS_OBL=[{id:'fundo',label:'Nombre del fundo'},{id:'linea',label:'Línea'},{id:'fecha',label:'Fecha'},{id:'checklist',label:'CheckList Fácil'},{id:'tema-charla',label:'Tema charla'},{id:'clima',label:'Condiciones climáticas'},{id:'acceso-carguio',label:'Acceso carguío'},{id:'vol-meta',label:'Volumen meta'},{id:'vol-real',label:'Volumen real'},{id:'tp-prog',label:'TP programado'},{id:'toc-real',label:'TOC real'},{id:'firma',label:'Firma'}];
-const CAMPOS_PERSIST=['fundo','cod-fundo','linea','cosecha','supervisor','ingeniero'];
+const CAMPOS_PERSIST=['fundo','cod-fundo','linea','supervisor'];
 const FUNDOS={'LOS ALPES HIJ 1':'729','SANTA ROSA':'1724','EL OLIVILLO':'628'};
 window.onFundoChange=function(){
   const f=document.getElementById('fundo').value;
@@ -716,8 +714,8 @@ function restaurarBorrador(){
 function aplicarDatos(d){
   const sv=(id,val)=>{const e=document.getElementById(id);if(e&&val!==undefined&&val!=='')e.value=val;};
   CAMPOS_PERSIST.forEach(id=>sv(id,d[id]||d.codFundo));
-  sv('fundo',d.fundo);sv('cod-fundo',d.codFundo);sv('linea',d.linea);sv('cosecha',d.cosecha);
-  sv('fecha',d.fecha);sv('ingeniero',d.ingeniero);
+  sv('fundo',d.fundo);sv('cod-fundo',d.codFundo);sv('linea',d.linea);
+  sv('fecha',d.fecha);
   if(d.supervisor==='Ignacio Manzano'||d.supervisor==='Fabian Silva'){sv('supervisor',d.supervisor);}
   else if(d.supervisor){sv('supervisor','otro');document.getElementById('sup-otro-field').classList.remove('hidden');sv('supervisor-otro',d.supervisor);}
   sv('checklist',d.checklist);colorChecklistEl();
@@ -828,11 +826,11 @@ function recolectar(borrador){
   const procesadores=[];document.querySelectorAll('[id^="proc-eq-"]').forEach(sel=>{const id=sel.id.replace('proc-eq-','');if(!document.getElementById('proc-row-'+id))return;procesadores.push({equipo:sel.value,turno:document.getElementById(`proc-turno-${id}`)?.value||'',volumen:parseDec(document.getElementById(`proc-vol-${id}`)?.value)||0,arboles:parseInt(document.getElementById(`proc-arb-${id}`)?.value)||0});});
   const causales=[];let tob=0;document.querySelectorAll('#causales-list .causal-row').forEach(row=>{const desc=row.querySelector('input[type=text]')?.value||'';const resp=row.querySelector('select')?.value||'';const hEl=row.querySelector('input[id^="caus-h-"]');const h=parseDec(hEl?.value)||0;tob+=h;if(desc)causales.push({descripcion:desc,resp,horas:h});});
   const tp=parseDec(document.getElementById('tp-prog').value)||0;const tobR=parseDec(document.getElementById('tob-real').value)||0;const toc=parseDec(document.getElementById('toc-real').value)||0;const fd=tp>0?((tp-tobR)/tp)*100:0;const fe=(tp-tobR)>0?(((tp-tobR-toc)/(tp-tobR))*100):0;const oee=(fd/100)*(fe/100)*100;
-  return{fecha:document.getElementById('fecha').value,fundo:document.getElementById('fundo').value,codFundo:document.getElementById('cod-fundo').value,linea:document.getElementById('linea').value,cosecha:document.getElementById('cosecha').value,supervisor:getSupervisor(),ingeniero:document.getElementById('ingeniero').value,checklist:document.getElementById('checklist').value,clima:document.getElementById('clima').value,r24:document.getElementById('r24').value,accesoCarguio:document.getElementById('acceso-carguio').value,mecanico:document.getElementById('mecanico')?.value||'',seguridad:{nTrab:document.getElementById('n-trab').value,temaCharla:document.getElementById('tema-charla').value},volumen:{meta:parseDec(document.getElementById('vol-meta').value)||0,real:parseDec(document.getElementById('vol-real').value)||0},procesadores,aprov:{rodales},equipos,oee:{tp,toc,tob:tobR,fd:fd.toFixed(0),fe:fe.toFixed(0),oee:oee.toFixed(0),causales},fallaDetalle:document.getElementById('falla-detalle').value,otroDetalle:document.getElementById('otro-detalle').value,firma:document.getElementById('firma').value,creadoEn:borrador?undefined:new Date().toISOString()};
+  return{fecha:document.getElementById('fecha').value,fundo:document.getElementById('fundo').value,codFundo:document.getElementById('cod-fundo').value,linea:document.getElementById('linea').value,supervisor:getSupervisor(),checklist:document.getElementById('checklist').value,clima:document.getElementById('clima').value,r24:document.getElementById('r24').value,accesoCarguio:document.getElementById('acceso-carguio').value,mecanico:document.getElementById('mecanico')?.value||'',seguridad:{nTrab:document.getElementById('n-trab').value,temaCharla:document.getElementById('tema-charla').value},volumen:{meta:parseDec(document.getElementById('vol-meta').value)||0,real:parseDec(document.getElementById('vol-real').value)||0},procesadores,aprov:{rodales},equipos,oee:{tp,toc,tob:tobR,fd:fd.toFixed(0),fe:fe.toFixed(0),oee:oee.toFixed(0),causales},fallaDetalle:document.getElementById('falla-detalle').value,otroDetalle:document.getElementById('otro-detalle').value,firma:document.getElementById('firma').value,creadoEn:borrador?undefined:new Date().toISOString()};
 }
 
 async function limpiarFormulario(){
-  const persist={fundo:document.getElementById('fundo').value,codFundo:document.getElementById('cod-fundo').value,linea:document.getElementById('linea').value,cosecha:document.getElementById('cosecha').value,supervisor:document.getElementById('supervisor').value,supervisorOtro:document.getElementById('supervisor-otro').value,ingeniero:document.getElementById('ingeniero').value};
+  const persist={fundo:document.getElementById('fundo').value,codFundo:document.getElementById('cod-fundo').value,linea:document.getElementById('linea').value,supervisor:document.getElementById('supervisor').value,supervisorOtro:document.getElementById('supervisor-otro').value};
   ['n-trab','tema-charla','vol-meta','vol-real','tp-prog','tob-real','toc-real','falla-detalle','otro-detalle'].forEach(id=>{const e=document.getElementById(id);if(e)e.value='';});
   ['checklist','r24','acceso-carguio','mecanico','firma'].forEach(id=>{const e=document.getElementById(id);if(e)e.selectedIndex=0;});document.getElementById('clima').value='';sincClima('clima');
   document.getElementById('checklist').className='';document.getElementById('clima').classList.remove('sel-alerta');
@@ -844,7 +842,7 @@ async function limpiarFormulario(){
   document.getElementById('alerta-vol').style.display='none';document.getElementById('aviso-nocuadra').style.display='none';
   document.getElementById('prellenado-bar').style.display='none';_preDatos=null;
   rodalCount=0;eqCount=0;causCount=0;procCount=0;volAlertaMostrada=false;
-  document.getElementById('fundo').value=persist.fundo;document.getElementById('cod-fundo').value=persist.codFundo;document.getElementById('linea').value=persist.linea;document.getElementById('cosecha').value=persist.cosecha;document.getElementById('supervisor').value=persist.supervisor;document.getElementById('supervisor-otro').value=persist.supervisorOtro;document.getElementById('ingeniero').value=persist.ingeniero;
+  document.getElementById('fundo').value=persist.fundo;document.getElementById('cod-fundo').value=persist.codFundo;document.getElementById('linea').value=persist.linea;document.getElementById('supervisor').value=persist.supervisor;document.getElementById('supervisor-otro').value=persist.supervisorOtro;
   onFundoChange();
   document.getElementById('sup-otro-field').classList.toggle('hidden',persist.supervisor!=='otro');
   document.getElementById('fecha').value=new Date().toISOString().split('T')[0];
@@ -889,7 +887,7 @@ window.filtrarHistorial=function(){
   const q=(document.getElementById('hist-busqueda')?.value||'').toLowerCase().trim();
   if(!window._hist){return;}
   const arr=q?window._hist.filter(r=>{
-    const campos=[r.fundo,r.codFundo,r.linea,r.fecha,r.cosecha,r.supervisor,r.firma].map(v=>(v||'').toLowerCase());
+    const campos=[r.fundo,r.codFundo,r.linea,r.fecha,r.supervisor,r.firma].map(v=>(v||'').toLowerCase());
     return campos.some(v=>v.includes(q));
   }):window._hist;
   const c=document.getElementById('hist-lista');
@@ -920,7 +918,7 @@ function renderHistorial(arr){
     return`<div class="report-card ${r.cierre?'card-cerrada':'card-abierta'}">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
           <div>
-            <div style="font-size:12px;color:var(--text3)">${r.fecha||'—'} · ${r.cosecha||'—'} · ${r.linea||'—'}</div>
+            <div style="font-size:12px;color:var(--text3)">${r.fecha||'—'} · ${r.linea||'—'}</div>
             <div style="font-size:15px;font-weight:600;margin:.2rem 0">${r.fundo||'—'}${r.codFundo?' ('+r.codFundo+')':''}${r.linea?' — '+r.linea:''} <span style="font-size:11px;background:var(--amber-bg);color:var(--amber);padding:1px 7px;border-radius:10px;font-weight:700">V${r.version||1}</span></div>
             <div style="font-size:12px;color:var(--text3)">Sup: ${r.supervisor||'—'} · Firma: ${r.firma||'—'}</div>
             <div style="margin-top:6px;display:flex;gap:4px;flex-wrap:wrap">
@@ -971,9 +969,9 @@ window.verReporte=function(d){
   const climaColor=esClimaAlerta(d.clima)?'var(--red)':'var(--text3)';
   const climaStr=d.clima+(d.r24?' — ¿Permite trabajar? '+d.r24:'');
   const difVol=Math.round((d.volumen?.real||0)-(d.volumen?.meta||0));
-  const procHTML=(d.procesadores||[]).length?`<table class="tbl"><thead><tr><th>Equipo</th><th>Turno</th><th>Vol. (m³)</th><th>Árb.</th><th>VMA</th></tr></thead><tbody>${d.procesadores.map(p=>{const vma=p.arboles>0&&p.volumen>0?(p.volumen/p.arboles).toLocaleString('es-CL',{minimumFractionDigits:2,maximumFractionDigits:2}):'—';return`<tr><td>${p.equipo||'—'}</td><td>${p.turno||'—'}</td><td>${p.volumen||0}</td><td>${p.arboles||0}</td><td style="font-weight:600">${vma}</td></tr>`;}).join('')}</tbody></table>`:'';
+  const procHTML=(d.procesadores||[]).length?`<table class="tbl"><thead><tr><th>Equipo</th><th>Vol. (m³)</th><th>Árb.</th><th>VMA</th></tr></thead><tbody>${d.procesadores.map(p=>{const vma=p.arboles>0&&p.volumen>0?(p.volumen/p.arboles).toLocaleString('es-CL',{minimumFractionDigits:2,maximumFractionDigits:2}):'—';return`<tr><td>${p.equipo||'—'}</td><td>${p.volumen||0}</td><td>${p.arboles||0}</td><td style="font-weight:600">${vma}</td></tr>`;}).join('')}</tbody></table>`:'';
   const rodalesHTML=(d.aprov?.rodales||[]).length?d.aprov.rodales.map(r=>`<div style="margin-bottom:8px"><div style="font-size:12px;font-weight:600;color:var(--text2);margin-bottom:4px">Rodal ${r.numero}</div><table class="tbl"><thead><tr><th>Producto</th><th>% ET</th><th>% Real</th><th>Dif.</th></tr></thead><tbody>${r.productos.map(p=>{const dif=Math.round(p.real-p.et);const c=Math.abs(dif)<=3?'var(--green)':'var(--red)';return`<tr><td>${p.producto}</td><td>${p.et}%</td><td>${p.real}%</td><td style="color:${c};font-weight:600">${dif>=0?'+':''}${dif}%</td></tr>`;}).join('')}</tbody></table></div>`).join(''):'<div style="font-size:13px;color:var(--text3)">Sin rodales</div>';
-  const eqHTML=(d.equipos||[]).length?d.equipos.map(e=>{const ECLS={op:'var(--green)',rev:'#D97706',no:'var(--red)'};const EST={op:'Operativo',rev:'En revisión',no:'No operativo'};return`<div style="padding:6px 0;border-bottom:1px solid var(--border)"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span style="color:${ECLS[e.estado_principal||'op']};font-weight:600">${e.equipo||'—'}</span>${e.carro?`<span style="font-size:11px;color:var(--text3)">+ Carro: <strong style="color:${ECLS[e.estado_carro||'op']}">${e.carro}</strong></span>`:''}<span style="font-size:11px;color:var(--text3)">Apoyo: <strong style="color:${ECLS[e.estado_apoyo||'op']}">${e.apoyo||'—'}</strong></span></div>${e.obs_principal?`<div style="font-size:11px;color:var(--red);margin-top:2px">⚠ Principal: ${e.obs_principal}</div>`:''}</div>`;}).join(''):'<div style="font-size:13px;color:var(--text3)">Sin equipos</div>';
+  const eqHTML=(d.equipos||[]).length?d.equipos.map(e=>{const ECLS={op:'var(--green)',rev:'#D97706',no:'var(--red)'};const EST={op:'Operativo',rev:'En revisión',no:'No operativo'};return`<div style="padding:6px 0;border-bottom:1px solid var(--border)"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span style="color:${ECLS[e.estado_principal||'op']};font-weight:600">${e.equipo||'—'}</span>${e.carro?`<span style="font-size:11px;color:var(--text3)">+ Carro: <strong style="color:${ECLS[e.estado_carro||'op']}">${e.carro}</strong></span>`:''}<span style="font-size:11px;color:var(--text3)">Apoyo: <strong style="color:${ECLS[e.estado_apoyo||'op']}">${e.apoyo||'—'}</strong></span></div>${(e.estado_principal==='no'&&e.obs_principal)?`<div style="font-size:11px;color:var(--red);margin-top:2px">⚠ Principal: ${e.obs_principal}</div>`:''}</div>`;}).join(''):'<div style="font-size:13px;color:var(--text3)">Sin equipos</div>';
   const tobColor=(d.oee?.tob||0)<=TOB_META?'var(--green)':'var(--red)';
   const causHTML=(d.oee?.causales||[]).length?`<table class="tbl"><thead><tr><th>Causal</th><th>Resp.</th><th>Horas</th></tr></thead><tbody>${d.oee.causales.map(c=>`<tr><td>${c.descripcion}</td><td>${c.resp}</td><td>${fmtH2(c.horas)}</td></tr>`).join('')}<tr style="font-weight:600"></tbody></table>`:'Sin causales';
   const oeeOk=parseFloat(d.oee?.oee)>=OEE_META;const fdOk=parseFloat(d.oee?.fd)>=FD_META;const feOk=parseFloat(d.oee?.fe)>=FE_META;
@@ -981,8 +979,8 @@ window.verReporte=function(d){
     <div class="modal-section" style="border-bottom:2px solid var(--border2);padding-bottom:1rem;margin-bottom:1rem">
       <div style="font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:.06em">Reporte inicio de jornada forestal</div>
       <div style="font-size:20px;font-weight:700;margin:.2rem 0">${d.fundo||'—'}${d.codFundo?' ('+d.codFundo+')':''} <span style="font-size:12px;background:var(--amber-bg);color:var(--amber);padding:1px 8px;border-radius:10px;font-weight:700">V${d.version||1}</span></div>
-      <div style="font-size:13px;color:var(--text2)">${d.linea||'—'} · ${d.fecha||'—'} · Cosecha en: ${d.cosecha||'—'}</div>
-      <div style="font-size:13px;color:var(--text2);margin-top:2px">Supervisor EESS: ${d.supervisor||'—'} · Ing.: ${d.ingeniero||'—'}</div>
+      <div style="font-size:13px;color:var(--text2)">${d.linea||'—'} · ${d.fecha||'—'}</div>
+      <div style="font-size:13px;color:var(--text2);margin-top:2px">Supervisor EESS: ${d.supervisor||'—'}</div>
       <div style="font-size:13px;margin-top:4px">CheckList Fácil: <strong style="color:${checkColor}">${checkStr}</strong></div>
     </div>
     <div class="modal-section"><div style="font-size:11px;font-weight:600;color:var(--text3);text-transform:uppercase;margin-bottom:6px">🛡️ Seguridad</div>
@@ -1025,8 +1023,8 @@ window.cerrarModal=function(){document.getElementById('modal').style.display='no
 window.compartirWsp=function(){
   if(!reporteActual)return;const d=reporteActual;const difVol=Math.round((d.volumen?.real||0)-(d.volumen?.meta||0));
   let msg=`🌳 *REPORTE INICIO DE JORNADA FORESTAL* (V${d.version||1})\\n`;
-  msg+=`?? ${d.fecha||'—'} | ${d.linea||'—'}\\n?? *${d.fundo||'—'}* ${d.codFundo?'('+d.codFundo+')':''}\\n🌳 Cosecha en: ${d.cosecha||'—'}\\n`;
-  msg+=`?? Supervisor EESS: ${d.supervisor||'—'}\\n??‍?? Ing. Operaciones: ${d.ingeniero||'—'}\\n\\n`;
+  msg+=`?? ${d.fecha||'—'} | ${d.linea||'—'}\\n?? *${d.fundo||'—'}* ${d.codFundo?'('+d.codFundo+')':''}\\n`;
+  msg+=`?? Supervisor EESS: ${d.supervisor||'—'}\\n\\n`;
   msg+=`??️ *SEGURIDAD*\\nN° de trabajadores: ${d.seguridad?.nTrab||0} / Clima: ${d.clima||'—'}${d.r24?' | ¿Permite trabajar? '+d.r24:''}\\nTema charla: ${d.seguridad?.temaCharla||'—'}\\nAcceso carguío: ${d.accesoCarguio||'—'}\\n\\n`;
   msg+=`?? *VOLUMEN DÍA ANTERIOR*\\n• Meta: ${d.volumen?.meta||0} m³ | Real: ${d.volumen?.real||0} m³ | Dif: ${difVol>=0?'+':''}${difVol} m³\\n`;
   if(d.procesadores?.length)msg+=d.procesadores.map(p=>`• ${p.equipo} (${p.turno}): ${p.volumen}m³`).join('\\n')+'\\n';
@@ -1047,7 +1045,7 @@ window.generarImagen=async function(){
   const badge=(txt,bg,col)=>`<span style="display:inline-flex;padding:2px 10px;border-radius:20px;font-size:12px;font-weight:700;background:${bg};color:${col}">${txt}</span>`;
   const barHtml=(val,color,meta)=>`<div style="margin-top:4px"><div style="height:7px;background:#e0e0e0;border-radius:4px;overflow:hidden"><div style="width:${Math.min(Math.max(val,0),100)}%;height:100%;background:${color};border-radius:4px"></div></div><div style="font-size:10px;color:#888;margin-top:2px">meta: ${meta}%</div></div>`;
   const oeeCard=(label,val,meta,barColor)=>`<div style="background:#f8f8f8;border:1px solid #e0e0e0;border-radius:9px;padding:8px;text-align:center;flex:1"><div style="font-size:9px;color:#888;text-transform:uppercase;letter-spacing:.05em;margin-bottom:3px">${label}</div><div style="font-size:20px;font-weight:800;color:${parseFloat(val)>=meta?green:red}">${val||'—'}%</div>${barHtml(parseFloat(val||0),barColor,meta)}</div>`;
-  const procHTML=(d.procesadores||[]).length?`<table style="width:100%;border-collapse:collapse;font-size:11px;margin-top:6px"><tr style="background:#ececec"><th style="padding:3px 6px;text-align:left">Equipo</th><th style="padding:3px 6px;text-align:center">Turno</th><th style="padding:3px 6px;text-align:center">Vol.</th><th style="padding:3px 6px;text-align:center">Arb.</th><th style="padding:3px 6px;text-align:center">VMA</th></tr>${d.procesadores.map(p=>{const vma=p.arboles>0&&p.volumen>0?(p.volumen/p.arboles).toLocaleString('es-CL',{minimumFractionDigits:2,maximumFractionDigits:2}):'—';const rowBg=p.turno==='Día'?'#FFF8E1':(p.turno==='Noche'?'#E8F1FB':'transparent');const turnoIco=p.turno==='Día'?'☀️':(p.turno==='Noche'?'🌙':'—');return`<tr style="border-top:1px solid #e8e8e8;background:${rowBg}"><td style="padding:3px 6px">${p.equipo||'—'}</td><td style="padding:3px 6px;text-align:center">${turnoIco}</td><td style="padding:3px 6px;text-align:center">${p.volumen||0}</td><td style="padding:3px 6px;text-align:center">${p.arboles||0}</td><td style="padding:3px 6px;text-align:center;font-weight:600">${vma}</td></tr>`;}).join('')}</table>`:'';
+  const procHTML=(d.procesadores||[]).length?`<table style="width:100%;border-collapse:collapse;font-size:11px;margin-top:6px"><tr style="background:#ececec"><th style="padding:3px 6px;text-align:left">Equipo</th><th style="padding:3px 6px;text-align:center">Vol.</th><th style="padding:3px 6px;text-align:center">Arb.</th><th style="padding:3px 6px;text-align:center">VMA</th></tr>${d.procesadores.map(p=>{const vma=p.arboles>0&&p.volumen>0?(p.volumen/p.arboles).toLocaleString('es-CL',{minimumFractionDigits:2,maximumFractionDigits:2}):'—';return`<tr style="border-top:1px solid #e8e8e8"><td style="padding:3px 6px">${p.equipo||'—'}</td><td style="padding:3px 6px;text-align:center">${p.volumen||0}</td><td style="padding:3px 6px;text-align:center">${p.arboles||0}</td><td style="padding:3px 6px;text-align:center;font-weight:600">${vma}</td></tr>`;}).join('')}</table>`:'';
   const ECLS_IMG={op:green,rev:'#D97706',no:red};
   const eqHTML=(d.equipos||[]).map(e=>`<div style="padding:5px 0;border-bottom:1px solid #e8e8e8;font-size:11px"><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${e.cancha?`<span style="font-size:10px;color:#555;font-weight:600;background:#f0f0f0;padding:1px 6px;border-radius:4px">N° Cancha: ${e.cancha}</span>`:''}<strong style="color:${ECLS_IMG[e.estado_principal||'op']}">${e.equipo||'—'}</strong>${e.carro?`<span style="color:#555">+ Carro: <strong style="color:${ECLS_IMG[e.estado_carro||'op']}">${e.carro}</strong></span>`:''}<span style="color:#555">Apoyo: <strong style="color:${ECLS_IMG[e.estado_apoyo||'op']}">${e.apoyo||'—'}</strong></span></div>${(e.estado_principal==='no'&&e.obs_principal)?`<div style="color:${red};font-size:10px;margin-top:2px">⚠ Principal: ${e.obs_principal}</div>`:''}${(e.estado_carro==='no'&&e.obs_carro)?`<div style="color:${red};font-size:10px;margin-top:2px">⚠ Carro: ${e.obs_carro}</div>`:''}${(e.estado_apoyo==='no'&&e.obs_apoyo)?`<div style="color:${red};font-size:10px;margin-top:2px">⚠ Apoyo: ${e.obs_apoyo}</div>`:''}</div>`).join('');
   const rodalesArr=(d.aprov?.rodales||[]);const rodalCard=r=>`<div style="font-size:11px;font-weight:700;color:#555;margin-bottom:3px">Rodal ${r.numero}</div><table style="width:100%;border-collapse:collapse;font-size:11px"><tr style="background:#f0f0f0"><th style="padding:3px 5px;text-align:left">Prod.</th><th style="padding:3px 5px;text-align:center">ET</th><th style="padding:3px 5px;text-align:center">Real</th><th style="padding:3px 5px;text-align:center">Dif.</th></tr>${r.productos.map(p=>{const dif=Math.round(p.real-p.et);const c=Math.abs(dif)<=3?green:red;return`<tr style="border-top:1px solid #e8e8e8"><td style="padding:3px 5px;font-weight:600">${p.producto}</td><td style="padding:3px 5px;text-align:center">${p.et}%</td><td style="padding:3px 5px;text-align:center">${p.real}%</td><td style="padding:3px 5px;text-align:center;color:${c};font-weight:700">${dif>=0?'+':''}${dif}%</td></tr>`;}).join('')}</table>`;
@@ -1059,8 +1057,8 @@ window.generarImagen=async function(){
     <img src="${LOGO_BASE64}" alt="logo" style="position:absolute;top:12px;right:12px;height:52px;width:auto;object-fit:contain;background:#fff;padding:4px;border-radius:6px">
     <div style="font-size:9px;opacity:.7;text-transform:uppercase;letter-spacing:.1em;margin-bottom:3px">?? Reporte inicio de jornada forestal · V${d.version||1}</div>
     <div style="font-size:17px;font-weight:800;margin-bottom:2px;padding-right:68px">${d.fundo||'—'}${d.codFundo?' ('+d.codFundo+')':''}</div>
-    <div style="font-size:12px;opacity:.85">${d.linea||'—'} · ${d.fecha||'—'} · Cosecha en: ${d.cosecha||'—'}</div>
-    <div style="font-size:11px;opacity:.75;margin-top:3px">Sup. EESS: ${d.supervisor||'—'} · Ing. Op.: ${d.ingeniero||'—'}</div>
+    <div style="font-size:12px;opacity:.85">${d.linea||'—'} · ${d.fecha||'—'}</div>
+    <div style="font-size:11px;opacity:.75;margin-top:3px">Sup. EESS: ${d.supervisor||'—'}</div>
     <div style="margin-top:6px"><span style="background:${d.checklist==='si'?'rgba(100,200,100,.3)':'rgba(200,100,100,.3)'};color:#fff;padding:2px 9px;border-radius:20px;font-size:10px;font-weight:700">CheckList Fácil: ${checkStr}</span></div>
   </div>
   <div style="padding:14px">
@@ -1366,8 +1364,8 @@ window.abrirCierre=async function(firebaseId){
   cierreDocId=firebaseId;
   document.getElementById('cierre-ident').innerHTML=`
     <div style="font-size:15px;font-weight:600">${r.fundo||'—'}${r.codFundo?' ('+r.codFundo+')':''}</div>
-    <div style="color:var(--text2)">${r.linea||'—'} · ${r.fecha||'—'} · Cosecha en: ${r.cosecha||'—'}</div>
-    <div style="color:var(--text2)">Sup. EESS: ${r.supervisor||'—'} · Ing. Op.: ${r.ingeniero||'—'}</div>
+    <div style="color:var(--text2)">${r.linea||'—'} · ${r.fecha||'—'}</div>
+    <div style="color:var(--text2)">Sup. EESS: ${r.supervisor||'—'}</div>
     <div style="font-size:11px;color:var(--text3);margin-top:4px"><i class="ti ti-lock"></i> Datos del reporte de inicio — no editables</div>`;
   document.getElementById('c-clima').value='';sincClima('c-clima');document.getElementById('c-acceso').value='';document.getElementById('c-firma').value='';
   ['c-clima','c-acceso','c-firma'].forEach(id=>document.getElementById(id).classList.remove('campo-error'));
@@ -1471,8 +1469,8 @@ window.verCierre=async function(r,c){
     <div class="modal-section" style="border-bottom:2px solid var(--border2);padding-bottom:1rem;margin-bottom:1rem">
       <div style="font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px">Reporte cierre de jornada</div>
       <div style="font-size:20px;font-weight:700;margin:.2rem 0">${r.fundo||'—'}${r.codFundo?' ('+r.codFundo+')':''}</div>
-      <div style="font-size:13px;color:var(--text2)">${r.linea||'—'} · ${r.fecha||'—'} · Cosecha en: ${r.cosecha||'—'}</div>
-      <div style="font-size:12px;color:var(--text3);margin-top:2px">Sup. EESS: ${r.supervisor||'—'} · Ing. Op.: ${r.ingeniero||'—'}</div>
+      <div style="font-size:13px;color:var(--text2)">${r.linea||'—'} · ${r.fecha||'—'}</div>
+      <div style="font-size:12px;color:var(--text3);margin-top:2px">Sup. EESS: ${r.supervisor||'—'}</div>
     </div>
     <div class="modal-section"><div style="font-size:11px;font-weight:600;color:var(--text3);text-transform:uppercase;margin-bottom:6px">🛡️ Seguridad</div>
       <div style="font-size:13px">Clima: <strong>${c.clima||'—'}</strong></div>
@@ -1517,8 +1515,8 @@ window.generarImagenCierre=async function(btnEl){
     <img src="${LOGO_BASE64}" alt="logo" style="position:absolute;top:12px;right:12px;height:52px;width:auto;object-fit:contain;background:#fff;padding:4px;border-radius:6px">
     <div style="font-size:9px;opacity:.7;text-transform:uppercase;letter-spacing:.1em;margin-bottom:3px">🌇 Reporte cierre de jornada forestal</div>
     <div style="font-size:17px;font-weight:800;margin-bottom:2px;padding-right:68px">${r.fundo||'—'}${r.codFundo?' ('+r.codFundo+')':''}</div>
-    <div style="font-size:12px;opacity:.85">${r.linea||'—'} · ${r.fecha||'—'} · Cosecha en: ${r.cosecha||'—'}</div>
-    <div style="font-size:11px;opacity:.75;margin-top:3px">Sup. EESS: ${r.supervisor||'—'} · Ing. Op.: ${r.ingeniero||'—'}</div>
+    <div style="font-size:12px;opacity:.85">${r.linea||'—'} · ${r.fecha||'—'}</div>
+    <div style="font-size:11px;opacity:.75;margin-top:3px">Sup. EESS: ${r.supervisor||'—'}</div>
   </div>
   <div style="padding:14px">
     <div style="background:#f8f8f8;border-radius:9px;padding:9px 11px;margin-bottom:8px">
