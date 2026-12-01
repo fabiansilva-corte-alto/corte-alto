@@ -57,7 +57,8 @@ button.row{width:100%;background:none;border:none;border-bottom:1px solid #eef1e
 button.row:hover{background:#fafbf9}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .sec{font-size:13px;font-weight:700;color:var(--text2);margin:16px 0 8px}
-.kv{display:flex;justify-content:space-between;font-size:13px;padding:4px 0}
+.kv{display:flex;justify-content:space-between;gap:12px;font-size:13px;padding:4px 0}
+.kv span:last-child{text-align:right}
 .kv span:first-child{color:var(--text3)}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .center{min-height:80vh;display:flex;align-items:center;justify-content:center;padding:16px}
@@ -294,8 +295,18 @@ table.cat td{padding:8px 10px;border-bottom:1px solid #eef1ed;vertical-align:top
     return '<select class="input" data-talla="' + tipo + '"' + (puede ? '' : ' disabled') + '><option value="">—</option>' +
       ops.map(o => '<option' + (o === actual ? ' selected' : '') + '>' + o + '</option>').join('') + '</select>';
   }
-  function renderFicha(t, fe, ficha, rol, sinMatriz, catalogo, enCurso, entregas, pendientesIds){
+  // Filtros de la lista de EPP de la ficha
+  const FILTROS_EPP = [['todos', 'Todos'], ['pendientes', 'Pendientes'], ['por_vencer', 'Por vencer'], ['vigentes', 'Vigentes']];
+  function filtrarEppFicha(lista, filtro){
+    if (filtro === 'pendientes') return lista.filter(e => e.st.estado === 'falta' || e.st.estado === 'vencido');
+    if (filtro === 'por_vencer') return lista.filter(e => e.st.estado === 'por_vencer');
+    if (filtro === 'vigentes') return lista.filter(e => e.st.estado === 'vigente');
+    return lista;
+  }
+  function renderFicha(t, fe, ficha, rol, sinMatriz, catalogo, enCurso, entregas, pendientesIds, opts){
     enCurso = enCurso || {};
+    opts = opts || {};
+    const tabF = opts.tab || 'epp', filtro = opts.filtro || 'todos';
     const r = fe.resumen;
     const tallas = (ficha && ficha.tallas) || {};
     const puede = PUEDE.editarFicha(rol);
@@ -314,17 +325,31 @@ table.cat td{padding:8px 10px;border-bottom:1px solid #eef1ed;vertical-align:top
     if (!cargosDe(t).length) h += '<div class="msg info">Este trabajador no tiene cargo en RRHH, así que no se sabe qué EPP le corresponden. Asígnale el cargo en Dotación de personal.</div>';
     if (sinMatriz.length) h += '<div class="msg info">El cargo ' + esc(sinMatriz.join(', ')) + ' no tiene EPP definidos en el catálogo.</div>';
 
-    h += '<div class="sec">EPP que le corresponden (' + fe.lista.length + ')</div>';
-    h += '<div class="card">' + (fe.lista.length ? fe.lista.map(e =>
+    const nEnt = (entregas || []).length;
+    h += '<div class="tabs" style="margin-top:4px">' + [['epp', 'EPP (' + fe.lista.length + ')'], ['entregas', 'Entregas (' + nEnt + ')'], ['tallas', 'Tallas']].map(([k, l]) =>
+      '<button class="tab' + (tabF === k ? ' on' : '') + '" onclick="fichaTab(\'' + k + '\')">' + l + '</button>').join('') + '</div>';
+    if (tabF === 'entregas') {
+      return h + (nEnt ? renderEntregasFicha(entregas, pendientesIds) : '<div class="card" style="padding:18px"><div class="muted">Todavía no tiene entregas registradas.</div></div>');
+    }
+    if (tabF === 'tallas') return h + renderTallasYAdicionales(fe, ficha, rol, catalogo);
+    const cuenta = { todos: fe.lista.length, pendientes: r.falta + r.vencido, por_vencer: r.por_vencer, vigentes: r.vigente };
+    h += '<div class="chips" style="margin-bottom:10px">' + FILTROS_EPP.map(([k, l]) =>
+      '<button class="tab" style="height:34px;font-size:13px' + (filtro === k ? ';background:#3d4f40;color:#fff;border-color:#3d4f40' : '') + '" onclick="filtroEstado(\'' + k + '\')">' + l + ' · ' + cuenta[k] + '</button>').join('') + '</div>';
+    const vis = filtrarEppFicha(fe.lista, filtro);
+    h += '<div class="sec" style="margin-top:4px">EPP que le corresponden (' + fe.lista.length + ')</div>';
+    h += '<div class="card">' + (vis.length ? vis.map(e =>
       '<div class="row"><span class="main"><span class="n">' + esc(e.nombre) + (e.esAdicional ? ' <span class="chip c-info">adicional</span>' : '') + '</span>' +
       '<span class="d">' + esc(e.talla ? 'Talla ' + e.talla : 'Talla sin definir') + ' · ' + esc(textoPlazo(e.st)) +
       (e.ultima ? ' · entregado el ' + fmtFecha(parseFecha(e.ultima)) : '') + ' · vigencia ' + plural(e.vigenciaMeses, 'mes', 'meses') + '</span></span>' +
       '<span class="chips" style="flex-direction:column;align-items:flex-end"><span class="chip c-' + e.st.estado + '">' + esc(e.st.etiqueta) + '</span>' +
       (enCurso[e.id] ? '<span class="chip c-info">' + esc(ESTADO_ITEM[enCurso[e.id]] || 'Solicitado') + '</span>' : '') + '</span></div>').join('')
-      : '<div class="row"><span class="muted">Sin EPP asignados.</span></div>') + '</div>';
-
-    h += renderEntregasFicha(entregas, pendientesIds);
-    h += '<div class="sec">Tallas</div><div class="card" style="padding:14px">' +
+      : '<div class="row"><span class="muted">' + (fe.lista.length ? 'No hay EPP en este estado.' : 'Sin EPP asignados.') + '</span></div>') + '</div>';
+    return h;
+  }
+  function renderTallasYAdicionales(fe, ficha, rol, catalogo){
+    const tallas = (ficha && ficha.tallas) || {};
+    const puede = PUEDE.editarFicha(rol);
+    let h = '<div class="sec">Tallas</div><div class="card" style="padding:14px">' +
       '<div class="grid2">' + ['ropa','calzado','guante'].map(k =>
         '<label class="field" style="margin:0">' + NOMBRE_TALLA[k] + opcionesTalla(k, tallas[k] || '', puede) + '</label>').join('') + '</div>' +
       (puede ? '<div class="msg ok hidden" id="tallas-ok" style="margin:12px 0 0">Tallas guardadas.</div><button class="btn full" style="margin-top:12px" onclick="guardarTallas()">Guardar tallas</button>' : '') +
@@ -735,6 +760,10 @@ table.cat td{padding:8px 10px;border-bottom:1px solid #eef1ed;vertical-align:top
       '<div>' + img(urls.firmaEntrega, 'Firma', 110) + '<strong>' + esc(e.entregadoPorNombre) + '</strong><div class="k">Quien entrega</div></div></div>' +
       '<div class="pie">Documento firmado con firma electrónica simple (Ley 19.799). Registro inalterable: cualquier anulación queda registrada con su motivo.<br>Código de verificación ' + esc(e.codigoVerificacion || '—') + ' · Huella SHA-256: ' + esc(String(e.hashSha256 || '').slice(0, 32)) + '…<br>Los datos personales se usan solo para respaldar la entrega de EPP (Ley 21.719).</div></body></html>';
   }
+  function nombreArchivoComprobante(e){
+    const ap = normalizar(String(e.trabajadorNombre || '').split(' ')[0]).replace(/[^A-Z0-9]/g, '');
+    return 'Comprobante_EPP_' + (ap || 'trabajador') + '_' + String(e.fecha || '').replace(/-/g, '') + '_' + String(e.codigoVerificacion || e.id || '').replace(/[^A-Z0-9a-z-]/g, '') + '.pdf';
+  }
   function renderEntregasFicha(entregas, pendientesIds){
     const l = (entregas || []).slice().sort((a, b) => String(b.fechaHoraLocal || b.fecha).localeCompare(String(a.fechaHoraLocal || a.fecha)));
     if (!l.length) return '';
@@ -743,12 +772,12 @@ table.cat td{padding:8px 10px;border-bottom:1px solid #eef1ed;vertical-align:top
       return '<div class="row"><span class="main"><span class="n" style="font-size:14px">' + esc(fmtFecha(parseFecha(e.fecha))) + ' · ' + esc((e.items || []).map(i => i.nombre).join(', ')) + '</span>' +
         '<span class="d">Entregó ' + esc(e.entregadoPorNombre || '—') + (e.codigoVerificacion ? ' · código ' + esc(e.codigoVerificacion) : '') + '</span></span>' +
         (e.anulada ? '<span class="chip c-vencido">Anulada</span>' : pend ? '<span class="chip c-por_vencer">Sin enviar</span>' : '') +
-        (e.id ? '<button class="btn2" data-id="' + esc(e.id) + '" onclick="verComprobante(this.dataset.id)">PDF</button>' : '') + '</div>';
+        (e.id ? '<button class="btn2" data-id="' + esc(e.id) + '" onclick="verComprobante(this.dataset.id)">⬇ PDF</button>' : '') + '</div>';
     }).join('') + '</div>';
   }
 
   window.HSE = { ROLES, PUEDE, TALLAS, DIAS_POR_VENCER, MOTIVOS, MOTIVOS_ANTICIPADOS, ESTADO_ITEM, normalizar, esc, limpiarRut, formatRut, cargosDe, esActivo,
-    generarPdfEntrega, renderEntregasFicha, renderComprobanteHtml, porEntregar, aplicarRecepcion, aplicarEntregaEnSolicitud, filasEntregaDesdeRefs, textoDeclaracion, validarEntrega, armarEntrega, formatoCodigo, renderPorEntregar, renderEntrega,
+    generarPdfEntrega, renderEntregasFicha, renderComprobanteHtml, nombreArchivoComprobante, filtrarEppFicha, renderTallasYAdicionales, porEntregar, aplicarRecepcion, aplicarEntregaEnSolicitud, filasEntregaDesdeRefs, textoDeclaracion, validarEntrega, armarEntrega, formatoCodigo, renderPorEntregar, renderEntrega,
     motivoSugerido, itemsEnCurso, filasSolicitud, validarSolicitud, armarSolicitud, estadoSolicitud, renderFormSolicitud, renderMisSolicitudes,
     parseFecha, fmtFecha, isoFecha, sumarMeses, estadoEpp, textoPlazo, ultimasEntregas, eppDeTrabajador, fichaEpp,
     cargosSinMatriz, trabajadoresVisibles, filtrarTrabajadores, renderListaTrabajadores, renderFicha, renderCatalogo, renderEditorEpp };
@@ -760,7 +789,7 @@ table.cat td{padding:8px 10px;border-bottom:1px solid #eef1ed;vertical-align:top
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { initializeFirestore, persistentLocalCache, doc, getDoc, setDoc, collection, query, where, getDocs, writeBatch, serverTimestamp, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { getStorage, ref as sRef, uploadBytes, getMetadata, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
+import { getStorage, ref as sRef, uploadBytes, getMetadata, getDownloadURL, getBlob } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBCAK6CdwawIyo4IjsJedNx_KkR_4ROqN4",
@@ -867,6 +896,7 @@ function refrescarLista(){
 }
 
 window.abrirFicha = async function(rut){
+  if (S.fichaRut !== rut) { S.fichaTab = 'epp'; S.fichaFiltro = 'todos'; }
   S.fichaRut = rut;
   if (!(rut in S.fichas)) {
     try { const s = await getDoc(doc(db, 'hse_fichas', rut)); S.fichas[rut] = s.exists() ? s.data() : null; }
@@ -879,8 +909,10 @@ function pintarFicha(){
   const t = S.dotacion.find(x => x.id === S.fichaRut); if (!t) return pintarLista();
   const ficha = S.fichas[t.id];
   const fe = H.fichaEpp(t, S.catalogo, ficha, S.entregasPorRut[t.id], hoyIso());
-  $('vista').innerHTML = H.renderFicha(t, fe, ficha, S.usuario.rolHSE, H.cargosSinMatriz(t, S.catalogo), S.catalogo, H.itemsEnCurso(S.solicitudes, t.id), S.entregasPorRut[t.id], S.colaIds);
+  $('vista').innerHTML = H.renderFicha(t, fe, ficha, S.usuario.rolHSE, H.cargosSinMatriz(t, S.catalogo), S.catalogo, H.itemsEnCurso(S.solicitudes, t.id), S.entregasPorRut[t.id], S.colaIds, { tab: S.fichaTab, filtro: S.fichaFiltro });
 }
+window.fichaTab = k => { S.fichaTab = k; pintarFicha(); };
+window.filtroEstado = k => { S.fichaFiltro = k; pintarFicha(); };
 
 // ================= SOLICITUDES (ronda 2) =================
 function trabajadorActual(){ return S.dotacion.find(x => x.id === S.fichaRut); }
@@ -1147,33 +1179,49 @@ window.addEventListener('online', () => procesarCola(false));
 setInterval(() => { if (navigator.onLine && (S.cola || []).length) procesarCola(false); }, 60000);
 
 // Guarda el comprobante en el teléfono o lo comparte (WhatsApp, correo…)
-async function compartirOBajar(blob, nombre){
-  const file = new File([blob], nombre, { type: 'application/pdf' });
-  if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: nombre }); return; } catch(e) { if (e.name === 'AbortError') return; } }
-  const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = nombre; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 5000);
+// ---- Descarga del comprobante PDF (al teléfono o computador) ----
+function descargarBlob(blob, nombre){
+  const u = URL.createObjectURL(blob), a = document.createElement('a');
+  a.href = u; a.download = nombre; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(u), 10000);
 }
 S.pdfRecientes = {};
-window.verComprobante = async function(id){
-  const nombre = 'Comprobante_EPP_' + id + '.pdf';
-  try {
-    if (S.pdfRecientes[id]) return compartirOBajar(S.pdfRecientes[id], nombre);
-    const enCola = (S.cola || []).find(p => p.id === id);
-    if (enCola) { const b = enCola.blobs.pdf || await pdfDeEntrega(enCola.datos, enCola.blobs); if (b) return compartirOBajar(b, nombre); }
-    const e = Object.values(S.entregasPorRut).flat().find(x => x.id === id);
-    if (!e) { alert('No se encontró la entrega.'); return; }
-    await abrirComprobanteRemoto(e, window.open('', '_blank'));
-  } catch(err) { console.error(err); alert('No se pudo abrir el comprobante. Revisa la señal.'); }
-};
-// Abre el PDF guardado; si la entrega no tiene PDF (p. ej. hecha con una versión anterior), muestra la vista imprimible
-async function abrirComprobanteRemoto(e, win){
-  if (!win) { alert('El navegador bloqueó la ventana. Permite las ventanas emergentes para este sitio.'); return; }
-  try { win.document.write('<p style="font-family:sans-serif;padding:20px">Cargando comprobante…</p>'); } catch(x) {}
-  const url = async ruta => { if (!ruta) return null; try { return await getDownloadURL(sRef(storage, ruta)); } catch(x) { return null; } };
+// Obtiene el PDF de una entrega guardada: el guardado en Storage o, si no existe (entregas antiguas), lo arma con la foto y las firmas
+async function pdfDeEntregaRemota(e){
   const a = e.archivos || {};
-  const pdf = await url(a.comprobante);
-  if (pdf) { win.location.href = pdf; return; }
-  const [foto, firmaTrabajador, firmaEntrega] = await Promise.all([url(a.foto), url(a.firmaTrabajador), url(a.firmaEntrega)]);
-  win.document.open(); win.document.write(H.renderComprobanteHtml(e, { foto, firmaTrabajador, firmaEntrega })); win.document.close();
+  if (a.comprobante) { try { return await getBlob(sRef(storage, a.comprobante)); } catch(x) { if (!/not-found/.test(x.code || '')) throw x; } }
+  const bajar = ruta => ruta ? getBlob(sRef(storage, ruta)) : Promise.resolve(null);
+  const [foto, firmaTrab, firmaEnt] = await Promise.all([bajar(a.foto), bajar(a.firmaTrabajador), bajar(a.firmaEntrega)]);
+  const pdf = await pdfDeEntrega(e, { foto, firmaTrab, firmaEnt });
+  if (!pdf) throw new Error('No se pudo generar el PDF.');
+  return pdf;
+}
+window.verComprobante = async function(id){
+  const e = Object.values(S.entregasPorRut).flat().find(x => x.id === id);
+  const nombre = H.nombreArchivoComprobante(e || { id });
+  try {
+    if (S.pdfRecientes[id]) return descargarBlob(S.pdfRecientes[id], nombre);
+    const enCola = (S.cola || []).find(p => p.id === id);
+    if (enCola) { const b = enCola.blobs.pdf || await pdfDeEntrega(enCola.datos, enCola.blobs); if (b) return descargarBlob(b, nombre); }
+    if (!e) { alert('No se encontró la entrega.'); return; }
+    const pdf = await pdfDeEntregaRemota(e);
+    S.pdfRecientes[id] = pdf;
+    descargarBlob(pdf, nombre);
+  } catch(err) {
+    console.error(err);
+    // Si Storage aún no autoriza descargas desde el sitio (CORS), se ofrece abrirlo
+    const url = e && e.archivos && e.archivos.comprobante ? await getDownloadURL(sRef(storage, e.archivos.comprobante)).catch(() => null) : null;
+    mostrarAvisoDescarga(url);
+  }
+};
+function mostrarAvisoDescarga(url){
+  const el = document.createElement('div');
+  el.style.cssText = 'position:fixed;left:12px;right:12px;bottom:16px;z-index:50;max-width:520px;margin:0 auto';
+  el.innerHTML = '<div class="card" style="padding:14px;box-shadow:0 6px 24px rgba(0,0,0,.18)"><div style="font-weight:700;margin-bottom:6px">No se pudo descargar el comprobante</div>' +
+    '<div class="muted" style="margin-bottom:10px">' + (url ? 'Puedes abrirlo y guardarlo desde el visor del navegador.' : 'Revisa la señal e intenta de nuevo.') + '</div>' +
+    (url ? '<a class="btn full" href="' + H.esc(url) + '" target="_blank" rel="noopener" style="display:flex;align-items:center;justify-content:center;text-decoration:none;margin-bottom:8px">Abrir comprobante</a>' : '') +
+    '<button class="btn2 full" onclick="this.closest(\'div[style]\').parentNode.remove()">Cerrar</button></div>';
+  document.body.appendChild(el);
 }
 
 window.confirmarEntrega = async function(){
@@ -1220,7 +1268,7 @@ window.confirmarEntrega = async function(){
       '<div style="margin:12px 0;font-size:13px">Código de verificación<br><strong style="font-size:18px;letter-spacing:.05em">' + H.esc(datos.codigoVerificacion) + '</strong></div>' +
       '<div class="muted">' + H.esc(g.gps ? 'Con ubicación GPS' : 'Sin ubicación: ' + g.error) + '</div>' +
       (fallos.length ? '<div class="msg err" style="margin-top:12px">La entrega quedó registrada, pero no se pudo actualizar el estado de la solicitud. Avísale a Prevención.</div>' : '') +
-      (blobs.pdf ? '<button class="btn2 full" style="margin-top:14px" onclick="verComprobante(\'' + id + '\')">📄 Descargar o compartir comprobante</button>' : '') +
+      (blobs.pdf ? '<button class="btn2 full" style="margin-top:14px" onclick="verComprobante(\'' + id + '\')">⬇ Descargar comprobante PDF</button>' : '') +
       '<button class="btn full" style="margin-top:10px" onclick="mostrarTab(\'entregas\')">Volver a Por entregar</button></div>';
     window.scrollTo(0, 0);
   } catch(e) {
