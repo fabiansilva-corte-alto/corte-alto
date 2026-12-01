@@ -842,6 +842,23 @@
     tr.fila-excluida td { opacity: .45; pointer-events: none; }
     tr.fila-excluida td:first-child { opacity: 1; pointer-events: auto; } /* botón excluir sigue activo */
     tr.fila-excluida .nombre-trabajador { text-decoration: line-through; color: #94a3b8; }
+    /* ── Botón y textarea de nota libre por trabajador ── */
+    .btn-nota {
+      background: none; border: 1px dashed var(--gris-2); border-radius: 5px;
+      cursor: pointer; font-size: 13px; padding: 2px 7px; color: var(--gris-3);
+      transition: border-color .15s, background .15s;
+      white-space: nowrap;
+    }
+    .btn-nota:hover { border-color: var(--verde-med); color: var(--verde-med); background: var(--verde-bg); }
+    .btn-nota.con-nota { border-color: #d97706; color: #b45309; background: #fffbeb; }
+    .nota-wrap { margin-top: 5px; }
+    .nota-wrap textarea {
+      width: 100%; min-width: 160px; min-height: 52px; font-size: 11.5px;
+      border: 1.5px solid #d97706; border-radius: 6px; padding: 5px 7px;
+      resize: vertical; font-family: inherit; color: #78350f; background: #fffbeb;
+      box-sizing: border-box;
+    }
+    .nota-wrap textarea:focus { outline: none; border-color: var(--verde-med); background: #fff; color: #333; }
 
     /* ── UTILIDADES ───────────────────────────────────────── */
     .text-right { text-align: right; }
@@ -2784,6 +2801,7 @@ async function cargarCierre() {
           precioDia:         fg.precioDia         ?? fb.precioDia,
           noAccidentesX:     fg.noAccidentesX     ?? fb.noAccidentesX,
           obs:               fg.obs               ?? fb.obs,
+          nota:              fg.nota              ?? fb.nota ?? '',
           funcionActiva:     fg.funcionActiva     ?? fb.funcionActiva,
           cargo:             fg.funcionActiva     ?? fb.cargo,
           bonoAplica:        fg.bonoAplica        ?? true,
@@ -3045,6 +3063,7 @@ function _buildFila(t, dot, prodTotal, prodTorre, overrideLinea) {
     senialeo:        dot?.senialeo || false,
     centro:          dot?.centro   || t.centro || '',
     obs:             '',
+    nota:            '',            // observación de texto libre por trabajador
     excluido:        false,         // excluido del cierre este mes (ej: licencia médica)
     bonoAplica:      true,          // toggle aplica/no aplica bono producción
     diasExtra:       0,             // días adicionales
@@ -3138,22 +3157,29 @@ function calcularBonos(cargo, prodTotal, prodTorre, vma, _cargoNombreFallback) {
   // Agregar bonos de state.bonosConfig para este cargo (Calidad, Asistencia, extras...)
   // Solo los que tengan activo=true y monto > 0
   const bonosConf = state.bonosConfig || {};
-  // Buscar config exacta o por coincidencia parcial del nombre del cargo
+  // Normalización robusta: quita puntuación, acentos, palabras cortas (de/del/la/el/los/las)
+  // para que "JEFE FAENA" ≡ "Jefe de Faena", "OP. TORRE" ≡ "Op Torre", etc.
+  const _STOP = new Set(['DE','DEL','LA','LAS','EL','LOS','Y','A','EN']);
+  const _normCargo = s => s.toUpperCase()
+    .normalize('NFD').replace(/[̀-ͯ]/g, '')  // quita tildes
+    .replace(/[^A-Z0-9 ]/g, ' ')
+    .split(' ').filter(w => w && !_STOP.has(w))        // elimina artículos/preposiciones
+    .join(' ').replace(/\s+/g, ' ').trim();
+  const _cargoNorm = _normCargo(cargo.nombre);
+
+  // Buscar config exacta o por coincidencia de palabras-clave (ignora artículos/preposiciones)
   let cfgFun = bonosConf[cargo.nombre] || {};
   if (!Object.keys(cfgFun).length) {
-    // Fallback: buscar por nombre normalizado (puede diferir en puntos/acentos)
-    const cnNorm = cargo.nombre.toUpperCase().replace(/[^A-ZÁÉÍÓÚÑ0-9 ]/g, ' ').replace(/\s+/g,' ').trim();
     const keyMatch = Object.keys(bonosConf).find(k => {
-      const kNorm = k.toUpperCase().replace(/[^A-ZÁÉÍÓÚÑ0-9 ]/g, ' ').replace(/\s+/g,' ').trim();
-      return kNorm === cnNorm || kNorm.includes(cnNorm) || cnNorm.includes(kNorm);
+      const kNorm = _normCargo(k);
+      return kNorm === _cargoNorm || kNorm.includes(_cargoNorm) || _cargoNorm.includes(kNorm);
     });
     if (keyMatch) cfgFun = bonosConf[keyMatch];
   }
-  // Buscar TIPOS_BONO_EXTRA: exacto o parcial (ej: "Op. Motosierrista" → "Motosierrista")
-  const _cnNormExtra = cargo.nombre.toUpperCase().replace(/[^A-ZÁÉÍÓÚÑ0-9 ]/g, ' ').replace(/\s+/g,' ').trim();
+  // Buscar TIPOS_BONO_EXTRA: mismo criterio robusto
   const _extraKey = Object.keys(TIPOS_BONO_EXTRA).find(k => {
-    const kN = k.toUpperCase().replace(/[^A-ZÁÉÍÓÚÑ0-9 ]/g, ' ').replace(/\s+/g,' ').trim();
-    return kN === _cnNormExtra || kN.includes(_cnNormExtra) || _cnNormExtra.includes(kN);
+    const kN = _normCargo(k);
+    return kN === _cargoNorm || kN.includes(_cargoNorm) || _cargoNorm.includes(kN);
   });
   const todosLosTipos = [
     ...TIPOS_BONO.filter(t => t.fijo),
@@ -3748,11 +3774,53 @@ function renderFilasSec(secKey, filas) {
               ${(f.precioDia && f.diasExtra) ? fmtMoney(f.precioDia * f.diasExtra) : '—'}
             </span>
           </label>
+          <!-- Botón nota libre -->
+          <button class="btn-nota${f.nota ? ' con-nota' : ''}"
+            onclick="toggleNota(${f._idx})"
+            id="btn-nota-${f._idx}"
+            title="${f.nota ? 'Ver/editar nota' : 'Agregar observación de texto libre'}">
+            📝 ${f.nota ? 'Nota ✓' : 'Nota'}
+          </button>
+          <div class="nota-wrap" id="nota-wrap-${f._idx}" style="display:${f.nota ? 'block' : 'none'};">
+            <textarea
+              id="nota-txt-${f._idx}"
+              placeholder="Escribe una observación para este trabajador…"
+              onchange="actualizarNota(${f._idx},this.value)"
+              oninput="actualizarNota(${f._idx},this.value)"
+            >${f.nota || ''}</textarea>
+          </div>
         </div>
       </td>
       <td class="td-total" id="total-fila-${f._idx}">${fmtMoney(f.totalBono)}</td>
     </tr>`;
   }).join('');
+}
+
+// ── NOTA LIBRE POR TRABAJADOR ─────────────────────────────────
+function toggleNota(idx) {
+  const wrap = document.getElementById(`nota-wrap-${idx}`);
+  const btn  = document.getElementById(`btn-nota-${idx}`);
+  if (!wrap || !btn) return;
+  const abierto = wrap.style.display !== 'none';
+  if (abierto) {
+    wrap.style.display = 'none';
+  } else {
+    wrap.style.display = 'block';
+    setTimeout(() => document.getElementById(`nota-txt-${idx}`)?.focus(), 50);
+  }
+}
+
+function actualizarNota(idx, valor) {
+  const f = state.filasCierre[idx];
+  if (!f) return;
+  f.nota = valor.trim();
+  // Actualiza visual del botón según si tiene texto o no
+  const btn = document.getElementById(`btn-nota-${idx}`);
+  if (btn) {
+    btn.classList.toggle('con-nota', !!f.nota);
+    btn.innerHTML = `📝 ${f.nota ? 'Nota ✓' : 'Nota'}`;
+    btn.title = f.nota ? 'Ver/editar nota' : 'Agregar observación de texto libre';
+  }
 }
 
 // ── EDICIÓN EN LÍNEA ──────────────────────────────────────────
@@ -4349,7 +4417,7 @@ async function exportarPDFHistorial() {
         fmtM3(f.prodRef),
         fmtMoney(f.bonoProduccion),
         bonos,
-        esAusencia ? `${f.obs} ⚠` : (f.obs || '—'),
+        (esAusencia ? `${f.obs} ⚠` : (f.obs || '—')) + (f.nota ? ' 📝' : ''),
         fmtMoney(f.totalBono),
       ];
     });
@@ -4405,6 +4473,37 @@ async function exportarPDFHistorial() {
       bodyStyles: { fontSize: 7, textColor: [120, 53, 15] },
       margin: { left: margin, right: margin },
     });
+  }
+
+  // ── Bloque de observaciones de texto libre ───────────────────
+  const conNota = (dat.filas || []).filter(f => f.nota && f.nota.trim());
+  if (conNota.length) {
+    y = doc.lastAutoTable ? doc.lastAutoTable.finalY + 10 : y + 10;
+    if (y > doc.internal.pageSize.getHeight() - 40) { doc.addPage(); y = 15; }
+    // Encabezado del bloque
+    doc.setFillColor(...verdeOsc);
+    doc.rect(margin, y, W - margin * 2, 7, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(7.5);
+    doc.setFont('helvetica', 'bold');
+    doc.text('📝  OBSERVACIONES POR TRABAJADOR', margin + 3, y + 5);
+    y += 9;
+    // Tabla de notas
+    doc.autoTable({
+      startY: y,
+      head: [['Trabajador', 'Cargo', 'Observación']],
+      body: conNota.map(f => [f.nombre, f.cargo || '—', f.nota.trim()]),
+      theme: 'grid',
+      headStyles: { fillColor: [234, 243, 222], textColor: verdeOsc, fontSize: 7, fontStyle: 'bold', cellPadding: 2 },
+      bodyStyles: { fontSize: 7, cellPadding: 2, textColor: [30, 30, 30] },
+      columnStyles: {
+        0: { cellWidth: 50 },
+        1: { cellWidth: 35 },
+        2: { cellWidth: 'auto', minCellWidth: 60 },
+      },
+      margin: { left: margin, right: margin },
+    });
+    y = doc.lastAutoTable.finalY + 4;
   }
 
   // Pie de página en todas las páginas
