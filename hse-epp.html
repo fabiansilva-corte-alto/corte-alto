@@ -130,8 +130,16 @@ table.cat td{padding:8px 10px;border-bottom:1px solid #eef1ed;vertical-align:top
     editarCatalogo: r => r === 'prevencionista',
     editarFicha: r => ['prevencionista','gestor_epp','jefe_faena'].includes(r),
     agregarAdicional: r => r === 'prevencionista',
-    verTodosLosCentros: r => r !== 'jefe_faena'
+    verTodosLosCentros: r => r !== 'jefe_faena',
+    solicitar: r => ['prevencionista','gestor_epp','jefe_faena'].includes(r)
   };
+  // Motivos (los mismos de Zimexa + Pérdida). Los "anticipados" son los que justifican reponer algo vigente.
+  const MOTIVOS = ['Inducción','Inicio de temporada','Reposición normal','Reposición por daño','Pérdida','Garantía'];
+  const MOTIVOS_ANTICIPADOS = ['Reposición por daño','Pérdida','Garantía'];
+  // Estados de cada ítem de una solicitud a lo largo del flujo
+  const ESTADO_ITEM = { pendiente: 'Solicitado', aprobado: 'Aprobado', sin_stock: 'Sin stock', despachado: 'En camino', recibido: 'En faena', entregado: 'Entregado', rechazado: 'Rechazado' };
+  const ESTADOS_EN_CURSO = ['pendiente','aprobado','sin_stock','despachado','recibido'];
+  const CHIP_ITEM = { pendiente: 'c-gris', aprobado: 'c-vigente', sin_stock: 'c-por_vencer', despachado: 'c-info', recibido: 'c-info', entregado: 'c-vigente', rechazado: 'c-vencido' };
   const DIAS_POR_VENCER = 30; // criterio acordado: amarillo ≤ 30 días
   const TALLAS = {
     ropa: ['XS','S','M','L','XL','XXL','XXXL'],
@@ -283,7 +291,8 @@ table.cat td{padding:8px 10px;border-bottom:1px solid #eef1ed;vertical-align:top
     return '<select class="input" data-talla="' + tipo + '"' + (puede ? '' : ' disabled') + '><option value="">—</option>' +
       ops.map(o => '<option' + (o === actual ? ' selected' : '') + '>' + o + '</option>').join('') + '</select>';
   }
-  function renderFicha(t, fe, ficha, rol, sinMatriz, catalogo){
+  function renderFicha(t, fe, ficha, rol, sinMatriz, catalogo, enCurso){
+    enCurso = enCurso || {};
     const r = fe.resumen;
     const tallas = (ficha && ficha.tallas) || {};
     const puede = PUEDE.editarFicha(rol);
@@ -295,7 +304,9 @@ table.cat td{padding:8px 10px;border-bottom:1px solid #eef1ed;vertical-align:top
       '<div class="kv"><span>Centro</span><span><strong>' + esc(t.centro || '—') + '</strong></span></div>' +
       '<div class="kv"><span>Empresa</span><span>' + esc(t.empresa || '—') + '</span></div>' +
       '<div class="kv"><span>Correo</span><span>' + esc(t.correo || 'sin correo') + '</span></div>' +
-      '<div class="chips" style="margin-top:10px">' + chipsResumen(r) + '</div></div>';
+      '<div class="chips" style="margin-top:10px">' + chipsResumen(r) + '</div>' +
+      (PUEDE.solicitar(rol) && fe.lista.length ? '<button class="btn full" style="margin-top:12px" onclick="abrirSolicitud()">Solicitar EPP</button>' : '') +
+      '</div>';
     if (!cargosDe(t).length) h += '<div class="msg info">Este trabajador no tiene cargo en RRHH, así que no se sabe qué EPP le corresponden. Asígnale el cargo en Dotación de personal.</div>';
     if (sinMatriz.length) h += '<div class="msg info">El cargo ' + esc(sinMatriz.join(', ')) + ' no tiene EPP definidos en el catálogo.</div>';
 
@@ -304,7 +315,8 @@ table.cat td{padding:8px 10px;border-bottom:1px solid #eef1ed;vertical-align:top
       '<div class="row"><span class="main"><span class="n">' + esc(e.nombre) + (e.esAdicional ? ' <span class="chip c-info">adicional</span>' : '') + '</span>' +
       '<span class="d">' + esc(e.talla ? 'Talla ' + e.talla : 'Talla sin definir') + ' · ' + esc(textoPlazo(e.st)) +
       (e.ultima ? ' · entregado el ' + fmtFecha(parseFecha(e.ultima)) : '') + ' · vigencia ' + plural(e.vigenciaMeses, 'mes', 'meses') + '</span></span>' +
-      '<span class="chip c-' + e.st.estado + '">' + esc(e.st.etiqueta) + '</span></div>').join('')
+      '<span class="chips" style="flex-direction:column;align-items:flex-end"><span class="chip c-' + e.st.estado + '">' + esc(e.st.etiqueta) + '</span>' +
+      (enCurso[e.id] ? '<span class="chip c-info">' + esc(ESTADO_ITEM[enCurso[e.id]] || 'Solicitado') + '</span>' : '') + '</span></div>').join('')
       : '<div class="row"><span class="muted">Sin EPP asignados.</span></div>') + '</div>';
 
     h += '<div class="sec">Tallas</div><div class="card" style="padding:14px">' +
@@ -364,7 +376,130 @@ table.cat td{padding:8px 10px;border-bottom:1px solid #eef1ed;vertical-align:top
       '<button class="btn full" onclick="guardarEpp(\'' + esc(e.id) + '\')">Guardar</button></div>';
   }
 
-  window.HSE = { ROLES, PUEDE, TALLAS, DIAS_POR_VENCER, normalizar, esc, limpiarRut, formatRut, cargosDe, esActivo,
+  // ================= SOLICITUDES (ronda 2) =================
+  function motivoSugerido(estado){
+    if (estado === 'falta') return 'Inducción';
+    if (estado === 'vencido' || estado === 'por_vencer') return 'Reposición normal';
+    return ''; // vigente: hay que elegir un motivo de reposición anticipada
+  }
+  // ítems de solicitudes todavía en curso para un trabajador: { eppId: estado }
+  function itemsEnCurso(solicitudes, rut){
+    const m = {};
+    (solicitudes || []).forEach(s => {
+      if (s.rut !== rut || s.anulada) return;
+      (s.items || []).forEach(it => { if (ESTADOS_EN_CURSO.includes(it.estado)) m[it.eppId] = it.estado; });
+    });
+    return m;
+  }
+  // Filas del formulario: todos los EPP del trabajador, preseleccionando lo que falta, vence o venció
+  function filasSolicitud(fe, enCurso){
+    return fe.lista.map(e => {
+      const yaPedido = !!enCurso[e.id];
+      const marcar = !yaPedido && e.st.estado !== 'vigente';
+      return {
+        eppId: e.id, nombre: e.nombre, tipoTalla: e.tipoTalla, estadoActual: e.st.estado, plazo: textoPlazo(e.st),
+        yaPedido, estadoPedido: enCurso[e.id] || null,
+        sel: marcar, cantidad: 1,
+        talla: e.tipoTalla === 'unica' ? 'Única' : (e.talla || ''),
+        motivo: marcar ? motivoSugerido(e.st.estado) : ''
+      };
+    });
+  }
+  // Valida las filas marcadas. Devuelve { ok, errores: [{eppId, msg}], items }
+  function validarSolicitud(filas){
+    const errores = [], items = [];
+    const marcadas = filas.filter(f => f.sel);
+    if (!marcadas.length) errores.push({ eppId: null, msg: 'Marca al menos un EPP.' });
+    marcadas.forEach(f => {
+      const cant = parseInt(f.cantidad, 10);
+      if (f.yaPedido) errores.push({ eppId: f.eppId, msg: f.nombre + ': ya tiene una solicitud en curso.' });
+      if (!(cant >= 1 && cant <= 10)) errores.push({ eppId: f.eppId, msg: f.nombre + ': la cantidad debe ser entre 1 y 10.' });
+      if (f.tipoTalla !== 'unica' && !f.talla) errores.push({ eppId: f.eppId, msg: f.nombre + ': falta la talla.' });
+      if (!MOTIVOS.includes(f.motivo)) errores.push({ eppId: f.eppId, msg: f.nombre + ': falta el motivo.' });
+      const anticipada = f.estadoActual === 'vigente';
+      if (anticipada && f.motivo && !MOTIVOS_ANTICIPADOS.includes(f.motivo))
+        errores.push({ eppId: f.eppId, msg: f.nombre + ': todavía está vigente; el motivo debe ser daño, pérdida o garantía.' });
+      items.push({ eppId: f.eppId, nombre: f.nombre, cantidad: cant || 1, talla: f.talla, motivo: f.motivo,
+        anticipada, estadoAlSolicitar: f.estadoActual, estado: 'pendiente' });
+    });
+    return { ok: !errores.length, errores, items };
+  }
+  // Documento que se guarda en hse_solicitudes
+  function armarSolicitud(t, usuario, items, observacion, fechaIso){
+    return {
+      rut: t.id, trabajadorNombre: t.nombre || '', centro: t.centro || '', cargos: cargosDe(t),
+      empresa: t.empresa || '', correoTrabajador: t.correo || '',
+      solicitadoPor: usuario.uid, solicitadoPorNombre: usuario.nombre || '', fechaLocal: fechaIso,
+      estado: 'pendiente', items, observacion: String(observacion || '').trim().slice(0, 500)
+    };
+  }
+  // Estado general de una solicitud a partir de sus ítems
+  function estadoSolicitud(s){
+    const est = (s.items || []).map(i => i.estado);
+    if (!est.length) return 'pendiente';
+    if (est.every(e => e === 'entregado' || e === 'rechazado')) return est.some(e => e === 'entregado') ? 'entregado' : 'rechazado';
+    if (est.every(e => e === 'pendiente')) return 'pendiente';
+    return 'en_proceso';
+  }
+  const ESTADO_SOL = { pendiente: ['Por revisar', 'c-gris'], en_proceso: ['En proceso', 'c-info'], entregado: ['Cerrada', 'c-vigente'], rechazado: ['Rechazada', 'c-vencido'] };
+
+  function renderFormSolicitud(t, filas, errores){
+    const errIds = new Set((errores || []).map(e => e.eppId));
+    const marcadas = filas.filter(f => f.sel).length;
+    let h = '<button class="btn2" onclick="cancelarSolicitud()" style="margin-bottom:12px">‹ Volver a la ficha</button>';
+    h += '<div class="card" style="padding:14px;margin-bottom:12px"><div class="muted">Solicitud de EPP para</div>' +
+      '<div style="font-size:17px;font-weight:700">' + esc(t.nombre) + '</div>' +
+      '<div class="muted">' + esc(cargosDe(t).join(' + ')) + ' · ' + esc(t.centro || '') + '</div></div>';
+    if ((errores || []).length) h += '<div class="msg err">' + errores.map(e => esc(e.msg)).join('<br>') + '</div>';
+    h += '<div class="muted" style="margin-bottom:8px">Ya vienen marcados los que faltan, vencieron o vencen pronto. Revisa talla y motivo.</div>';
+    h += '<div class="card">' + filas.map((f, i) => {
+      const borde = errIds.has(f.eppId) ? 'background:#fff5f5;' : (f.sel ? 'background:#f6fbf6;' : '');
+      let fila = '<div class="row" style="flex-direction:column;align-items:stretch;gap:8px;' + borde + '">' +
+        '<label style="display:flex;align-items:center;gap:12px;cursor:pointer">' +
+          '<input type="checkbox" style="width:22px;height:22px;flex:none" data-i="' + i + '" onchange="marcarFila(this)"' + (f.sel ? ' checked' : '') + (f.yaPedido ? ' disabled' : '') + '>' +
+          '<span class="main"><span class="n">' + esc(f.nombre) + '</span><span class="d">' + esc(f.plazo) + '</span></span>' +
+          (f.yaPedido ? '<span class="chip c-info">' + esc(ESTADO_ITEM[f.estadoPedido]) + '</span>'
+            : '<span class="chip c-' + f.estadoActual + '">' + esc({falta:'Falta',vencido:'Vencido',por_vencer:'Por vencer',vigente:'Vigente'}[f.estadoActual]) + '</span>') +
+        '</label>';
+      if (f.sel) {
+        fila += '<div style="display:grid;grid-template-columns:70px 1fr 1.6fr;gap:8px">' +
+          '<label class="field" style="margin:0">Cant.<input class="input" type="number" min="1" max="10" value="' + esc(f.cantidad) + '" data-i="' + i + '" data-k="cantidad" onchange="cambiarFila(this)"></label>' +
+          '<label class="field" style="margin:0">Talla' + (f.tipoTalla === 'unica'
+            ? '<input class="input" value="Única" disabled>'
+            : '<select class="input" data-i="' + i + '" data-k="talla" onchange="cambiarFila(this)"><option value="">—</option>' +
+              (TALLAS[f.tipoTalla] || []).map(o => '<option' + (o === f.talla ? ' selected' : '') + '>' + o + '</option>').join('') + '</select>') + '</label>' +
+          '<label class="field" style="margin:0">Motivo<select class="input" data-i="' + i + '" data-k="motivo" onchange="cambiarFila(this)"><option value="">—</option>' +
+            (f.estadoActual === 'vigente' ? MOTIVOS_ANTICIPADOS : MOTIVOS).map(o => '<option' + (o === f.motivo ? ' selected' : '') + '>' + o + '</option>').join('') + '</select></label>' +
+          '</div>';
+        if (f.estadoActual === 'vigente') fila += '<div class="msg info" style="margin:0;font-size:12px">Todavía está vigente: es una reposición anticipada y Leonor verá el motivo.</div>';
+      }
+      return fila + '</div>';
+    }).join('') + '</div>';
+    h += '<label class="field" style="margin-top:12px">Observación (opcional)<textarea class="input" id="sol-obs" style="height:70px;padding:10px 12px" maxlength="500" placeholder="Ej: se le rompió el pantalón en el volteo de ayer"></textarea></label>';
+    h += '<button class="btn full" id="btn-enviar-sol" onclick="enviarSolicitud()"' + (marcadas ? '' : ' disabled') + '>Enviar solicitud (' + marcadas + ')</button>';
+    h += '<div class="muted" style="margin-top:8px;text-align:center">Llega a la bandeja de Leonor para aprobar o rechazar. Sin señal, se envía sola al volver la conexión.</div>';
+    return h;
+  }
+  function renderMisSolicitudes(solicitudes, rol){
+    const titulo = rol === 'jefe_faena' ? 'Mis solicitudes' : 'Solicitudes';
+    let h = '<div class="muted" style="margin-bottom:8px">' + titulo + ' · ' + solicitudes.length + '</div>';
+    if (!solicitudes.length) return h + '<div class="card" style="padding:18px"><div class="muted">Todavía no hay solicitudes. Se crean desde la ficha de un trabajador con el botón "Solicitar EPP".</div></div>';
+    return h + solicitudes.map(s => {
+      const es = ESTADO_SOL[estadoSolicitud(s)];
+      return '<div class="card" style="margin-bottom:10px">' +
+        '<div class="row" style="align-items:flex-start"><span class="main"><span class="n">' + esc(s.trabajadorNombre) + '</span>' +
+          '<span class="d">' + esc(s.centro) + ' · ' + esc(fmtFecha(parseFecha(s.fechaLocal))) + (rol !== 'jefe_faena' ? ' · pide ' + esc(s.solicitadoPorNombre) : '') + (s.pendienteEnvio ? ' · <strong>pendiente de envío (sin señal)</strong>' : '') + '</span></span>' +
+          '<span class="chip ' + es[1] + '">' + es[0] + '</span></div>' +
+        (s.items || []).map(it => '<div class="row" style="padding:8px 14px"><span class="main"><span style="font-size:13.5px">' + esc(it.nombre) + '</span>' +
+          '<span class="d">' + it.cantidad + ' · ' + esc(it.talla) + ' · ' + esc(it.motivo) + (it.motivoRechazo ? ' · rechazo: ' + esc(it.motivoRechazo) : '') + '</span></span>' +
+          '<span class="chip ' + (CHIP_ITEM[it.estado] || 'c-gris') + '">' + esc(ESTADO_ITEM[it.estado] || it.estado) + '</span></div>').join('') +
+        (s.observacion ? '<div class="row" style="padding:8px 14px"><span class="d">Obs.: ' + esc(s.observacion) + '</span></div>' : '') +
+        '</div>';
+    }).join('');
+  }
+
+  window.HSE = { ROLES, PUEDE, TALLAS, DIAS_POR_VENCER, MOTIVOS, MOTIVOS_ANTICIPADOS, ESTADO_ITEM, normalizar, esc, limpiarRut, formatRut, cargosDe, esActivo,
+    motivoSugerido, itemsEnCurso, filasSolicitud, validarSolicitud, armarSolicitud, estadoSolicitud, renderFormSolicitud, renderMisSolicitudes,
     parseFecha, fmtFecha, isoFecha, sumarMeses, estadoEpp, textoPlazo, ultimasEntregas, eppDeTrabajador, fichaEpp,
     cargosSinMatriz, trabajadoresVisibles, filtrarTrabajadores, renderListaTrabajadores, renderFicha, renderCatalogo, renderEditorEpp };
 })();
@@ -425,11 +560,14 @@ onAuthStateChanged(auth, async user => {
 });
 
 async function cargarTodo(){
-  const [dot, cat, ent] = await Promise.all([
+  const vacio = () => ({ forEach(){} });
+  const [dot, cat, ent, sol] = await Promise.all([
     getDocs(collection(db, 'dotacion')),
     getDocs(collection(db, 'hse_epp')),
-    getDocs(collection(db, 'hse_entregas')).catch(() => ({ forEach(){} }))
+    getDocs(collection(db, 'hse_entregas')).catch(vacio),
+    getDocs(collection(db, 'hse_solicitudes')).catch(vacio)
   ]);
+  S.solicitudes = []; sol.forEach(d => S.solicitudes.push({ id: d.id, ...d.data(), pendienteEnvio: d.metadata && d.metadata.hasPendingWrites }));
   S.dotacion = []; dot.forEach(d => S.dotacion.push({ id: d.id, ...d.data() }));
   S.catalogo = []; cat.forEach(d => S.catalogo.push({ id: d.id, ...d.data() }));
   S.catalogo.sort((a, b) => (a.orden || 0) - (b.orden || 0));
@@ -437,10 +575,10 @@ async function cargarTodo(){
 }
 
 function pintarTabs(){
-  const tabs = [['trabajadores','Trabajadores'],['catalogo','Catálogo EPP']];
+  const tabs = [['trabajadores','Trabajadores'],['solicitudes', S.usuario.rolHSE === 'jefe_faena' ? 'Mis solicitudes' : 'Solicitudes'],['catalogo','Catálogo EPP']];
   $('tabs').innerHTML = tabs.map(([k, l]) => '<button class="tab' + (S.tab === k ? ' on' : '') + '" onclick="mostrarTab(\'' + k + '\')">' + l + '</button>').join('');
 }
-window.mostrarTab = function(k){ S.tab = k; S.fichaRut = null; pintarTabs(); k === 'catalogo' ? pintarCatalogo() : pintarLista(); };
+window.mostrarTab = function(k){ S.tab = k; S.fichaRut = null; pintarTabs(); k === 'catalogo' ? pintarCatalogo() : k === 'solicitudes' ? pintarSolicitudes() : pintarLista(); };
 
 function cargosRRHH(){ return Array.from(new Set(S.dotacion.flatMap(H.cargosDe))).sort(); }
 
@@ -478,7 +616,71 @@ function pintarFicha(){
   const t = S.dotacion.find(x => x.id === S.fichaRut); if (!t) return pintarLista();
   const ficha = S.fichas[t.id];
   const fe = H.fichaEpp(t, S.catalogo, ficha, S.entregasPorRut[t.id], hoyIso());
-  $('vista').innerHTML = H.renderFicha(t, fe, ficha, S.usuario.rolHSE, H.cargosSinMatriz(t, S.catalogo), S.catalogo);
+  $('vista').innerHTML = H.renderFicha(t, fe, ficha, S.usuario.rolHSE, H.cargosSinMatriz(t, S.catalogo), S.catalogo, H.itemsEnCurso(S.solicitudes, t.id));
+}
+
+// ================= SOLICITUDES (ronda 2) =================
+function trabajadorActual(){ return S.dotacion.find(x => x.id === S.fichaRut); }
+window.abrirSolicitud = function(){
+  const t = trabajadorActual(); if (!t || !H.PUEDE.solicitar(S.usuario.rolHSE)) return;
+  const fe = H.fichaEpp(t, S.catalogo, S.fichas[t.id], S.entregasPorRut[t.id], hoyIso());
+  S.form = { filas: H.filasSolicitud(fe, H.itemsEnCurso(S.solicitudes, t.id)), errores: [], obs: '' };
+  pintarForm(); window.scrollTo(0, 0);
+};
+function pintarForm(){
+  const obs = $('sol-obs'); if (obs) S.form.obs = obs.value;
+  $('vista').innerHTML = H.renderFormSolicitud(trabajadorActual(), S.form.filas, S.form.errores);
+  $('sol-obs').value = S.form.obs || '';
+}
+window.marcarFila = function(el){
+  const f = S.form.filas[+el.dataset.i];
+  f.sel = el.checked;
+  if (f.sel && !f.motivo) f.motivo = H.motivoSugerido(f.estadoActual);
+  S.form.errores = []; pintarForm();
+};
+window.cambiarFila = function(el){
+  S.form.filas[+el.dataset.i][el.dataset.k] = el.value;
+};
+window.cancelarSolicitud = function(){ S.form = null; pintarFicha(); };
+window.enviarSolicitud = async function(){
+  const t = trabajadorActual();
+  S.form.obs = $('sol-obs').value;
+  const v = H.validarSolicitud(S.form.filas);
+  if (!v.ok) { S.form.errores = v.errores; pintarForm(); window.scrollTo(0, 0); return; }
+  const btn = $('btn-enviar-sol'); btn.disabled = true; btn.textContent = 'Enviando…';
+  const datos = { ...H.armarSolicitud(t, S.usuario, v.items, S.form.obs, hoyIso()), creadaEn: serverTimestamp() };
+  const ref = doc(collection(db, 'hse_solicitudes'));
+  // Guardar tallas nuevas en la ficha para la próxima vez
+  const tallasNuevas = {};
+  S.form.filas.filter(f => f.sel && f.tipoTalla !== 'unica' && f.talla).forEach(f => { tallasNuevas[f.tipoTalla] = f.talla; });
+  const ficha = S.fichas[t.id] || {};
+  const tallas = { ...(ficha.tallas || {}) };
+  let cambiaTalla = false;
+  Object.keys(tallasNuevas).forEach(k => { if (!tallas[k]) { tallas[k] = tallasNuevas[k]; cambiaTalla = true; } });
+  // Con persistencia local, la escritura queda en cola si no hay señal: no esperamos al servidor más de 6 s
+  const escritura = setDoc(ref, datos);
+  escritura.catch(e => console.error('Solicitud rechazada por el servidor', e));
+  if (cambiaTalla) { setDoc(doc(db, 'hse_fichas', t.id), { tallas, actualizadoPor: S.usuario.uid, actualizadoEn: serverTimestamp() }, { merge: true }).catch(() => {}); S.fichas[t.id] = { ...ficha, tallas }; }
+  let sinSenal = false;
+  try {
+    await Promise.race([escritura, new Promise((_, rej) => setTimeout(() => rej('timeout'), 6000))]);
+  } catch (e) {
+    if (e !== 'timeout') { btn.disabled = false; btn.textContent = 'Enviar solicitud'; S.form.errores = [{ eppId: null, msg: 'No se pudo guardar (' + (e.code || e) + '). Intenta de nuevo.' }]; pintarForm(); return; }
+    sinSenal = true;
+  }
+  S.solicitudes.unshift({ id: ref.id, ...datos, fechaLocal: hoyIso(), pendienteEnvio: sinSenal });
+  S.form = null;
+  pintarFicha();
+  $('vista').insertAdjacentHTML('afterbegin', '<div class="msg ok">' + (sinSenal
+    ? 'Solicitud guardada en el teléfono. Se enviará sola cuando vuelva la señal.'
+    : 'Solicitud enviada a revisión.') + '</div>');
+  window.scrollTo(0, 0);
+};
+function pintarSolicitudes(){
+  let l = S.solicitudes.slice();
+  if (S.usuario.rolHSE === 'jefe_faena') l = l.filter(s => s.solicitadoPor === S.usuario.uid);
+  l.sort((a, b) => String(b.fechaLocal).localeCompare(String(a.fechaLocal)));
+  $('vista').innerHTML = H.renderMisSolicitudes(l, S.usuario.rolHSE);
 }
 window.guardarTallas = async function(){
   const rut = S.fichaRut, tallas = {};
