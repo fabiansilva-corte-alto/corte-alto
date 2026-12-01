@@ -139,7 +139,9 @@ table.cat td{padding:8px 10px;border-bottom:1px solid #eef1ed;vertical-align:top
     editarFicha: r => ['prevencionista','gestor_epp','jefe_faena'].includes(r),
     agregarAdicional: r => r === 'prevencionista',
     verTodosLosCentros: r => r !== 'jefe_faena',
-    solicitar: r => ['prevencionista','gestor_epp','jefe_faena'].includes(r)
+    solicitar: r => ['prevencionista','gestor_epp','jefe_faena'].includes(r),
+    entregar: r => ['prevencionista','gestor_epp','jefe_faena'].includes(r),
+    entregaDirecta: r => ['prevencionista','gestor_epp'].includes(r)
   };
   // Motivos (los mismos de Zimexa + Pérdida). Los "anticipados" son los que justifican reponer algo vigente.
   const MOTIVOS = ['Inducción','Inicio de temporada','Reposición normal','Reposición por daño','Pérdida','Garantía'];
@@ -314,6 +316,7 @@ table.cat td{padding:8px 10px;border-bottom:1px solid #eef1ed;vertical-align:top
       '<div class="kv"><span>Correo</span><span>' + esc(t.correo || 'sin correo') + '</span></div>' +
       '<div class="chips" style="margin-top:10px">' + chipsResumen(r) + '</div>' +
       (PUEDE.solicitar(rol) && fe.lista.length ? '<button class="btn full" style="margin-top:12px" onclick="abrirSolicitud()">Solicitar EPP</button>' : '') +
+      (PUEDE.entregaDirecta(rol) && fe.lista.length ? '<button class="btn2 full" style="margin-top:8px" onclick="abrirEntregaDirecta()">Entregar directo (sin solicitud)</button>' : '') +
       '</div>';
     if (!cargosDe(t).length) h += '<div class="msg info">Este trabajador no tiene cargo en RRHH, así que no se sabe qué EPP le corresponden. Asígnale el cargo en Dotación de personal.</div>';
     if (sinMatriz.length) h += '<div class="msg info">El cargo ' + esc(sinMatriz.join(', ')) + ' no tiene EPP definidos en el catálogo.</div>';
@@ -506,7 +509,137 @@ table.cat td{padding:8px 10px;border-bottom:1px solid #eef1ed;vertical-align:top
     }).join('');
   }
 
+  // ================= RECEPCIÓN Y ENTREGA (ronda 4) =================
+  const ETIQ_ESTADO_ACT = { falta: 'Falta', vencido: 'Vencido', por_vencer: 'Por vencer', vigente: 'Vigente' };
+  function centroVisible(centro, usuario){
+    return PUEDE.verTodosLosCentros(usuario.rolHSE) || centro === usuario.centro || centro === 'ROTATIVO';
+  }
+  // Lo que le toca recibir y entregar al usuario
+  function porEntregar(solicitudes, usuario){
+    const despachos = {}, trab = {};
+    (solicitudes || []).forEach(s => {
+      if (s.anulada || !centroVisible(s.centro, usuario)) return;
+      (s.items || []).forEach((it, idx) => {
+        if (it.estado !== 'despachado' && it.estado !== 'recibido') return;
+        const ref = { sol: s, idx, it };
+        if (it.estado === 'despachado') {
+          const k = it.despachoId || 'sin-codigo';
+          (despachos[k] = despachos[k] || { despachoId: k, centro: s.centro, fecha: it.despachadoEn, por: it.despachadoPorNombre, refs: [] }).refs.push(ref);
+        }
+        (trab[s.rut] = trab[s.rut] || { rut: s.rut, nombre: s.trabajadorNombre, centro: s.centro, refs: [] }).refs.push(ref);
+      });
+    });
+    return {
+      despachos: Object.values(despachos).sort((a, b) => String(a.fecha).localeCompare(String(b.fecha))),
+      trabajadores: Object.values(trab).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es'))
+    };
+  }
+  function aplicarRecepcion(items, indices, usuario, ahoraIso){
+    const c = items.map(x => ({ ...x }));
+    indices.forEach(i => { if (c[i] && c[i].estado === 'despachado') c[i] = { ...c[i], estado: 'recibido', recibidoPor: usuario.uid, recibidoPorNombre: usuario.nombre, recibidoEn: ahoraIso }; });
+    return c;
+  }
+  function aplicarEntregaEnSolicitud(items, indices, entregaId, ahoraIso){
+    const c = items.map(x => ({ ...x }));
+    indices.forEach(i => {
+      if (!c[i] || (c[i].estado !== 'despachado' && c[i].estado !== 'recibido')) throw new Error('Un EPP de la solicitud ya no está disponible para entregar.');
+      c[i] = { ...c[i], estado: 'entregado', entregaId, entregadoEn: ahoraIso };
+    });
+    return c;
+  }
+  // Filas de la entrega: desde una solicitud (vienen fijas) o directa (se eligen del cargo)
+  function filasEntregaDesdeRefs(refs){
+    return refs.map(r => ({ eppId: r.it.eppId, nombre: r.it.nombre, cantidad: r.it.cantidad, talla: r.it.talla, motivo: r.it.motivo,
+      solicitudId: r.sol.id, itemIdx: r.idx, sel: true, fija: true, recibido: r.it.estado === 'recibido' }));
+  }
+  function textoDeclaracion(t, items){
+    return 'Yo, ' + (t.nombre || '') + ', RUT ' + formatRut(t.rut || t.id) + ', declaro recibir en forma gratuita los elementos de protección personal detallados (' +
+      items.map(i => i.cantidad + ' ' + i.nombre + (i.talla && i.talla !== 'Única' ? ' talla ' + i.talla : '')).join('; ') +
+      '), conforme a la Ley 16.744 y al D.S. 44, y me comprometo a usarlos y cuidarlos durante mi trabajo.';
+  }
+  function validarEntrega(d){
+    const e = [];
+    if (!d.items.length) e.push('Marca al menos un EPP entregado.');
+    d.items.forEach(i => {
+      if (!(i.cantidad >= 1 && i.cantidad <= 10)) e.push(i.nombre + ': cantidad inválida.');
+      if (!i.talla) e.push(i.nombre + ': falta la talla.');
+      if (!MOTIVOS.includes(i.motivo)) e.push(i.nombre + ': falta el motivo.');
+    });
+    if (!d.foto) e.push('Falta la foto del EPP en las manos del trabajador.');
+    if (!d.firmaTrabajador) e.push('Falta la firma del trabajador.');
+    if (!d.firmaEntrega) e.push('Falta tu firma (quien entrega).');
+    return e;
+  }
+  function armarEntrega(t, usuario, items, gps, gpsError, archivos, origen, fechaIso, horaLocal, codigo){
+    return {
+      rut: t.id, trabajadorNombre: t.nombre || '', centro: t.centro || '', cargos: cargosDe(t), empresa: t.empresa || '', correoTrabajador: t.correo || '',
+      fecha: fechaIso, fechaHoraLocal: fechaIso + 'T' + horaLocal,
+      entregadoPor: usuario.uid, entregadoPorNombre: usuario.nombre || '', rolEntrega: usuario.rolHSE,
+      origen, items: items.map(i => ({ eppId: i.eppId, nombre: i.nombre, cantidad: i.cantidad, talla: i.talla, motivo: i.motivo,
+        solicitudId: i.solicitudId || null, itemIdx: i.itemIdx == null ? null : i.itemIdx })),
+      gps: gps || null, gpsError: gps ? null : (gpsError || 'sin ubicación'),
+      archivos, declaracion: textoDeclaracion(t, items), codigoVerificacion: codigo, anulada: false
+    };
+  }
+  function formatoCodigo(hex){ return hex.slice(0, 12).toUpperCase().replace(/(.{4})(?=.)/g, '$1-'); }
+
+  function renderPorEntregar(pe, rol){
+    let h = '';
+    if (pe.despachos.length) {
+      h += '<div class="sec">Despachos por recibir</div>' + pe.despachos.map(g =>
+        '<div class="card" style="padding:14px;margin-bottom:10px"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center">' +
+        '<span style="font-weight:700">' + esc(g.despachoId) + '</span><span class="chip c-info">En camino</span></div>' +
+        '<div class="muted" style="margin:4px 0 10px">' + esc(g.centro) + ' · ' + g.refs.length + (g.refs.length === 1 ? ' ítem' : ' ítems') + ' · despachó ' + esc(g.por || '—') + '</div>' +
+        '<button class="btn full" data-desp="' + esc(g.despachoId) + '" onclick="confirmarRecepcion(this.dataset.desp)">Confirmar que lo recibí</button></div>').join('');
+    }
+    h += '<div class="sec">Por entregar a trabajadores</div>';
+    if (!pe.trabajadores.length) return h + '<div class="card" style="padding:18px"><div class="muted">No hay EPP esperando entrega.</div></div>';
+    return h + '<div class="card">' + pe.trabajadores.map(x => {
+      const enCamino = x.refs.filter(r => r.it.estado === 'despachado').length;
+      return '<button class="row" data-rut="' + esc(x.rut) + '" onclick="abrirEntrega(this.dataset.rut)"><span class="main"><span class="n">' + esc(x.nombre) + '</span>' +
+        '<span class="d">' + esc(x.refs.map(r => r.it.nombre).join(' · ')) + '</span>' +
+        (enCamino ? '<span class="d" style="color:#1546a0">' + enCamino + ' aún en camino (se marcarán como recibidos al entregar)</span>' : '') + '</span>' +
+        '<span style="font-weight:700;color:var(--green)">Entregar ›</span></button>';
+    }).join('') + '</div>';
+  }
+  function renderEntrega(t, filas, origen, errores, gpsTxt, entregaNombre){
+    const sel = filas.filter(f => f.sel);
+    let h = '<button class="btn2" onclick="cancelarEntrega()" style="margin-bottom:12px">‹ Volver</button>';
+    h += '<div class="card" style="padding:14px;margin-bottom:12px"><div class="muted">' + (origen === 'directa' ? 'Entrega directa a' : 'Entrega a') + '</div>' +
+      '<div style="font-size:18px;font-weight:700">' + esc(t.nombre) + '</div><div class="muted">RUT ' + esc(formatRut(t.rut || t.id)) + ' · ' + esc(cargosDe(t).join(' + ')) + ' · ' + esc(t.centro || '') + '</div></div>';
+    if ((errores || []).length) h += '<div class="msg err">' + errores.map(esc).join('<br>') + '</div>';
+    h += '<div class="sec">1 · Lo que recibe</div><div class="card">' + filas.map((f, i) =>
+      '<div class="row" style="flex-direction:column;align-items:stretch;gap:8px">' +
+      '<label style="display:flex;align-items:center;gap:12px;cursor:pointer"><input type="checkbox" style="width:22px;height:22px;flex:none" data-i="' + i + '" onchange="marcarEntrega(this)"' + (f.sel ? ' checked' : '') + '>' +
+      '<span class="main"><span class="n">' + esc(f.nombre) + '</span><span class="d">' + (f.fija ? f.cantidad + ' · Talla ' + esc(f.talla) + ' · ' + esc(f.motivo) : esc(f.plazo || '')) + '</span></span>' +
+      (f.fija ? '' : '<span class="chip c-' + f.estadoActual + '">' + esc(ETIQ_ESTADO_ACT[f.estadoActual] || '') + '</span>') + '</label>' +
+      (!f.fija && f.sel ? '<div style="display:grid;grid-template-columns:70px 1fr 1.6fr;gap:8px">' +
+        '<label class="field" style="margin:0">Cant.<input class="input" type="number" min="1" max="10" value="' + esc(f.cantidad) + '" data-i="' + i + '" data-k="cantidad" onchange="cambiarEntrega(this)"></label>' +
+        '<label class="field" style="margin:0">Talla' + (f.tipoTalla === 'unica' ? '<input class="input" value="Única" disabled>' :
+          '<select class="input" data-i="' + i + '" data-k="talla" onchange="cambiarEntrega(this)"><option value="">—</option>' + (TALLAS[f.tipoTalla] || []).map(o => '<option' + (o === f.talla ? ' selected' : '') + '>' + o + '</option>').join('') + '</select>') + '</label>' +
+        '<label class="field" style="margin:0">Motivo<select class="input" data-i="' + i + '" data-k="motivo" onchange="cambiarEntrega(this)"><option value="">—</option>' +
+          (f.estadoActual === 'vigente' ? MOTIVOS_ANTICIPADOS : MOTIVOS).map(o => '<option' + (o === f.motivo ? ' selected' : '') + '>' + o + '</option>').join('') + '</select></label></div>' : '') +
+      '</div>').join('') + '</div>';
+    if (filas.some(f => f.fija && !f.sel)) h += '<div class="muted" style="margin-top:6px">Lo que no marques queda pendiente para entregarlo otro día.</div>';
+    h += '<div class="sec">2 · Foto del EPP en sus manos</div><div class="card" style="padding:14px">' +
+      '<label class="btn2 full" style="display:flex;align-items:center;justify-content:center;height:48px;cursor:pointer">📷 Tomar foto<input type="file" accept="image/*" capture="environment" id="in-foto" style="display:none"></label>' +
+      '<img id="foto-prev" alt="Foto del EPP" style="display:none;width:100%;margin-top:10px;border-radius:10px">' +
+      '<div class="muted" style="margin-top:8px">Solo el EPP en las manos; la cara no es necesaria.</div></div>';
+    h += '<div class="sec">3 · Firma del trabajador</div><div class="card" style="padding:14px">' +
+      '<p style="font-size:13px;line-height:1.5;margin-bottom:10px" id="declaracion">' + esc(textoDeclaracion(t, sel)) + '</p>' +
+      '<canvas id="firma-trab" style="width:100%;height:170px;border:1px solid #c5cfc6;border-radius:10px;background:#fafbf9;touch-action:none"></canvas>' +
+      '<button class="btn2" style="margin-top:8px" onclick="borrarFirma(\'trab\')">Borrar firma</button></div>';
+    h += '<div class="sec">4 · Tu firma (quien entrega)</div><div class="card" style="padding:14px"><div class="muted" style="margin-bottom:8px">' + esc(entregaNombre) + '</div>' +
+      '<canvas id="firma-ent" style="width:100%;height:120px;border:1px solid #c5cfc6;border-radius:10px;background:#fafbf9;touch-action:none"></canvas>' +
+      '<button class="btn2" style="margin-top:8px" onclick="borrarFirma(\'ent\')">Borrar firma</button></div>';
+    h += '<div class="muted" style="margin:12px 0" id="gps-txt">' + esc(gpsTxt || 'Ubicación: se toma al confirmar') + '</div>';
+    h += '<button class="btn full" id="btn-confirmar-entrega" onclick="confirmarEntrega()"' + (sel.length ? '' : ' disabled') + '>Confirmar entrega (' + sel.length + ')</button>';
+    h += '<div class="muted" style="margin-top:8px;text-align:center">Una vez confirmada no se puede editar; solo Prevención puede anularla con motivo.</div>';
+    return h;
+  }
+
   window.HSE = { ROLES, PUEDE, TALLAS, DIAS_POR_VENCER, MOTIVOS, MOTIVOS_ANTICIPADOS, ESTADO_ITEM, normalizar, esc, limpiarRut, formatRut, cargosDe, esActivo,
+    porEntregar, aplicarRecepcion, aplicarEntregaEnSolicitud, filasEntregaDesdeRefs, textoDeclaracion, validarEntrega, armarEntrega, formatoCodigo, renderPorEntregar, renderEntrega,
     motivoSugerido, itemsEnCurso, filasSolicitud, validarSolicitud, armarSolicitud, estadoSolicitud, renderFormSolicitud, renderMisSolicitudes,
     parseFecha, fmtFecha, isoFecha, sumarMeses, estadoEpp, textoPlazo, ultimasEntregas, eppDeTrabajador, fichaEpp,
     cargosSinMatriz, trabajadoresVisibles, filtrarTrabajadores, renderListaTrabajadores, renderFicha, renderCatalogo, renderEditorEpp };
