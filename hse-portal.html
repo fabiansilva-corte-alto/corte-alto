@@ -301,7 +301,7 @@ table.cat td{padding:8px 10px;border-bottom:1px solid #eef1ed;vertical-align:top
     return '<select class="input" data-talla="' + tipo + '"' + (puede ? '' : ' disabled') + '><option value="">—</option>' +
       ops.map(o => '<option' + (o === actual ? ' selected' : '') + '>' + o + '</option>').join('') + '</select>';
   }
-  function renderFicha(t, fe, ficha, rol, sinMatriz, catalogo, enCurso){
+  function renderFicha(t, fe, ficha, rol, sinMatriz, catalogo, enCurso, entregas, pendientesIds){
     enCurso = enCurso || {};
     const r = fe.resumen;
     const tallas = (ficha && ficha.tallas) || {};
@@ -330,6 +330,7 @@ table.cat td{padding:8px 10px;border-bottom:1px solid #eef1ed;vertical-align:top
       (enCurso[e.id] ? '<span class="chip c-info">' + esc(ESTADO_ITEM[enCurso[e.id]] || 'Solicitado') + '</span>' : '') + '</span></div>').join('')
       : '<div class="row"><span class="muted">Sin EPP asignados.</span></div>') + '</div>';
 
+    h += renderEntregasFicha(entregas, pendientesIds);
     h += '<div class="sec">Tallas</div><div class="card" style="padding:14px">' +
       '<div class="grid2">' + ['ropa','calzado','guante'].map(k =>
         '<label class="field" style="margin:0">' + NOMBRE_TALLA[k] + opcionesTalla(k, tallas[k] || '', puede) + '</label>').join('') + '</div>' +
@@ -542,6 +543,7 @@ table.cat td{padding:8px 10px;border-bottom:1px solid #eef1ed;vertical-align:top
   function aplicarEntregaEnSolicitud(items, indices, entregaId, ahoraIso){
     const c = items.map(x => ({ ...x }));
     indices.forEach(i => {
+      if (c[i] && c[i].estado === 'entregado' && c[i].entregaId === entregaId) return; // ya aplicado (reintento)
       if (!c[i] || (c[i].estado !== 'despachado' && c[i].estado !== 'recibido')) throw new Error('Un EPP de la solicitud ya no está disponible para entregar.');
       c[i] = { ...c[i], estado: 'entregado', entregaId, entregadoEn: ahoraIso };
     });
@@ -572,7 +574,7 @@ table.cat td{padding:8px 10px;border-bottom:1px solid #eef1ed;vertical-align:top
   }
   function armarEntrega(t, usuario, items, gps, gpsError, archivos, origen, fechaIso, horaLocal, codigo){
     return {
-      rut: t.id, trabajadorNombre: t.nombre || '', centro: t.centro || '', cargos: cargosDe(t), empresa: t.empresa || '', correoTrabajador: t.correo || '',
+      rut: t.id, trabajadorNombre: t.nombre || '', centro: t.centro || '', cargos: cargosDe(t), empresa: t.empresa || '', rutEmpresa: t.rutEmpresa || '', correoTrabajador: t.correo || '',
       fecha: fechaIso, fechaHoraLocal: fechaIso + 'T' + horaLocal,
       entregadoPor: usuario.uid, entregadoPorNombre: usuario.nombre || '', rolEntrega: usuario.rolHSE,
       origen, items: items.map(i => ({ eppId: i.eppId, nombre: i.nombre, cantidad: i.cantidad, talla: i.talla, motivo: i.motivo,
@@ -638,8 +640,99 @@ table.cat td{padding:8px 10px;border-bottom:1px solid #eef1ed;vertical-align:top
     return h;
   }
 
+  // ================= COMPROBANTE PDF (ronda 5) =================
+  // Arma el PDF con jsPDF. img = { foto, firmaTrabajador, firmaEntrega } como dataURL (pueden faltar).
+  function generarPdfEntrega(jsPDF, e, img){
+    const d = new jsPDF({ unit: 'mm', format: 'a4' });
+    const W = 210, M = 16, verde = [27, 94, 32], gris = [86, 104, 90];
+    const txt = (s, x, y, o) => d.text(Array.isArray(s) ? s : String(s == null ? '' : s), x, y, o || {});
+    d.setFillColor(...verde); d.rect(0, 0, W, 4, 'F');
+    d.setFont('helvetica', 'bold'); d.setFontSize(15); d.setTextColor(...verde);
+    txt(e.empresa || 'Forestal Corte Alto Ltda.', M, 16);
+    d.setFont('helvetica', 'normal'); d.setFontSize(9); d.setTextColor(...gris);
+    if (e.rutEmpresa) txt('RUT ' + e.rutEmpresa, M, 21);
+    d.setFont('helvetica', 'bold'); d.setFontSize(12); d.setTextColor(20, 30, 20);
+    txt('Comprobante de entrega de EPP', W - M, 16, { align: 'right' });
+    d.setFont('helvetica', 'normal'); d.setFontSize(9); d.setTextColor(...gris);
+    txt('Código ' + e.codigoVerificacion, W - M, 21, { align: 'right' });
+    d.setDrawColor(...verde); d.setLineWidth(0.6); d.line(M, 25, W - M, 25);
+
+    let y = 33; d.setFontSize(10); d.setTextColor(20, 30, 20);
+    const par = (k, v, x) => { d.setFont('helvetica', 'normal'); d.setTextColor(...gris); txt(k, x, y); d.setFont('helvetica', 'bold'); d.setTextColor(20, 30, 20); txt(v, x + 27, y); };
+    par('Trabajador:', e.trabajadorNombre, M); par('RUT:', formatRut(e.rut), 112); y += 6;
+    par('Cargo:', (e.cargos || []).join(' + '), M); par('Centro:', e.centro, 112); y += 6;
+    const f = parseFecha(e.fecha);
+    par('Fecha y hora:', fmtFecha(f) + ' ' + String(e.fechaHoraLocal || '').slice(11, 16), M);
+    par('Entregó:', e.entregadoPorNombre + (e.origen === 'directa' ? ' (directa)' : ''), 112); y += 9;
+
+    // Coordenadas destacadas
+    d.setFillColor(243, 245, 241); d.setDrawColor(197, 207, 198); d.roundedRect(M, y - 5, W - 2 * M, 15, 2, 2, 'FD');
+    d.setFont('helvetica', 'bold'); d.setFontSize(10.5); d.setTextColor(...verde);
+    if (e.gps) {
+      txt('Coordenadas de la entrega: ' + e.gps.lat + ', ' + e.gps.lng, M + 4, y + 1);
+      d.setFont('helvetica', 'normal'); d.setFontSize(8.5); d.setTextColor(...gris);
+      txt('Precisión ± ' + e.gps.precision + ' m · capturadas al firmar', M + 4, y + 6);
+      d.setTextColor(21, 70, 160);
+      d.textWithLink('Ver en mapa', W - M - 4, y + 1, { url: 'https://maps.google.com/?q=' + e.gps.lat + ',' + e.gps.lng, align: 'right' });
+    } else {
+      txt('Sin coordenadas', M + 4, y + 1);
+      d.setFont('helvetica', 'normal'); d.setFontSize(8.5); d.setTextColor(...gris); txt('Motivo: ' + (e.gpsError || 'sin ubicación'), M + 4, y + 6);
+    }
+    y += 18;
+
+    // Tabla de EPP
+    d.setFontSize(9.5); d.setFillColor(232, 240, 232); d.rect(M, y - 5, W - 2 * M, 8, 'F');
+    d.setFont('helvetica', 'bold'); d.setTextColor(20, 30, 20);
+    txt('Elemento', M + 2, y); txt('Cant.', 118, y); txt('Talla', 134, y); txt('Motivo', 152, y); y += 7;
+    d.setFont('helvetica', 'normal');
+    (e.items || []).forEach(i => {
+      const l = d.splitTextToSize(i.nombre, 98);
+      txt(l, M + 2, y); txt(i.cantidad, 120, y); txt(i.talla, 134, y); txt(d.splitTextToSize(i.motivo, 42), 152, y);
+      y += Math.max(l.length, 1) * 4.6 + 2; d.setDrawColor(227, 232, 227); d.line(M, y - 3.5, W - M, y - 3.5);
+    });
+    y += 3;
+    d.setFontSize(9.5); d.setTextColor(20, 30, 20);
+    const dec = d.splitTextToSize(e.declaracion || '', W - 2 * M); txt(dec, M, y); y += dec.length * 4.4 + 6;
+
+    // Foto y firmas
+    const caja = (dataUrl, x, yy, w, h, etiqueta, tipo) => {
+      d.setDrawColor(197, 207, 198); d.rect(x, yy, w, h);
+      let ok = false;
+      if (dataUrl) { try { d.addImage(dataUrl, tipo, x + 1, yy + 1, w - 2, h - 2, undefined, 'FAST'); ok = true; } catch (err) { ok = false; } }
+      if (!ok) { d.setFontSize(8); d.setTextColor(...gris); txt('[' + etiqueta + ']', x + w / 2, yy + h / 2, { align: 'center' }); }
+    };
+    if (y > 200) { d.addPage(); y = 20; }
+    caja(img.foto, M, y, 52, 52, 'foto no disponible', 'JPEG');
+    caja(img.firmaTrabajador, 74, y + 12, 58, 30, 'firma', 'PNG');
+    caja(img.firmaEntrega, 138, y + 12, 56, 30, 'firma', 'PNG');
+    d.setFontSize(9); d.setTextColor(20, 30, 20); d.setFont('helvetica', 'bold');
+    txt(e.trabajadorNombre, 103, y + 47, { align: 'center' }); txt(e.entregadoPorNombre, 166, y + 47, { align: 'center' });
+    d.setFont('helvetica', 'normal'); d.setFontSize(8); d.setTextColor(...gris);
+    txt('Trabajador', 103, y + 51, { align: 'center' }); txt('Quien entrega', 166, y + 51, { align: 'center' });
+    txt('Foto del EPP recibido', M + 26, y + 56, { align: 'center' });
+
+    // Pie legal
+    d.setDrawColor(197, 207, 198); d.line(M, 272, W - M, 272);
+    d.setFontSize(7.5); d.setTextColor(...gris);
+    txt('Documento firmado con firma electrónica simple (Ley 19.799). Registro inalterable: cualquier anulación queda registrada con su motivo.', M, 277);
+    txt('Código de verificación ' + e.codigoVerificacion + ' · Huella SHA-256: ' + String(e.hashSha256 || '').slice(0, 32) + '…', M, 281);
+    txt('Los datos personales se usan solo para respaldar la entrega de EPP (Ley 21.719). Copia para el trabajador.', M, 285);
+    return d;
+  }
+  function renderEntregasFicha(entregas, pendientesIds){
+    const l = (entregas || []).slice().sort((a, b) => String(b.fechaHoraLocal || b.fecha).localeCompare(String(a.fechaHoraLocal || a.fecha)));
+    if (!l.length) return '';
+    return '<div class="sec">Entregas registradas (' + l.length + ')</div><div class="card">' + l.slice(0, 30).map(e => {
+      const pend = (pendientesIds || []).includes(e.id);
+      return '<div class="row"><span class="main"><span class="n" style="font-size:14px">' + esc(fmtFecha(parseFecha(e.fecha))) + ' · ' + esc((e.items || []).map(i => i.nombre).join(', ')) + '</span>' +
+        '<span class="d">Entregó ' + esc(e.entregadoPorNombre || '—') + (e.codigoVerificacion ? ' · código ' + esc(e.codigoVerificacion) : '') + '</span></span>' +
+        (e.anulada ? '<span class="chip c-vencido">Anulada</span>' : pend ? '<span class="chip c-por_vencer">Sin enviar</span>' : '') +
+        (e.id ? '<button class="btn2" data-id="' + esc(e.id) + '" onclick="verComprobante(this.dataset.id)">PDF</button>' : '') + '</div>';
+    }).join('') + '</div>';
+  }
+
   window.HSE = { ROLES, PUEDE, TALLAS, DIAS_POR_VENCER, MOTIVOS, MOTIVOS_ANTICIPADOS, ESTADO_ITEM, normalizar, esc, limpiarRut, formatRut, cargosDe, esActivo,
-    porEntregar, aplicarRecepcion, aplicarEntregaEnSolicitud, filasEntregaDesdeRefs, textoDeclaracion, validarEntrega, armarEntrega, formatoCodigo, renderPorEntregar, renderEntrega,
+    generarPdfEntrega, renderEntregasFicha, porEntregar, aplicarRecepcion, aplicarEntregaEnSolicitud, filasEntregaDesdeRefs, textoDeclaracion, validarEntrega, armarEntrega, formatoCodigo, renderPorEntregar, renderEntrega,
     motivoSugerido, itemsEnCurso, filasSolicitud, validarSolicitud, armarSolicitud, estadoSolicitud, renderFormSolicitud, renderMisSolicitudes,
     parseFecha, fmtFecha, isoFecha, sumarMeses, estadoEpp, textoPlazo, ultimasEntregas, eppDeTrabajador, fichaEpp,
     cargosSinMatriz, trabajadoresVisibles, filtrarTrabajadores, renderListaTrabajadores, renderFicha, renderCatalogo, renderEditorEpp };
