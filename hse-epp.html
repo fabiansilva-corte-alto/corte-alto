@@ -712,6 +712,29 @@ table.cat td{padding:8px 10px;border-bottom:1px solid #eef1ed;vertical-align:top
     txt('Los datos personales se usan solo para respaldar la entrega de EPP (Ley 21.719). Copia para el trabajador.', M, 285);
     return d;
   }
+  // Vista imprimible del comprobante (se usa si una entrega no tiene PDF guardado). urls = { foto, firmaTrabajador, firmaEntrega }
+  function renderComprobanteHtml(e, urls){
+    urls = urls || {};
+    const img = (u, alt, h) => u ? '<img src="' + esc(u) + '" alt="' + alt + '" style="max-width:100%;max-height:' + h + 'px;display:block;margin:0 auto">' : '<div style="color:#56685a;font-size:12px;padding:20px;text-align:center">[' + alt + ' no disponible]</div>';
+    const gps = e.gps ? '<strong>Coordenadas de la entrega: ' + esc(e.gps.lat) + ', ' + esc(e.gps.lng) + '</strong><br><span style="font-size:12px;color:#56685a">Precisión ± ' + esc(e.gps.precision) + ' m · <a href="https://maps.google.com/?q=' + esc(e.gps.lat) + ',' + esc(e.gps.lng) + '" target="_blank">Ver en mapa</a></span>'
+      : '<strong>Sin coordenadas</strong><br><span style="font-size:12px;color:#56685a">Motivo: ' + esc(e.gpsError || 'sin ubicación') + '</span>';
+    return '<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Comprobante EPP ' + esc(e.codigoVerificacion || '') + '</title>' +
+      '<style>body{font-family:-apple-system,Segoe UI,Arial,sans-serif;color:#1c2b1e;max-width:760px;margin:0 auto;padding:20px}h1{font-size:18px;margin:0}table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px 8px;border-bottom:1px solid #e3e8e3;text-align:left}th{background:#e8f0e8}.k{color:#56685a}.box{background:#f3f5f1;border:1px solid #c5cfc6;border-radius:6px;padding:10px 12px;margin:12px 0}.firmas{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;align-items:end;margin-top:16px}.firmas>div{border:1px solid #c5cfc6;border-radius:6px;padding:6px;text-align:center;font-size:12px}.pie{font-size:10.5px;color:#56685a;border-top:1px solid #c5cfc6;margin-top:20px;padding-top:8px}.no-print{margin:14px 0}@media print{.no-print{display:none}}</style></head><body>' +
+      '<div class="no-print"><button onclick="window.print()" style="height:40px;padding:0 16px;border-radius:10px;border:none;background:#1b5e20;color:#fff;font-weight:700">Imprimir / Guardar PDF</button></div>' +
+      '<div style="display:flex;justify-content:space-between;border-bottom:3px solid #1b5e20;padding-bottom:8px;gap:10px"><div><h1 style="color:#1b5e20">' + esc(e.empresa || 'Forestal Corte Alto Ltda.') + '</h1>' + (e.rutEmpresa ? '<div class="k" style="font-size:12px">RUT ' + esc(e.rutEmpresa) + '</div>' : '') + '</div>' +
+      '<div style="text-align:right"><strong>Comprobante de entrega de EPP</strong><br><span class="k" style="font-size:12px">Código ' + esc(e.codigoVerificacion || '—') + '</span></div></div>' +
+      (e.anulada ? '<div class="box" style="background:#fde2e1;border-color:#f1a8a5;color:#9b1c17"><strong>ENTREGA ANULADA</strong> · ' + esc(e.motivoAnulacion || '') + '</div>' : '') +
+      '<table style="margin-top:10px"><tr><td class="k">Trabajador</td><td><strong>' + esc(e.trabajadorNombre) + '</strong></td><td class="k">RUT</td><td><strong>' + esc(formatRut(e.rut)) + '</strong></td></tr>' +
+      '<tr><td class="k">Cargo</td><td>' + esc((e.cargos || []).join(' + ')) + '</td><td class="k">Centro</td><td>' + esc(e.centro) + '</td></tr>' +
+      '<tr><td class="k">Fecha y hora</td><td>' + esc(fmtFecha(parseFecha(e.fecha))) + ' ' + esc(String(e.fechaHoraLocal || '').slice(11, 16)) + '</td><td class="k">Entregó</td><td>' + esc(e.entregadoPorNombre) + (e.origen === 'directa' ? ' (directa)' : '') + '</td></tr></table>' +
+      '<div class="box">' + gps + '</div>' +
+      '<table><tr><th>Elemento</th><th>Cant.</th><th>Talla</th><th>Motivo</th></tr>' + (e.items || []).map(i => '<tr><td>' + esc(i.nombre) + '</td><td>' + esc(i.cantidad) + '</td><td>' + esc(i.talla) + '</td><td>' + esc(i.motivo) + '</td></tr>').join('') + '</table>' +
+      '<p style="font-size:13px;line-height:1.5">' + esc(e.declaracion || '') + '</p>' +
+      '<div class="firmas"><div>' + img(urls.foto, 'Foto del EPP', 180) + '<div class="k">Foto del EPP recibido</div></div>' +
+      '<div>' + img(urls.firmaTrabajador, 'Firma', 110) + '<strong>' + esc(e.trabajadorNombre) + '</strong><div class="k">Trabajador</div></div>' +
+      '<div>' + img(urls.firmaEntrega, 'Firma', 110) + '<strong>' + esc(e.entregadoPorNombre) + '</strong><div class="k">Quien entrega</div></div></div>' +
+      '<div class="pie">Documento firmado con firma electrónica simple (Ley 19.799). Registro inalterable: cualquier anulación queda registrada con su motivo.<br>Código de verificación ' + esc(e.codigoVerificacion || '—') + ' · Huella SHA-256: ' + esc(String(e.hashSha256 || '').slice(0, 32)) + '…<br>Los datos personales se usan solo para respaldar la entrega de EPP (Ley 21.719).</div></body></html>';
+  }
   function renderEntregasFicha(entregas, pendientesIds){
     const l = (entregas || []).slice().sort((a, b) => String(b.fechaHoraLocal || b.fecha).localeCompare(String(a.fechaHoraLocal || a.fecha)));
     if (!l.length) return '';
@@ -725,7 +748,7 @@ table.cat td{padding:8px 10px;border-bottom:1px solid #eef1ed;vertical-align:top
   }
 
   window.HSE = { ROLES, PUEDE, TALLAS, DIAS_POR_VENCER, MOTIVOS, MOTIVOS_ANTICIPADOS, ESTADO_ITEM, normalizar, esc, limpiarRut, formatRut, cargosDe, esActivo,
-    generarPdfEntrega, renderEntregasFicha, porEntregar, aplicarRecepcion, aplicarEntregaEnSolicitud, filasEntregaDesdeRefs, textoDeclaracion, validarEntrega, armarEntrega, formatoCodigo, renderPorEntregar, renderEntrega,
+    generarPdfEntrega, renderEntregasFicha, renderComprobanteHtml, porEntregar, aplicarRecepcion, aplicarEntregaEnSolicitud, filasEntregaDesdeRefs, textoDeclaracion, validarEntrega, armarEntrega, formatoCodigo, renderPorEntregar, renderEntrega,
     motivoSugerido, itemsEnCurso, filasSolicitud, validarSolicitud, armarSolicitud, estadoSolicitud, renderFormSolicitud, renderMisSolicitudes,
     parseFecha, fmtFecha, isoFecha, sumarMeses, estadoEpp, textoPlazo, ultimasEntregas, eppDeTrabajador, fichaEpp,
     cargosSinMatriz, trabajadoresVisibles, filtrarTrabajadores, renderListaTrabajadores, renderFicha, renderCatalogo, renderEditorEpp };
@@ -1137,11 +1160,21 @@ window.verComprobante = async function(id){
     const enCola = (S.cola || []).find(p => p.id === id);
     if (enCola) { const b = enCola.blobs.pdf || await pdfDeEntrega(enCola.datos, enCola.blobs); if (b) return compartirOBajar(b, nombre); }
     const e = Object.values(S.entregasPorRut).flat().find(x => x.id === id);
-    if (!e || !e.archivos || !e.archivos.comprobante) { alert('Esta entrega no tiene comprobante guardado.'); return; }
-    const url = await getDownloadURL(sRef(storage, e.archivos.comprobante));
-    window.open(url, '_blank');
+    if (!e) { alert('No se encontró la entrega.'); return; }
+    await abrirComprobanteRemoto(e, window.open('', '_blank'));
   } catch(err) { console.error(err); alert('No se pudo abrir el comprobante. Revisa la señal.'); }
 };
+// Abre el PDF guardado; si la entrega no tiene PDF (p. ej. hecha con una versión anterior), muestra la vista imprimible
+async function abrirComprobanteRemoto(e, win){
+  if (!win) { alert('El navegador bloqueó la ventana. Permite las ventanas emergentes para este sitio.'); return; }
+  try { win.document.write('<p style="font-family:sans-serif;padding:20px">Cargando comprobante…</p>'); } catch(x) {}
+  const url = async ruta => { if (!ruta) return null; try { return await getDownloadURL(sRef(storage, ruta)); } catch(x) { return null; } };
+  const a = e.archivos || {};
+  const pdf = await url(a.comprobante);
+  if (pdf) { win.location.href = pdf; return; }
+  const [foto, firmaTrabajador, firmaEntrega] = await Promise.all([url(a.foto), url(a.firmaTrabajador), url(a.firmaEntrega)]);
+  win.document.open(); win.document.write(H.renderComprobanteHtml(e, { foto, firmaTrabajador, firmaEntrega })); win.document.close();
+}
 
 window.confirmarEntrega = async function(){
   const t = S.dotacion.find(x => x.id === S.ent.rut);

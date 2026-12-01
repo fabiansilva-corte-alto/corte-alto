@@ -70,7 +70,10 @@ table.cat td{padding:8px 10px;border-bottom:1px solid #eef1ed;vertical-align:top
 .sol-h{padding:12px 14px;border-bottom:1px solid #eef1ed;display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap}
 .it{padding:12px 14px;border-bottom:1px solid #eef1ed;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 14px;align-items:center}
 .it:last-child{border-bottom:none}
-.acc{display:flex;gap:6px;flex-wrap:wrap}
+.sol-h .main,.it .main{display:flex;flex-direction:column;gap:3px;min-width:0}
+.it .n{font-weight:600}
+.it .d{font-size:12px;color:var(--text3)}
+.acc{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .acc button{height:38px;padding:0 12px;border-radius:10px;border:1px solid #c5cfc6;background:#fff;font-weight:700;font-size:13px;cursor:pointer}
 .acc .ok{color:var(--green)} .acc .no{color:#b42318} .acc .st{color:#7a5200}
 .acc .ok.on{background:var(--green);color:#fff;border-color:var(--green)}
@@ -719,6 +722,29 @@ table.cat td{padding:8px 10px;border-bottom:1px solid #eef1ed;vertical-align:top
     txt('Los datos personales se usan solo para respaldar la entrega de EPP (Ley 21.719). Copia para el trabajador.', M, 285);
     return d;
   }
+  // Vista imprimible del comprobante (se usa si una entrega no tiene PDF guardado). urls = { foto, firmaTrabajador, firmaEntrega }
+  function renderComprobanteHtml(e, urls){
+    urls = urls || {};
+    const img = (u, alt, h) => u ? '<img src="' + esc(u) + '" alt="' + alt + '" style="max-width:100%;max-height:' + h + 'px;display:block;margin:0 auto">' : '<div style="color:#56685a;font-size:12px;padding:20px;text-align:center">[' + alt + ' no disponible]</div>';
+    const gps = e.gps ? '<strong>Coordenadas de la entrega: ' + esc(e.gps.lat) + ', ' + esc(e.gps.lng) + '</strong><br><span style="font-size:12px;color:#56685a">Precisión ± ' + esc(e.gps.precision) + ' m · <a href="https://maps.google.com/?q=' + esc(e.gps.lat) + ',' + esc(e.gps.lng) + '" target="_blank">Ver en mapa</a></span>'
+      : '<strong>Sin coordenadas</strong><br><span style="font-size:12px;color:#56685a">Motivo: ' + esc(e.gpsError || 'sin ubicación') + '</span>';
+    return '<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Comprobante EPP ' + esc(e.codigoVerificacion || '') + '</title>' +
+      '<style>body{font-family:-apple-system,Segoe UI,Arial,sans-serif;color:#1c2b1e;max-width:760px;margin:0 auto;padding:20px}h1{font-size:18px;margin:0}table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px 8px;border-bottom:1px solid #e3e8e3;text-align:left}th{background:#e8f0e8}.k{color:#56685a}.box{background:#f3f5f1;border:1px solid #c5cfc6;border-radius:6px;padding:10px 12px;margin:12px 0}.firmas{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;align-items:end;margin-top:16px}.firmas>div{border:1px solid #c5cfc6;border-radius:6px;padding:6px;text-align:center;font-size:12px}.pie{font-size:10.5px;color:#56685a;border-top:1px solid #c5cfc6;margin-top:20px;padding-top:8px}.no-print{margin:14px 0}@media print{.no-print{display:none}}</style></head><body>' +
+      '<div class="no-print"><button onclick="window.print()" style="height:40px;padding:0 16px;border-radius:10px;border:none;background:#1b5e20;color:#fff;font-weight:700">Imprimir / Guardar PDF</button></div>' +
+      '<div style="display:flex;justify-content:space-between;border-bottom:3px solid #1b5e20;padding-bottom:8px;gap:10px"><div><h1 style="color:#1b5e20">' + esc(e.empresa || 'Forestal Corte Alto Ltda.') + '</h1>' + (e.rutEmpresa ? '<div class="k" style="font-size:12px">RUT ' + esc(e.rutEmpresa) + '</div>' : '') + '</div>' +
+      '<div style="text-align:right"><strong>Comprobante de entrega de EPP</strong><br><span class="k" style="font-size:12px">Código ' + esc(e.codigoVerificacion || '—') + '</span></div></div>' +
+      (e.anulada ? '<div class="box" style="background:#fde2e1;border-color:#f1a8a5;color:#9b1c17"><strong>ENTREGA ANULADA</strong> · ' + esc(e.motivoAnulacion || '') + '</div>' : '') +
+      '<table style="margin-top:10px"><tr><td class="k">Trabajador</td><td><strong>' + esc(e.trabajadorNombre) + '</strong></td><td class="k">RUT</td><td><strong>' + esc(formatRut(e.rut)) + '</strong></td></tr>' +
+      '<tr><td class="k">Cargo</td><td>' + esc((e.cargos || []).join(' + ')) + '</td><td class="k">Centro</td><td>' + esc(e.centro) + '</td></tr>' +
+      '<tr><td class="k">Fecha y hora</td><td>' + esc(fmtFecha(parseFecha(e.fecha))) + ' ' + esc(String(e.fechaHoraLocal || '').slice(11, 16)) + '</td><td class="k">Entregó</td><td>' + esc(e.entregadoPorNombre) + (e.origen === 'directa' ? ' (directa)' : '') + '</td></tr></table>' +
+      '<div class="box">' + gps + '</div>' +
+      '<table><tr><th>Elemento</th><th>Cant.</th><th>Talla</th><th>Motivo</th></tr>' + (e.items || []).map(i => '<tr><td>' + esc(i.nombre) + '</td><td>' + esc(i.cantidad) + '</td><td>' + esc(i.talla) + '</td><td>' + esc(i.motivo) + '</td></tr>').join('') + '</table>' +
+      '<p style="font-size:13px;line-height:1.5">' + esc(e.declaracion || '') + '</p>' +
+      '<div class="firmas"><div>' + img(urls.foto, 'Foto del EPP', 180) + '<div class="k">Foto del EPP recibido</div></div>' +
+      '<div>' + img(urls.firmaTrabajador, 'Firma', 110) + '<strong>' + esc(e.trabajadorNombre) + '</strong><div class="k">Trabajador</div></div>' +
+      '<div>' + img(urls.firmaEntrega, 'Firma', 110) + '<strong>' + esc(e.entregadoPorNombre) + '</strong><div class="k">Quien entrega</div></div></div>' +
+      '<div class="pie">Documento firmado con firma electrónica simple (Ley 19.799). Registro inalterable: cualquier anulación queda registrada con su motivo.<br>Código de verificación ' + esc(e.codigoVerificacion || '—') + ' · Huella SHA-256: ' + esc(String(e.hashSha256 || '').slice(0, 32)) + '…<br>Los datos personales se usan solo para respaldar la entrega de EPP (Ley 21.719).</div></body></html>';
+  }
   function renderEntregasFicha(entregas, pendientesIds){
     const l = (entregas || []).slice().sort((a, b) => String(b.fechaHoraLocal || b.fecha).localeCompare(String(a.fechaHoraLocal || a.fecha)));
     if (!l.length) return '';
@@ -732,7 +758,7 @@ table.cat td{padding:8px 10px;border-bottom:1px solid #eef1ed;vertical-align:top
   }
 
   window.HSE = { ROLES, PUEDE, TALLAS, DIAS_POR_VENCER, MOTIVOS, MOTIVOS_ANTICIPADOS, ESTADO_ITEM, normalizar, esc, limpiarRut, formatRut, cargosDe, esActivo,
-    generarPdfEntrega, renderEntregasFicha, porEntregar, aplicarRecepcion, aplicarEntregaEnSolicitud, filasEntregaDesdeRefs, textoDeclaracion, validarEntrega, armarEntrega, formatoCodigo, renderPorEntregar, renderEntrega,
+    generarPdfEntrega, renderEntregasFicha, renderComprobanteHtml, porEntregar, aplicarRecepcion, aplicarEntregaEnSolicitud, filasEntregaDesdeRefs, textoDeclaracion, validarEntrega, armarEntrega, formatoCodigo, renderPorEntregar, renderEntrega,
     motivoSugerido, itemsEnCurso, filasSolicitud, validarSolicitud, armarSolicitud, estadoSolicitud, renderFormSolicitud, renderMisSolicitudes,
     parseFecha, fmtFecha, isoFecha, sumarMeses, estadoEpp, textoPlazo, ultimasEntregas, eppDeTrabajador, fichaEpp,
     cargosSinMatriz, trabajadoresVisibles, filtrarTrabajadores, renderListaTrabajadores, renderFicha, renderCatalogo, renderEditorEpp };
@@ -892,8 +918,9 @@ table.cat td{padding:8px 10px;border-bottom:1px solid #eef1ed;vertical-align:top
   function renderCerradas(sols, ctx){
     if (!sols.length) return '<div class="card" style="padding:18px"><div class="muted">Todavía no hay solicitudes cerradas.</div></div>';
     return sols.slice(0, 200).map(s => '<div class="card sol">' + cabeceraSol(s, ctx.hoy) + (s.items || []).map(it =>
-      '<div class="it"><span class="main"><span style="font-size:13.5px">' + esc(it.nombre) + '</span><span class="d">' + it.cantidad + ' · ' + esc(it.talla) + ' · ' + esc(it.motivo) + (it.motivoRechazo ? ' · rechazo: ' + esc(it.motivoRechazo) : '') + '</span></span>' +
-      '<span class="chip ' + (it.estado === 'rechazado' ? 'c-vencido' : 'c-vigente') + '">' + esc(H.ESTADO_ITEM[it.estado]) + '</span></div>').join('') + '</div>').join('');
+      '<div class="it"><span class="main"><span class="n" style="font-size:13.5px">' + esc(it.nombre) + '</span><span class="d">' + it.cantidad + ' · ' + esc(it.talla) + ' · ' + esc(it.motivo) + (it.motivoRechazo ? ' · rechazo: ' + esc(it.motivoRechazo) : '') + '</span></span>' +
+      '<span class="acc"><span class="chip ' + (it.estado === 'rechazado' ? 'c-vencido' : 'c-vigente') + '">' + esc(H.ESTADO_ITEM[it.estado]) + '</span>' +
+      (it.entregaId ? '<button data-id="' + esc(it.entregaId) + '" onclick="verComprobante(this.dataset.id)">Comprobante</button>' : '') + '</span></div>').join('') + '</div>').join('');
   }
 
   window.PORTAL = { ROLES_PORTAL, puedeGestionar, DIAS_ALERTA_FAENA, diasDesde, clasificar, agruparPorCentro, filtrarSol, filtrarRefs, historialEpp,
@@ -906,6 +933,7 @@ table.cat td{padding:8px 10px;border-bottom:1px solid #eef1ed;vertical-align:top
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { initializeFirestore, persistentLocalCache, doc, getDoc, setDoc, collection, getDocs, writeBatch, serverTimestamp, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getStorage, ref as sRef, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBCAK6CdwawIyo4IjsJedNx_KkR_4ROqN4",
@@ -918,6 +946,7 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = initializeFirestore(app, { localCache: persistentLocalCache() });
+const storage = getStorage(app);
 const H = window.HSE, P = window.PORTAL;
 
 const S = { usuario: null, dotacion: [], catalogo: [], solicitudes: [], entregasPorRut: {}, tab: 'revisar', texto: '', centro: '', aviso: '' };
@@ -973,7 +1002,7 @@ async function cargarTodo(){
   S.dotacion = []; dot.forEach(d => S.dotacion.push({ id: d.id, ...d.data() }));
   S.catalogo = []; cat.forEach(d => S.catalogo.push({ id: d.id, ...d.data() }));
   S.catalogo.sort((a, b) => (a.orden || 0) - (b.orden || 0));
-  S.entregasPorRut = {}; ent.forEach(d => { const x = d.data(); (S.entregasPorRut[x.rut] = S.entregasPorRut[x.rut] || []).push(x); });
+  S.entregasPorRut = {}; S.entregas = {}; ent.forEach(d => { const x = { id: d.id, ...d.data() }; S.entregas[d.id] = x; (S.entregasPorRut[x.rut] = S.entregasPorRut[x.rut] || []).push(x); });
   S.solicitudes = []; sol.forEach(d => S.solicitudes.push({ id: d.id, ...d.data() }));
   S.solicitudes.sort((a, b) => String(a.fechaLocal).localeCompare(String(b.fechaLocal))); // más antiguas primero: se atienden en orden
 }
@@ -1049,6 +1078,22 @@ window.despachar = async function(centro){
   }
   aviso(fallos ? 'err' : 'ok', fallos ? 'Se despacharon ' + ok + ' solicitudes, pero ' + fallos + ' fallaron. Recarga la página y revisa.' : 'Despacho ' + id + ' registrado.');
   pintar();
+};
+
+// ---- Comprobante: PDF guardado o, si no existe, vista imprimible con la foto y las firmas ----
+window.verComprobante = async function(id){
+  const win = window.open('', '_blank'); // se abre al tiro para que el navegador no la bloquee
+  if (!win) { alert('El navegador bloqueó la ventana. Permite las ventanas emergentes para este sitio.'); return; }
+  try { win.document.write('<p style="font-family:sans-serif;padding:20px">Cargando comprobante…</p>'); } catch(x) {}
+  let e = S.entregas[id];
+  if (!e) { try { const sn = await getDoc(doc(db, 'hse_entregas', id)); if (sn.exists()) e = { id, ...sn.data() }; } catch(x) {} }
+  if (!e) { win.document.open(); win.document.write('<p style="font-family:sans-serif;padding:20px">No se encontró la entrega.</p>'); win.document.close(); return; }
+  const url = async ruta => { if (!ruta) return null; try { return await getDownloadURL(sRef(storage, ruta)); } catch(x) { return null; } };
+  const a = e.archivos || {};
+  const pdf = await url(a.comprobante);
+  if (pdf) { win.location.href = pdf; return; }
+  const [foto, firmaTrabajador, firmaEntrega] = await Promise.all([url(a.foto), url(a.firmaTrabajador), url(a.firmaEntrega)]);
+  win.document.open(); win.document.write(H.renderComprobanteHtml(e, { foto, firmaTrabajador, firmaEntrega })); win.document.close();
 };
 
 // ---- Catálogo (mismo que en la app de terreno) ----
