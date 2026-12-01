@@ -150,6 +150,7 @@ table.tabla tbody tr:hover td{background:#fbfbfb}
 .sug-fundo-nota{margin-top:6px;font-size:11.5px;color:var(--text3)}
 .badge-centro{font-size:10.5px;font-weight:700;padding:3px 9px;border-radius:20px;background:var(--green-light);color:var(--green2);white-space:nowrap}
 .badge-centro.pendiente{background:var(--amber-bg);color:var(--amber)}
+.badge-fundo-anterior{font-size:10px;font-weight:700;color:var(--text2);background:var(--bg3, #e9ecef);padding:2px 8px;border-radius:20px;margin-left:6px;white-space:nowrap}
 .badge-inactivo{font-size:10px;font-weight:700;color:var(--red);background:var(--red-bg);padding:2px 8px;border-radius:20px;margin-left:6px}
 .empresa-cell{font-size:12.5px;color:var(--text2)}
 .doc-grupo{margin-bottom:1.5rem}
@@ -522,6 +523,7 @@ table.tabla tbody tr:hover td{background:#fbfbfb}
 
       <div class="toolbar-desktop">
         <label class="chk-row" style="margin:0"><input type="checkbox" id="anexos-solo-pendientes" checked onchange="renderAnexosPendientes()"> Mostrar solo pendientes</label>
+        <label class="chk-row" style="margin:0"><input type="checkbox" id="anexos-ver-anteriores" onchange="cambiarVerAnterioresAnexos()"> <span id="anexos-ver-anteriores-txt">Incluir fundos anteriores (últimos 45 días)</span></label>
         <label class="chk-row" style="margin:0"><input type="checkbox" id="anexos-ver-descartados" onchange="renderAnexosPendientes()"> <span id="anexos-ver-descartados-txt">Ver descartados</span></label>
         <input class="field-input buscar-desktop" id="anexos-buscar" type="text" placeholder="Buscar por nombre o RUT..." oninput="renderAnexosPendientes()">
         <select class="field-input filtro-desktop" id="anexos-filtro-centro" onchange="renderAnexosPendientes()">
@@ -3769,6 +3771,24 @@ function htmlPreguntaFundoParecido(textoAnexo, candidatos, afectados, onElegir, 
 // el trabajador aparece informado en un fundo que coincide con fundoObjetivo. Se corta en el
 // primer día sin registro o con un fundo distinto. No necesita ninguna colección nueva: usa el
 // mismo historial de cuadrilla_diaria que ya se trae para "Anexos pendientes".
+// Agrupa los días de un trabajador (fecha → {fundo, jefeFaena, funcion}) que NO fueron en su
+// fundo más reciente. Nombres de fundo parecidos (fundosCoinciden) cuentan como el mismo fundo.
+// Devuelve [{fundo, dias, ultimaFecha, jefeFaena, funcion}], el más reciente primero.
+function armarGruposFundosAnteriores(detalleDias, fundoReciente){
+  const grupos = [];
+  Object.keys(detalleDias || {}).sort().forEach(fecha => {
+    const d = detalleDias[fecha];
+    if(!d || !String(d.fundo || "").trim()) return;
+    if(fundosCoinciden(d.fundo, fundoReciente)) return;
+    let g = grupos.find(x => fundosCoinciden(x.fundo, d.fundo));
+    if(!g){ g = { fundo: d.fundo, dias: 0, ultimaFecha: "", jefeFaena: "", funcion: "" }; grupos.push(g); }
+    g.dias++;
+    // Como se recorre de la fecha más vieja a la más nueva, el último día manda.
+    g.fundo = d.fundo; g.ultimaFecha = fecha; g.jefeFaena = d.jefeFaena || ""; g.funcion = d.funcion || "";
+  });
+  return grupos.sort((a,b) => b.ultimaFecha.localeCompare(a.ultimaFecha));
+}
+
 function calcularRachaFundo(historialDias, fechaInicio, fundoObjetivo){
   let dias = 0;
   let cursor = fechaInicio;
@@ -3966,6 +3986,9 @@ window.fetchAnexosPendientes = async function(forzar){
     // Historial día→fundo por trabajador (misma ventana), para calcular cuántos días seguidos
     // lleva informado en el fundo actual — ver calcularRachaFundo más abajo.
     const historialPorTrabajador = {};
+    // Detalle día→{fundo, jefe, función} (misma ventana): sirve para detectar los fundos
+    // ANTERIORES donde el trabajador también fue informado (ver más abajo "fundo anterior").
+    const detallePorTrabajador = {};
     snapCuadrilla.forEach(d => {
       const data = d.data();
       const ids = data.trabajadorIds || [];
@@ -3978,6 +4001,8 @@ window.fetchAnexosPendientes = async function(forzar){
         }
         if(!historialPorTrabajador[id]) historialPorTrabajador[id] = {};
         historialPorTrabajador[id][data.fecha || ""] = data.fundo || "";
+        if(!detallePorTrabajador[id]) detallePorTrabajador[id] = {};
+        detallePorTrabajador[id][data.fecha || ""] = { fundo: data.fundo || "", jefeFaena: data.jefeFaena || "", funcion: ((data.trabajadorFunciones || {})[id] || "") };
       });
     });
 
@@ -4059,6 +4084,38 @@ window.fetchAnexosPendientes = async function(forzar){
         estado: alDia ? "al_dia" : "pendiente",
         subEstado, anexoSugerido, diasEnFundo, contratoPorConfirmar,
         seguimiento: alDia ? null : (seguimientoPorTrabajador[id] || null)
+      });
+    });
+
+    // Fundos ANTERIORES (pedido por Fabián 10 nov 2026): si en los últimos 45 días el trabajador
+    // también fue informado en otro fundo distinto al de su última cuadrilla y no tiene anexo
+    // ni contrato de ese fundo, se agrega una fila marcada `anterior`. Por defecto no se ven
+    // (casilla "Incluir fundos anteriores"), no cuentan en el globito ni salen en el Excel.
+    Object.keys(detallePorTrabajador).forEach(id => {
+      const t = dotPorId[id];
+      if(!t || t.activo === false || t.centro === "ROTATIVO") return;
+      const ultima = ultimaCuadrillaPorTrabajador[id];
+      if(!ultima) return;
+      const grupos = armarGruposFundosAnteriores(detallePorTrabajador[id], ultima.fundo);
+      const anexos = anexosVigentesPorTrabajador[id] || [];
+      const contratos = contratosPorTrabajador[id] || [];
+      const todos = anexosTodosPorTrabajador[id] || [];
+      grupos.forEach(g => {
+        const cubierto = contratos.some(c => c.fundo && fundosCoinciden(c.fundo, g.fundo)) || anexos.some(a => fundosCoinciden(a.fundo, g.fundo));
+        if(cubierto) return;
+        const anexoSugerido = todos.find(a => !a.vigente && fundosCoinciden(a.fundo, g.fundo)) || null;
+        const claveFila = `${id}__ant__${slugFundoDescarte(g.fundo)}`;
+        filas.push({
+          id, claveFila, trabajador: t,
+          fundoActual: g.fundo, fechaCuadrilla: g.ultimaFecha, jefeFaena: g.jefeFaena,
+          funcionInformada: g.funcion || "",
+          anexosVigentes: anexos,
+          estado: "pendiente",
+          subEstado: anexoSugerido ? "tiene_no_vigente" : "sin_anexo",
+          anexoSugerido, diasEnFundo: 0, contratoPorConfirmar: null,
+          anterior: true, diasAnterior: g.dias,
+          seguimiento: seguimientoPorTrabajador[claveFila] || null
+        });
       });
     });
 
@@ -4223,14 +4280,40 @@ function poblarFiltrosAnexos(){
   if(!selFundo || !selJefe) return;
   const valorFundoActual = selFundo.value;
   const valorJefeActual = selJefe.value;
-  const fundosUnicos = [...new Set((anexosDatos || []).map(f => f.fundoActual).filter(Boolean))].sort((a,b) => a.localeCompare(b, "es"));
-  const jefesUnicos = [...new Set((anexosDatos || []).map(f => f.jefeFaena).filter(Boolean))].sort((a,b) => a.localeCompare(b, "es"));
+  const universo = anexosUniverso();
+  const fundosUnicos = [...new Set(universo.map(f => f.fundoActual).filter(Boolean))].sort((a,b) => a.localeCompare(b, "es"));
+  const jefesUnicos = [...new Set(universo.map(f => f.jefeFaena).filter(Boolean))].sort((a,b) => a.localeCompare(b, "es"));
   selFundo.innerHTML = `<option value="">Todos los fundos</option>` + fundosUnicos.map(f =>
     `<option value="${escapeHtml(f)}"${f === valorFundoActual ? " selected" : ""}>${escapeHtml(f)}</option>`
   ).join("");
   selJefe.innerHTML = `<option value="">Todos los jefes de faena</option>` + jefesUnicos.map(j =>
     `<option value="${escapeHtml(j)}"${j === valorJefeActual ? " selected" : ""}>${escapeHtml(j)}</option>`
   ).join("");
+}
+
+// ¿Está marcada la casilla "Incluir fundos anteriores"?
+function anexosVerAnteriores(){
+  const chk = document.getElementById("anexos-ver-anteriores");
+  return !!(chk && chk.checked);
+}
+
+// Filas "en juego" según la casilla de fundos anteriores: las de fundo actual siempre, y las de
+// fundo anterior solo si la casilla está marcada.
+function anexosUniverso(){
+  const ver = anexosVerAnteriores();
+  return (anexosDatos || []).filter(f => !f.anterior || ver);
+}
+
+window.cambiarVerAnterioresAnexos = function(){
+  poblarFiltrosAnexos();
+  renderAnexosPendientes();
+};
+
+function actualizarTextoAnteriores(){
+  const span = document.getElementById("anexos-ver-anteriores-txt");
+  if(!span) return;
+  const n = (anexosDatos || []).filter(f => f.anterior && f.estado === "pendiente" && !esFilaDescartada(f)).length;
+  span.textContent = n ? `Incluir fundos anteriores (últimos 45 días) (${n})` : "Incluir fundos anteriores (últimos 45 días)";
 }
 
 // Filas que se ven hoy en la lista principal de Anexos pendientes (según casillas y filtros).
@@ -4256,7 +4339,7 @@ function anexosFilasVisibles(){
   const hayFiltrosActivos = !!(term || filtroCentro || filtroTipo || filtroFundo || filtroJefe);
 
   // Los descartados (ver "Ver descartados") no aparecen en la lista ni cuentan como pendientes.
-  let filas = anexosDatos.filter(f => !esFilaDescartada(f));
+  let filas = anexosUniverso().filter(f => !esFilaDescartada(f));
   if(soloPendientes) filas = filas.filter(f => f.estado === "pendiente");
   if(term){
     filas = filas.filter(f => (normalizar(f.trabajador.nombre) + " " + normalizar(f.trabajador.rut || "")).includes(term));
@@ -4271,6 +4354,8 @@ function anexosFilasVisibles(){
   if(filtroJefe) filas = filas.filter(f => f.jefeFaena === filtroJefe);
   filas.sort((a,b) => {
     if(a.estado !== b.estado) return a.estado === "pendiente" ? -1 : 1;
+    // Los de fundo anterior van después de los del fundo actual.
+    if(!!a.anterior !== !!b.anterior) return a.anterior ? 1 : -1;
     if(a.estado === "pendiente" && (b.diasEnFundo||0) !== (a.diasEnFundo||0)) return (b.diasEnFundo||0) - (a.diasEnFundo||0);
     return String(a.trabajador.nombre||"").localeCompare(String(b.trabajador.nombre||""), "es");
   });
@@ -4283,6 +4368,7 @@ window.renderAnexosPendientes = function(){
   if(!cuerpo || anexosDatos === null) return;
 
   actualizarTextoDescartados();
+  actualizarTextoAnteriores();
   const chkDesc = document.getElementById("anexos-ver-descartados");
   if(chkDesc && chkDesc.checked){
     renderAnexosDescartados();
@@ -4293,21 +4379,24 @@ window.renderAnexosPendientes = function(){
 
   const { filas, hayFiltrosActivos, soloPendientes } = anexosFilasVisibles();
 
-  const totalPendientes = anexosDatos.filter(f => f.estado === "pendiente" && !esFilaDescartada(f)).length;
+  const universo = anexosUniverso();
+  const totalPendientes = universo.filter(f => f.estado === "pendiente" && !esFilaDescartada(f)).length;
   contador.textContent = hayFiltrosActivos
     ? `${filas.length} de ${totalPendientes} pendiente${totalPendientes === 1 ? "" : "s"} (con los filtros aplicados)`
-    : `${totalPendientes} pendiente${totalPendientes === 1 ? "" : "s"} de ${anexosDatos.length} con cuadrilla reciente`;
+    : `${totalPendientes} pendiente${totalPendientes === 1 ? "" : "s"} de ${universo.length} con cuadrilla reciente`;
 
+  // El globito del menú NUNCA cuenta los fundos anteriores (ni aunque la casilla esté marcada).
+  const totalGlobito = anexosDatos.filter(f => !f.anterior && f.estado === "pendiente" && !esFilaDescartada(f)).length;
   const badge = document.getElementById("badge-anexos-pendientes");
   if(badge){
-    badge.textContent = totalPendientes;
-    badge.classList.toggle("hidden", totalPendientes === 0);
+    badge.textContent = totalGlobito;
+    badge.classList.toggle("hidden", totalGlobito === 0);
   }
 
   if(!filas.length){
     const mensajeVacio = hayFiltrosActivos
       ? "No hay resultados con esos filtros."
-      : (soloPendientes ? (anexosDatos.length ? "No hay anexos pendientes 🎉" : "Sin registros de cuadrilla en los últimos 45 días.") : "Sin datos de cuadrilla todavía.");
+      : (soloPendientes ? (universo.length ? "No hay anexos pendientes 🎉" : "Sin registros de cuadrilla en los últimos 45 días.") : "Sin datos de cuadrilla todavía.");
     cuerpo.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--text3);padding:20px">${mensajeVacio}</td></tr>`;
     return;
   }
@@ -4367,7 +4456,7 @@ window.renderAnexosPendientes = function(){
           </div>
         </td>
         <td><span class="badge-centro${t.centro ? "" : " pendiente"}">${escapeHtml(etiquetaCentro)}</span></td>
-        <td>${escapeHtml(f.fundoActual || "—")} ${f.rotativo ? `<span style="color:var(--text3)">· Rotativo (todos los fundos)</span>` : `<span style="color:var(--text3)">· ${fechaLegibleAnexos(f.fechaCuadrilla)} (${escapeHtml(f.jefeFaena||"—")})</span>`}${f.funcionInformada ? `<div style="margin-top:4px;font-size:12px;color:var(--text2)">Función informada: <b style="color:var(--text)">${escapeHtml(f.funcionInformada)}</b></div>` : ""}</td>
+        <td>${escapeHtml(f.fundoActual || "—")} ${f.anterior ? `<span class="badge-fundo-anterior">Fundo anterior</span><div style="margin-top:3px;font-size:12px;color:var(--text3)">${textoEstuvoAnterior(f)}</div>` : (f.rotativo ? `<span style="color:var(--text3)">· Rotativo (todos los fundos)</span>` : `<span style="color:var(--text3)">· ${fechaLegibleAnexos(f.fechaCuadrilla)} (${escapeHtml(f.jefeFaena||"—")})</span>`)}${f.funcionInformada ? `<div style="margin-top:4px;font-size:12px;color:var(--text2)">Función informada: <b style="color:var(--text)">${escapeHtml(f.funcionInformada)}</b></div>` : ""}</td>
         <td>${anexoTxt}</td>
         <td>${estadoBadge}</td>
         <td>${f.estado === "pendiente" ? htmlSeguimientoAnexo(f) : ""}</td>
@@ -4438,6 +4527,15 @@ function renderAnexosDescartados(){
 const EXPORT_ANEXOS_ENCABEZADO = ["Trabajador", "RUT", "Centro", "Fundo actual", "Función informada", "Última cuadrilla", "Jefe de faena", "Anexo vigente", "Estado", "Días en el fundo", "Proceso"];
 const EXPORT_DESCARTADOS_ENCABEZADO = ["Trabajador", "RUT", "Fundo descartado", "Fecha", "Descartado por"];
 
+// "Estuvo 2 días (08-11) · informado por Juan Suárez" para las filas de fundo anterior.
+function textoEstuvoAnterior(f){
+  const n = f.diasAnterior || 1;
+  const fecha = fechaExcelAnexos(f.fechaCuadrilla); // dd-mm-aaaa leído directo del texto (sin zona horaria)
+  const corta = fecha ? fecha.split("-").slice(0,2).join("-") : "—";
+  const fechaTxt = n > 1 ? `último ${corta}` : corta;
+  return `Estuvo ${n} día${n === 1 ? "" : "s"} (${escapeHtml(fechaTxt)})${f.jefeFaena ? ` · informado por ${escapeHtml(f.jefeFaena)}` : ""}`;
+}
+
 function fechaExcelAnexos(iso){
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || "");
   return m ? `${m[3]}-${m[2]}-${m[1]}` : (iso || "");
@@ -4467,7 +4565,7 @@ function armarFilasExportAnexos(filas){
       t.nombre || "",
       formatRut(t.rut) || "",
       t.centro ? (NOMBRES_CENTRO[t.centro] || t.centro) : "Pendiente de asignar",
-      f.fundoActual || "",
+      f.anterior ? `${f.fundoActual || ""} (fundo anterior)` : (f.fundoActual || ""),
       f.funcionInformada || "",
       f.rotativo ? "Rotativo (todos los fundos)" : fechaExcelAnexos(f.fechaCuadrilla),
       f.jefeFaena || "",
@@ -4475,7 +4573,7 @@ function armarFilasExportAnexos(filas){
         ? f.anexosVigentes.map(a => `${a.fundo || "(sin fundo)"} · ${fechaExcelAnexos(a.fechaSubida)}`).join("; ")
         : "Sin anexo vigente",
       textoEstadoAnexo(f),
-      f.estado === "pendiente" && f.diasEnFundo ? f.diasEnFundo : "",
+      f.anterior ? (f.diasAnterior || "") : (f.estado === "pendiente" && f.diasEnFundo ? f.diasEnFundo : ""),
       textoProcesoAnexo(f),
     ];
   });
@@ -4534,7 +4632,8 @@ window.abrirDescartarAnexo = function(claveFila){
   if(!fila) return;
   // Todas las filas pendientes de ESTE trabajador que aún no están descartadas: un trabajador
   // normal tiene una sola; un Rotativo puede tener una por cada fundo que le falte.
-  const candidatas = anexosDatos.filter(f => f.id === fila.id && f.estado === "pendiente" && !f.descarte);
+  const verAnt = anexosVerAnteriores();
+  const candidatas = anexosDatos.filter(f => f.id === fila.id && f.estado === "pendiente" && !f.descarte && (!f.anterior || verAnt));
   descartarContexto = { id: fila.id, nombre: fila.trabajador.nombre || "", candidatas: candidatas.map(f => f.claveFila), clickeada: claveFila };
   const titulo = document.getElementById("modal-descartar-titulo");
   const cont = document.getElementById("modal-descartar-contenido");

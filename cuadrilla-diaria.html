@@ -81,6 +81,10 @@
   .confirm-botones{display:flex;gap:8px;flex-wrap:wrap}
   .confirm-botones button{padding:9px 14px;border:1.5px solid var(--verde);border-radius:8px;background:#fff;color:var(--verde);font-size:13px;font-weight:600;cursor:pointer;font-family:inherit}
   .confirm-botones button.elegido{background:var(--verde);color:#fff}
+  .confirm-quienes{margin:0 0 8px;font-size:12.5px;color:var(--texto2)}
+  .confirm-quienes summary{cursor:pointer;font-weight:600;color:var(--verde)}
+  .confirm-quienes ul{margin:6px 0 0;padding-left:18px}
+  .nota-cambio-fundo{display:inline-block;margin-top:4px;padding:3px 8px;border-radius:6px;background:#fff3e0;color:#b26a00;font-size:12px;font-weight:700}
 
   .lista-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px}
   .contador-sel{font-size:13px;color:var(--texto2);font-weight:600}
@@ -287,6 +291,11 @@ let usuarioActual = null; // {rol, nombre, centro}
 // cargarContextoYPreseleccion y se guarda junto con el resto en guardarCuadrillaDeVerdad.
 let confirmaciones = { celador: undefined, petrolero: undefined, mecanico: undefined, turnoNoche: undefined };
 let respuestasPendientes = {}; // lo que se va marcando en el panel, antes de "Confirmar y guardar"
+// Cambio de fundo (pedido por Fabián 10 nov 2026): trabajadores marcados hoy cuya última cuadrilla
+// (últimos 7 días) fue en OTRO fundo. `cambiosFundoPanel` = lo detectado al apretar Guardar (para
+// armar la pregunta); `cambiosFundo` = los que quedan con la nota ámbar tras contestar "No, voy a revisar".
+let cambiosFundoPanel = [];
+let cambiosFundo = {};              // { trabajadorId: {fundo, fecha} }
 
 // Función que hizo cada trabajador marcado ese día (pedido por Fabián 24 nov 2026): el jefe elige
 // entre los cargos del trabajador o "Otro…" (todos los cargos del catálogo de RRHH, sin texto
@@ -371,8 +380,82 @@ function faltaMecanicoConfirmar(){ return confirmaciones.mecanico !== true; }
 function faltaTurnoNocheConfirmar(){ return confirmaciones.turnoNoche !== "si" && confirmaciones.turnoNoche !== "no_corresponde"; }
 function hayConfirmacionesPendientes(){ return faltaCeladorConfirmar() || faltaPetroleroConfirmar() || faltaMecanicoConfirmar() || faltaTurnoNocheConfirmar(); }
 
-function htmlPanelConfirmaciones(){
+function fechaCorta(iso){
+  const [a,m,d] = (iso||"").split("-");
+  return (a && m && d) ? `${d}-${m}` : (iso || "—");
+}
+
+function fechaMasDias(iso, n){
+  const d = new Date(iso + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0,10);
+}
+
+// De los trabajadores `ids`, devuelve los que la última vez (antes de `fechaHoy`) figuraron en un
+// fundo distinto a `fundoHoy`, en el orden de `ids`: [{id, fundo, fecha}]. Si ese último día estuvo
+// en más de un fundo y uno es el de hoy, no cuenta como cambio. Registros sin fundo se ignoran.
+function calcularCambiosFundo(registros, ids, fundoHoy, fechaHoy){
+  const objetivo = new Set(ids);
+  const ultimo = {};
+  (registros || []).forEach(r => {
+    if(!r || !r.fecha || r.fecha >= fechaHoy) return;
+    (r.trabajadorIds || []).forEach(id => {
+      if(!objetivo.has(id)) return;
+      const u = ultimo[id];
+      if(!u || r.fecha > u.fecha) ultimo[id] = { fecha: r.fecha, fundos: [r.fundo || ""] };
+      else if(r.fecha === u.fecha) u.fundos.push(r.fundo || "");
+    });
+  });
+  const hoyN = normalizar(fundoHoy);
+  const res = [];
+  ids.forEach(id => {
+    const u = ultimo[id];
+    if(!u) return;
+    if(u.fundos.some(f => !normalizar(f) || normalizar(f) === hoyN)) return;
+    res.push({ id, fundo: u.fundos[0], fecha: u.fecha });
+  });
+  return res;
+}
+
+// Busca en Firestore las cuadrillas de los 7 días anteriores y arma la lista de cambios de fundo.
+// Solo mira a los trabajadores NUEVOS: al actualizar un registro ya guardado no vuelve a preguntar
+// por los que ya estaban. Si algo falla (sin red, sin permiso, demora) devuelve [] — nunca bloquea guardar.
+async function detectarCambiosFundo(){
+  try{
+    let ids = Array.from(seleccionados);
+    if(docExistenteActual){
+      const previos = new Set(docExistenteActual.trabajadorIds || []);
+      ids = ids.filter(id => !previos.has(id));
+    }
+    if(!ids.length) return [];
+    const orden = (dotDatos || []).map(t => t.id);
+    ids.sort((a,b) => orden.indexOf(a) - orden.indexOf(b));
+    const desde = fechaMasDias(contextoActual.fecha, -7);
+    // Rango solo sobre `fecha`: no necesita índice compuesto.
+    const q = query(collection(db, "cuadrilla_diaria"), where("fecha", ">=", desde), where("fecha", "<", contextoActual.fecha));
+    const snap = await Promise.race([getDocs(q), new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 6000))]);
+    const regs = [];
+    snap.forEach(d => regs.push(d.data()));
+    const nombres = {}; (dotDatos || []).forEach(t => nombres[t.id] = t.nombre);
+    return calcularCambiosFundo(regs, ids, contextoActual.fundo, contextoActual.fecha).map(c => Object.assign({ nombre: nombres[c.id] || c.id }, c));
+  }catch(e){ return []; }
+}
+
+function htmlPanelConfirmaciones(cambios){
   const items = [];
+  if(cambios && cambios.length){
+    const f = escapeHtml(contextoActual.fundo);
+    const n = cambios.length, ej = cambios[0];
+    items.push(`
+    <div class="confirm-item" data-campo="cambioFundo">
+      <p class="confirm-pregunta" data-corto="Cambio de fundo">${n} de tus trabajadores aparec${n === 1 ? "ía" : "ían"} la última vez en otro fundo (ej. ${escapeHtml(ej.nombre)} — ${escapeHtml(ej.fundo)}, ${fechaCorta(ej.fecha)}). ¿Hoy están en <b>${f}</b>?</p>
+      <details class="confirm-quienes"><summary>Ver quiénes</summary><ul>${cambios.map(c => `<li>${escapeHtml(c.nombre)} — ${escapeHtml(c.fundo)} (${fechaCorta(c.fecha)})</li>`).join("")}</ul></details>
+      <div class="confirm-botones">
+        <button type="button" data-valor="si" onclick="responderConfirmacion('cambioFundo','si')">Sí, hoy están en ${f}</button>
+        <button type="button" data-valor="no" onclick="responderConfirmacion('cambioFundo','no')">No, voy a revisar</button>
+      </div>
+    </div>`);
+  }
   if(faltaCeladorConfirmar()) items.push(`
     <div class="confirm-item" data-campo="celador">
       <p class="confirm-pregunta">¿Reportaste al celador?</p>
@@ -414,7 +497,30 @@ function htmlPanelConfirmaciones(){
   </div>`;
 }
 
+// "No, voy a revisar": se cierra el panel SIN guardar nada y los trabajadores señalados quedan con
+// una nota ámbar ("Última vez: FUNDO (dd-mm)") para que el jefe los revise en la lista.
+function cerrarPanelPorCambioFundo(){
+  cambiosFundo = {};
+  cambiosFundoPanel.forEach(c => { cambiosFundo[c.id] = { fundo: c.fundo, fecha: c.fecha }; });
+  respuestasPendientes = {};
+  const panel = document.getElementById("panel-confirmaciones");
+  if(panel) panel.remove();
+  const btn = document.getElementById("btn-guardar");
+  if(btn) btn.classList.remove("hidden");
+  renderFilasTrabajadores();
+  const estado = document.getElementById("estado-guardado");
+  if(estado){
+    estado.className = "estado-guardado";
+    estado.textContent = "No se guardó nada. Revisa a los trabajadores marcados en naranja y vuelve a guardar.";
+  }
+  const primero = cambiosFundoPanel[0];
+  const fila = primero && document.querySelector(`.fila-trab[data-id="${primero.id}"]`);
+  if(fila) fila.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
 window.responderConfirmacion = function(campo, valor){
+  if(campo === "cambioFundo" && valor === "no"){ cerrarPanelPorCambioFundo(); return; }
+  if(campo === "cambioFundo" && Object.keys(cambiosFundo).length){ cambiosFundo = {}; renderFilasTrabajadores(); } // ya los confirmó: la nota ámbar sobra
   respuestasPendientes[campo] = valor;
   const item = document.querySelector(`#panel-confirmaciones .confirm-item[data-campo="${campo}"]`);
   if(item){
@@ -433,7 +539,7 @@ function actualizarFaltanPanel(){
   if(!el) return;
   const faltan = Array.from(document.querySelectorAll("#panel-confirmaciones .confirm-item"))
     .filter(it => respuestasPendientes[it.dataset.campo] === undefined)
-    .map(it => (it.querySelector(".confirm-pregunta") || {}).textContent || "")
+    .map(it => { const p = it.querySelector(".confirm-pregunta"); return p ? (p.dataset.corto || p.textContent || "") : ""; })
     .filter(Boolean);
   el.textContent = faltan.length ? `Para guardar, responde: ${faltan.join(" · ")}` : "";
 }
@@ -661,6 +767,8 @@ async function cargarContextoYPreseleccion(){
   funciones = {};
   otroAbierto = new Set();
   mostrarFaltantes = false;
+  cambiosFundo = {};
+  cambiosFundoPanel = [];
   docExistenteActual = null;
   let avisoHtml = "";
   try{
@@ -712,6 +820,7 @@ window.descartarBorradorRecuperado = async function(){
   borrarBorradorLocal();
   seleccionados = new Set();
   funciones = {};
+  cambiosFundo = {};
   otroAbierto = new Set();
   let avisoHtml = "";
   try{
@@ -780,6 +889,7 @@ function renderFilasTrabajadores(){
       <div>
         <div class="nombre">${escapeHtml(t.nombre)}<span class="badge-centro-mini">${escapeHtml(centroTxt)}</span></div>
         <div class="meta">${escapeHtml(formatRut(t.rut) || "—")}</div>
+        ${marcado && cambiosFundo[t.id] ? `<div class="nota-cambio-fundo">Última vez: ${escapeHtml(cambiosFundo[t.id].fundo)} (${fechaCorta(cambiosFundo[t.id].fecha)})</div>` : ""}
         ${marcado ? htmlFuncionTrabajador(t) : ""}
       </div>
     </div>`;
@@ -876,6 +986,7 @@ window.toggleTrabajador = function(id){
   if(seleccionados.has(id)){
     seleccionados.delete(id);
     delete funciones[id];
+    delete cambiosFundo[id];
     otroAbierto.delete(id);
   }else{
     seleccionados.add(id);
@@ -897,10 +1008,15 @@ window.guardarCuadrilla = async function(){
   if(!contextoActual) return;
   if(avisarFuncionesFaltantes()) return;
   limpiarAvisoFunciones(); // ya no falta ninguna: el aviso rojo de un intento anterior no debe quedarse pegado
-  if(hayConfirmacionesPendientes()){
+  const boton = document.getElementById("btn-guardar");
+  // Pregunta extra de cambio de fundo (una sola vez por guardado). Si la consulta falla, se sigue como si no hubiera.
+  let cambios = [];
+  if(boton) boton.disabled = true;
+  try{ cambios = await detectarCambiosFundo(); }finally{ if(boton) boton.disabled = false; }
+  if(cambios.length || hayConfirmacionesPendientes()){
     respuestasPendientes = {};
-    const boton = document.getElementById("btn-guardar");
-    boton.insertAdjacentHTML("afterend", htmlPanelConfirmaciones());
+    cambiosFundoPanel = cambios;
+    boton.insertAdjacentHTML("afterend", htmlPanelConfirmaciones(cambios));
     actualizarFaltanPanel();
     boton.classList.add("hidden");
     document.getElementById("panel-confirmaciones").scrollIntoView({ behavior: "smooth", block: "center" });
@@ -942,6 +1058,7 @@ async function guardarCuadrillaDeVerdad(){
     });
     estado.classList.add("ok");
     estado.textContent = "✓ Cuadrilla guardada.";
+    if(Object.keys(cambiosFundo).length){ cambiosFundo = {}; renderFilasTrabajadores(); } // ya quedó guardada: las notas ámbar dejan de tener sentido
     docExistenteActual = {
       trabajadorIds: idsArr,
       trabajadorFunciones: Object.fromEntries(idsArr.map(id => [id, funciones[id] || ""])),
