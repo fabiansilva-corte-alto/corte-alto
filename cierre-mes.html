@@ -2836,8 +2836,30 @@ async function cargarCierre() {
           noAccidentesX:     fg.noAccidentesX     ?? fb.noAccidentesX,
           obs:               fg.obs               ?? fb.obs,
           nota:              fg.nota              ?? fb.nota ?? '',
-          funcionActiva:     fg.funcionActiva     ?? fb.funcionActiva,
-          cargo:             fg.funcionActiva     ?? fb.cargo,
+          // Función activa: si Nacho la cambió manualmente (fg.funcionActiva existe y difiere
+          // del cargo base que traía esa fila antes), respetar ese override.
+          // Si coincide con el cargo base original o no existe, usar la función fresca
+          // de dotación/RRHH (fb.funcionActiva) para mantener sincronía automática.
+          funcionActiva: (() => {
+            if (!fg.funcionActiva) return fb.funcionActiva;
+            // Si la función guardada es igual a la que trae la dotación ahora → usar dotación (puede haber cambiado en RRHH)
+            if (fg.funcionActiva === fb.funcionActiva) return fb.funcionActiva;
+            // Si la función guardada coincide con el cargo base original del trabajador (t.cargo/subarea)
+            // → significa que nunca fue cambiada manualmente → usar la de dotación
+            const cargoOriginal = (fb._cargoOriginal || '').toUpperCase();
+            const fgUp = (fg.funcionActiva || '').toUpperCase();
+            if (cargoOriginal && fgUp === cargoOriginal) return fb.funcionActiva;
+            // En cualquier otro caso: Nacho la cambió manualmente → respetar
+            return fg.funcionActiva;
+          })(),
+          cargo: (() => {
+            if (!fg.funcionActiva) return fb.cargo;
+            if (fg.funcionActiva === fb.funcionActiva) return fb.cargo;
+            const cargoOriginal = (fb._cargoOriginal || '').toUpperCase();
+            const fgUp = (fg.funcionActiva || '').toUpperCase();
+            if (cargoOriginal && fgUp === cargoOriginal) return fb.cargo;
+            return fg.funcionActiva;
+          })(),
           bonoAplica:        fg.bonoAplica        ?? true,
           excluido: (() => {
             // Si el supervisor ya lo marcó explícitamente en este cierre, respetar eso
@@ -3180,6 +3202,7 @@ function _buildFila(t, dot, prodTotal, prodTorre, overrideLinea) {
     rut:             t.rut || t.id || '',
     cargo:           cargoNombre,
     funcionActiva:   cargoNombre,   // puede sobreescribirse en cierre
+    _cargoOriginal:  (t.cargo || t.funcion || t.subarea || '').toUpperCase(), // cargo antes del mapeo RRHH
     // Si no hay funciones asignadas en cierre-mes, usar los mapeados desde RRHH
     funciones: funciones.length ? funciones : (funcionDesdeRRHH ? [funcionDesdeRRHH] : []),
     funcionPrincipal: funcionPrinc,
