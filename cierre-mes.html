@@ -2836,30 +2836,12 @@ async function cargarCierre() {
           noAccidentesX:     fg.noAccidentesX     ?? fb.noAccidentesX,
           obs:               fg.obs               ?? fb.obs,
           nota:              fg.nota              ?? fb.nota ?? '',
-          // Función activa: si Nacho la cambió manualmente (fg.funcionActiva existe y difiere
-          // del cargo base que traía esa fila antes), respetar ese override.
-          // Si coincide con el cargo base original o no existe, usar la función fresca
-          // de dotación/RRHH (fb.funcionActiva) para mantener sincronía automática.
-          funcionActiva: (() => {
-            if (!fg.funcionActiva) return fb.funcionActiva;
-            // Si la función guardada es igual a la que trae la dotación ahora → usar dotación (puede haber cambiado en RRHH)
-            if (fg.funcionActiva === fb.funcionActiva) return fb.funcionActiva;
-            // Si la función guardada coincide con el cargo base original del trabajador (t.cargo/subarea)
-            // → significa que nunca fue cambiada manualmente → usar la de dotación
-            const cargoOriginal = (fb._cargoOriginal || '').toUpperCase();
-            const fgUp = (fg.funcionActiva || '').toUpperCase();
-            if (cargoOriginal && fgUp === cargoOriginal) return fb.funcionActiva;
-            // En cualquier otro caso: Nacho la cambió manualmente → respetar
-            return fg.funcionActiva;
-          })(),
-          cargo: (() => {
-            if (!fg.funcionActiva) return fb.cargo;
-            if (fg.funcionActiva === fb.funcionActiva) return fb.cargo;
-            const cargoOriginal = (fb._cargoOriginal || '').toUpperCase();
-            const fgUp = (fg.funcionActiva || '').toUpperCase();
-            if (cargoOriginal && fgUp === cargoOriginal) return fb.cargo;
-            return fg.funcionActiva;
-          })(),
+          // Función activa: si Nacho la cambió manualmente desde el dropdown (_funcionManual)
+          // respetar ese override. En cualquier otro caso, usar función fresca de dotación/RRHH
+          // para mantener sincronía automática sin necesitar presionar ↻ uno por uno.
+          funcionActiva: fg._funcionManual ? fg.funcionActiva : fb.funcionActiva,
+          cargo:         fg._funcionManual ? (fg.funcionActiva || fg.cargo) : fb.cargo,
+          _funcionManual: fg._funcionManual || false,
           bonoAplica:        fg.bonoAplica        ?? true,
           excluido: (() => {
             // Si el supervisor ya lo marcó explícitamente en este cierre, respetar eso
@@ -3825,7 +3807,7 @@ function renderFilasSec(secKey, filas) {
     // Selector función activa (solo si tiene 2+ funciones)
     const funcSelect = f.funciones?.length > 1
       ? `<select style="font-size:11px;margin-top:3px;width:100%;border:1px solid var(--gris-1);border-radius:4px;padding:2px 4px;"
-           onchange="actualizarFuncionActiva(${f._idx},this.value)">
+           onchange="actualizarFuncionActiva(${f._idx},this.value,true)">
            ${f.funciones.map(fn =>
              `<option value="${fn}" ${fn===f.funcionActiva?'selected':''}>${fn}</option>`
            ).join('')}
@@ -4148,24 +4130,36 @@ function actualizarFuncionDesdeDotacion(idx) {
     return;
   }
 
+  // Capturar snapshot de filas POR SECCIÓN antes de modificar (evita que el cambio de cargo
+  // rompa los filtros al momento de re-renderizar)
+  const secNueva = clasificarCargo(funcionPrinc);
+  const filasAntes = (state.filasCierre || []).map((x, i) => ({ ...x, _idx: i }));
+  const filasSecAnterior = filasAntes.filter(x => clasificarCargo(x.cargo) === secAnterior);
+  const filasSecNueva    = filasAntes.filter(x => clasificarCargo(x.cargo) === secNueva || x._idx === idx);
+
   // Actualizar funciones disponibles + función activa
   f.funciones = funciones.length ? funciones : (funcionDesdeRRHH ? [funcionDesdeRRHH] : [funcionPrinc]);
   actualizarFuncionActiva(idx, funcionPrinc);
 
-  // Re-renderizar AMBAS secciones: la anterior (para quitar la fila) y la nueva (para agregarla)
-  const secNueva = clasificarCargo(funcionPrinc);
-  const filasMapeadas = (state.filasCierre || []).map((x, i) => ({ ...x, _idx: i }));
+  // Re-renderizar AMBAS secciones usando snapshot pre-actualización corregido con nuevo cargo
   if (secAnterior !== secNueva) {
-    renderFilasSec(secAnterior, filasMapeadas.filter(x => clasificarCargo(x.cargo) === secAnterior));
+    // Sección anterior: quitar la fila que se va
+    renderFilasSec(secAnterior, filasSecAnterior.filter(x => x._idx !== idx));
   }
-  renderFilasSec(secNueva, filasMapeadas.filter(x => clasificarCargo(x.cargo) === secNueva));
+  // Sección nueva: incluir la fila con el cargo ya actualizado
+  const filasSecNuevaFinal = secAnterior === secNueva
+    ? filasAntes.filter(x => clasificarCargo(x.cargo) === secNueva)
+    : [...filasSecNueva.filter(x => x._idx !== idx), { ...f, _idx: idx, cargo: funcionPrinc }]
+        .sort((a, b) => a._idx - b._idx);
+  renderFilasSec(secNueva, filasSecNuevaFinal);
 
   toast(`${f.nombre}: ${anterior} → ${funcionPrinc}`, 'success');
 }
 
-function actualizarFuncionActiva(idx, funcion) {
+function actualizarFuncionActiva(idx, funcion, esManual = false) {
   state.filasCierre[idx].funcionActiva = funcion;
   state.filasCierre[idx].cargo = funcion;
+  if (esManual) state.filasCierre[idx]._funcionManual = true;
   // Recalcular bonos con la nueva función
   const cargo = state.cargos.find(c =>
     c.nombre.toUpperCase() === funcion.toUpperCase() ||
