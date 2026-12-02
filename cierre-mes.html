@@ -4097,7 +4097,6 @@ function actualizarFuncionDesdeDotacion(idx) {
   // Leer función desde cierre-mes primero, luego fallback a cargos RRHH mapeados
   const funciones    = dot.funciones || [];
   const cargosRRHH   = dot.cargos   || (dot.cargo ? [dot.cargo] : []);
-  console.log('[Actualizar]', f.nombre, '| dot.funciones:', funciones, '| dot.cargos:', cargosRRHH, '| dot.funcionPrincipal:', dot.funcionPrincipal, '| dot completo:', JSON.stringify(dot));
   const funcionDesdeRRHH = (() => {
     for (const c of cargosRRHH) {
       const mapped = _CARGO_RRHH_A_FUNCION[(c||'').toUpperCase().trim()];
@@ -4106,12 +4105,18 @@ function actualizarFuncionDesdeDotacion(idx) {
     return '';
   })();
   const funcionPrinc = dot.funcionPrincipal || funciones[0] || funcionDesdeRRHH || f.cargo;
-  console.log('[Actualizar]', f.nombre, '| funcionDesdeRRHH:', funcionDesdeRRHH, '| funcionPrinc final:', funcionPrinc);
 
+  // Detectar sección actual desde el DOM (evita falsos "ya actualizado" por desincronía)
+  const trEl = document.querySelector(`tr[data-idx="${idx}"]`);
+  const tbodyActual = trEl ? trEl.closest('tbody') : null;
+  // tbody id es "tbody-SECKEY", extraer secKey
+  const secDOM = tbodyActual?.id ? tbodyActual.id.replace('tbody-', '') : null;
+  const secEsperada = clasificarCargo(funcionPrinc);
   const anterior = f.funcionActiva || f.cargo;
-  const secAnterior = clasificarCargo(anterior);
+  const secAnterior = secDOM || clasificarCargo(anterior);
 
-  if (funcionPrinc === f.funcionActiva && clasificarCargo(funcionPrinc) === secAnterior) {
+  // Si la función es la misma Y ya está en la sección correcta en el DOM → ya actualizada
+  if (funcionPrinc === (f.funcionActiva || f.cargo) && secDOM === secEsperada) {
     toast(`Función ya está actualizada: ${funcionPrinc}`, 'info');
     return;
   }
@@ -4124,10 +4129,8 @@ function actualizarFuncionDesdeDotacion(idx) {
   const secNueva = clasificarCargo(funcionPrinc);
   const filasMapeadas = (state.filasCierre || []).map((x, i) => ({ ...x, _idx: i }));
   if (secAnterior !== secNueva) {
-    // Quitar de sección anterior
     renderFilasSec(secAnterior, filasMapeadas.filter(x => clasificarCargo(x.cargo) === secAnterior));
   }
-  // Renderizar sección destino
   renderFilasSec(secNueva, filasMapeadas.filter(x => clasificarCargo(x.cargo) === secNueva));
 
   toast(`${f.nombre}: ${anterior} → ${funcionPrinc}`, 'success');
