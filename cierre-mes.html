@@ -3842,20 +3842,31 @@ function renderFilasSec(secKey, filas) {
             const lbl = k.replace(/FORMIN\s*/i,'F'); // "FORMIN 1" → "F1"
             return `<span style="display:inline-block;font-size:10px;font-weight:700;padding:2px 7px;border-radius:10px;background:${color}22;color:${color};border:1px solid ${color}55;">${lbl} ${n}d</span>`;
           }).join(' ');
-          // Selector para elegir en qué línea se contabiliza la producción
+          // Botones visuales para elegir en qué línea se contabiliza la producción
           const lineaActual = f._lineaAsignada || lineaSeleccionada || '';
           const prodLineas = state.prodOtrasLineas || {};
-          const opts = entradas.map(([k, n]) => {
+          const COLOR_LINEA_BTN = { 'FORMIN 1': '#1d4ed8', 'FORMIN 2': '#166534', 'FORMIN 3': '#854d0e' };
+          const botonesLinea = entradas.map(([k, n]) => {
             const prod = prodLineas[k];
-            const prodStr = prod ? ` · ${prod.toLocaleString('es-CL', {maximumFractionDigits:1})} m³` : '';
-            return `<option value="${k}" ${k===lineaActual?'selected':''}>${k} (${n}d${prodStr})</option>`;
+            const prodStr = prod ? `${prod.toLocaleString('es-CL', {maximumFractionDigits:1})} m³` : '';
+            const seleccionado = k === lineaActual;
+            const color = COLOR_LINEA_BTN[k] || '#6d28d9';
+            const bg = seleccionado ? color : '#fff';
+            const txt = seleccionado ? '#fff' : color;
+            const border = color;
+            return `<button onclick="asignarLineaRotativo(${f._idx},'${k}')"
+              style="font-size:11px;padding:4px 9px;border-radius:6px;border:1.5px solid ${border};
+                background:${bg};color:${txt};cursor:pointer;font-weight:700;
+                display:flex;flex-direction:column;align-items:center;gap:1px;line-height:1.2;
+                transition:all .15s;white-space:nowrap;"
+              title="${k}: ${n} día${n>1?'s':''} trabajados${prodStr ? ' · '+prodStr : ''}">
+              <span>${k.replace('FORMIN ','F')}</span>
+              <span style="font-size:10px;font-weight:400;">${n}d${prodStr ? ' · '+prodStr : ''}</span>
+            </button>`;
           }).join('');
           const selectorLinea = `<div style="margin-top:5px;padding:6px 8px;background:#fffbeb;border:1px solid #fcd34d;border-radius:7px;">
-            <span style="font-size:10px;color:#b45309;font-weight:700;display:block;margin-bottom:4px;">⚠ Producción a asignar:</span>
-            <select style="font-size:11px;padding:4px 8px;border:1px solid #d97706;border-radius:6px;background:#fff;color:#78350f;width:100%;font-weight:600;cursor:pointer;"
-              onchange="asignarLineaRotativo(${f._idx}, this.value)">
-              ${opts}
-            </select>
+            <span style="font-size:10px;color:#b45309;font-weight:700;display:block;margin-bottom:5px;">⚠ Producción a asignar:</span>
+            <div style="display:flex;gap:5px;flex-wrap:wrap;">${botonesLinea}</div>
           </div>`;
           // Etiqueta diferente según sea rotativo o trabajador de otra línea
           const labelBadge = f._esDeOtraLinea
@@ -3883,8 +3894,30 @@ function renderFilasSec(secKey, filas) {
             onmouseout="this.style.borderColor='var(--gris-2)';this.style.color='var(--gris-3)'">
             ↻ Actualizar
           </button>
+          ${f._funcionManual
+            ? `<button onclick="revertirFuncionManual(${f._idx})"
+                title="Revertir a función de dotación"
+                style="font-size:10px;padding:2px 6px;border-radius:4px;border:1px solid #fca5a5;
+                  background:#fff;color:#b91c1c;cursor:pointer;white-space:nowrap;">✕</button>`
+            : `<button onclick="toggleSelectorCargoManual(${f._idx})"
+                title="Asignar cargo manualmente"
+                style="font-size:10px;padding:2px 6px;border-radius:4px;border:1px solid var(--gris-2);
+                  background:#f8fafc;color:var(--gris-3);cursor:pointer;white-space:nowrap;
+                  transition:border-color .15s,color .15s;"
+                onmouseover="this.style.borderColor='#7dd3fc';this.style.color='#0369a1'"
+                onmouseout="this.style.borderColor='var(--gris-2)';this.style.color='var(--gris-3)'">✏</button>`
+          }
         </div>
         ${funcSelect}
+        <div id="selector-cargo-manual-${f._idx}" style="display:none;margin-top:4px;">
+          <select style="font-size:11px;width:100%;border:1px solid #7dd3fc;border-radius:4px;padding:3px 6px;background:#f0f9ff;color:#0369a1;"
+            onchange="aplicarCargoManual(${f._idx},this.value)">
+            <option value="">— elegir cargo —</option>
+            ${Object.entries(_CARGO_RRHH_A_FUNCION).map(([k,v]) =>
+              `<option value="${v}" ${v===(f.funcionActiva||f.cargo)?'selected':''}>${v}</option>`
+            ).join('')}
+          </select>
+        </div>
       </td>
       <td><span class="text-muted fs-12">${fmtM3(f.prodRef)}</span></td>
       <td class="td-bono-prod">${_renderBonoProdCell(f)}</td>
@@ -4089,6 +4122,27 @@ function _prodTorre() {
 }
 
 // Botón "↻ Actualizar" — lee función principal actual desde dotación y la aplica a la fila
+function toggleSelectorCargoManual(idx) {
+  const el = document.getElementById(`selector-cargo-manual-${idx}`);
+  if (!el) return;
+  el.style.display = el.style.display === 'none' ? 'block' : 'none';
+}
+
+function aplicarCargoManual(idx, funcion) {
+  if (!funcion) return;
+  const el = document.getElementById(`selector-cargo-manual-${idx}`);
+  if (el) el.style.display = 'none';
+  actualizarFuncionActiva(idx, funcion, true); // marca _funcionManual = true y re-renderiza
+}
+
+function revertirFuncionManual(idx) {
+  const f = state.filasCierre[idx];
+  if (!f) return;
+  f._funcionManual = false;
+  // Releer función desde dotación
+  actualizarFuncionDesdeDotacion(idx);
+}
+
 function actualizarFuncionDesdeDotacion(idx) {
   const f = state.filasCierre[idx];
   if (!f) return;
