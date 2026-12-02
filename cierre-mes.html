@@ -4094,25 +4094,39 @@ function actualizarFuncionDesdeDotacion(idx) {
     return;
   }
 
-  const funciones      = dot.funciones || [];
-  const funcionPrinc   = dot.funcionPrincipal || funciones[0] || f.cargo;
+  // Leer función desde cierre-mes primero, luego fallback a cargos RRHH mapeados
+  const funciones    = dot.funciones || [];
+  const cargosRRHH   = dot.cargos   || (dot.cargo ? [dot.cargo] : []);
+  const funcionDesdeRRHH = (() => {
+    for (const c of cargosRRHH) {
+      const mapped = _CARGO_RRHH_A_FUNCION[(c||'').toUpperCase().trim()];
+      if (mapped) return mapped;
+    }
+    return '';
+  })();
+  const funcionPrinc = dot.funcionPrincipal || funciones[0] || funcionDesdeRRHH || f.cargo;
 
-  if (funcionPrinc === f.funcionActiva) {
+  const anterior = f.funcionActiva || f.cargo;
+  const secAnterior = clasificarCargo(anterior);
+
+  if (funcionPrinc === f.funcionActiva && clasificarCargo(funcionPrinc) === secAnterior) {
     toast(`Función ya está actualizada: ${funcionPrinc}`, 'info');
     return;
   }
 
-  const anterior = f.funcionActiva || f.cargo;
   // Actualizar funciones disponibles + función activa
-  f.funciones    = funciones.length ? funciones : [funcionPrinc];
+  f.funciones = funciones.length ? funciones : (funcionDesdeRRHH ? [funcionDesdeRRHH] : [funcionPrinc]);
   actualizarFuncionActiva(idx, funcionPrinc);
 
-  // Re-renderizar la fila para que el select y botón reflejen el cambio
-  const secKey = clasificarCargo(funcionPrinc);
-  renderFilasSec(secKey, (state.filasCierre || [])
-    .map((x, i) => ({ ...x, _idx: i }))
-    .filter(x => clasificarCargo(x.cargo) === secKey)
-  );
+  // Re-renderizar AMBAS secciones: la anterior (para quitar la fila) y la nueva (para agregarla)
+  const secNueva = clasificarCargo(funcionPrinc);
+  const filasMapeadas = (state.filasCierre || []).map((x, i) => ({ ...x, _idx: i }));
+  if (secAnterior !== secNueva) {
+    // Quitar de sección anterior
+    renderFilasSec(secAnterior, filasMapeadas.filter(x => clasificarCargo(x.cargo) === secAnterior));
+  }
+  // Renderizar sección destino
+  renderFilasSec(secNueva, filasMapeadas.filter(x => clasificarCargo(x.cargo) === secNueva));
 
   toast(`${f.nombre}: ${anterior} → ${funcionPrinc}`, 'success');
 }
