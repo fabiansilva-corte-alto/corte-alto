@@ -4097,6 +4097,7 @@ function actualizarFuncionDesdeDotacion(idx) {
   // Leer función desde cierre-mes primero, luego fallback a cargos RRHH mapeados
   const funciones    = dot.funciones || [];
   const cargosRRHH   = dot.cargos   || (dot.cargo ? [dot.cargo] : []);
+  console.log('[Actualizar]', f.nombre, '| dot.funciones:', funciones, '| dot.cargos:', cargosRRHH, '| dot.funcionPrincipal:', dot.funcionPrincipal, '| dot completo:', JSON.stringify(dot));
   const funcionDesdeRRHH = (() => {
     for (const c of cargosRRHH) {
       const mapped = _CARGO_RRHH_A_FUNCION[(c||'').toUpperCase().trim()];
@@ -4105,6 +4106,7 @@ function actualizarFuncionDesdeDotacion(idx) {
     return '';
   })();
   const funcionPrinc = dot.funcionPrincipal || funciones[0] || funcionDesdeRRHH || f.cargo;
+  console.log('[Actualizar]', f.nombre, '| funcionDesdeRRHH:', funcionDesdeRRHH, '| funcionPrinc final:', funcionPrinc);
 
   const anterior = f.funcionActiva || f.cargo;
   const secAnterior = clasificarCargo(anterior);
