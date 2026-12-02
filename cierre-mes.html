@@ -4130,36 +4130,19 @@ function actualizarFuncionDesdeDotacion(idx) {
     return;
   }
 
-  // Capturar snapshot de filas POR SECCIÓN antes de modificar (evita que el cambio de cargo
-  // rompa los filtros al momento de re-renderizar)
-  const secNueva = clasificarCargo(funcionPrinc);
-  const filasAntes = (state.filasCierre || []).map((x, i) => ({ ...x, _idx: i }));
-  const filasSecAnterior = filasAntes.filter(x => clasificarCargo(x.cargo) === secAnterior);
-  const filasSecNueva    = filasAntes.filter(x => clasificarCargo(x.cargo) === secNueva || x._idx === idx);
-
-  // Actualizar funciones disponibles + función activa
+  // Actualizar funciones disponibles y delegar re-render a actualizarFuncionActiva
   f.funciones = funciones.length ? funciones : (funcionDesdeRRHH ? [funcionDesdeRRHH] : [funcionPrinc]);
-  actualizarFuncionActiva(idx, funcionPrinc);
-
-  // Re-renderizar AMBAS secciones usando snapshot pre-actualización corregido con nuevo cargo
-  if (secAnterior !== secNueva) {
-    // Sección anterior: quitar la fila que se va
-    renderFilasSec(secAnterior, filasSecAnterior.filter(x => x._idx !== idx));
-  }
-  // Sección nueva: incluir la fila con el cargo ya actualizado
-  const filasSecNuevaFinal = secAnterior === secNueva
-    ? filasAntes.filter(x => clasificarCargo(x.cargo) === secNueva)
-    : [...filasSecNueva.filter(x => x._idx !== idx), { ...f, _idx: idx, cargo: funcionPrinc }]
-        .sort((a, b) => a._idx - b._idx);
-  renderFilasSec(secNueva, filasSecNuevaFinal);
+  actualizarFuncionActiva(idx, funcionPrinc); // hace el re-render entre secciones si cambia
 
   toast(`${f.nombre}: ${anterior} → ${funcionPrinc}`, 'success');
 }
 
 function actualizarFuncionActiva(idx, funcion, esManual = false) {
-  state.filasCierre[idx].funcionActiva = funcion;
-  state.filasCierre[idx].cargo = funcion;
-  if (esManual) state.filasCierre[idx]._funcionManual = true;
+  const f = state.filasCierre[idx];
+  const secAnterior = clasificarCargo(f.cargo || f.funcionActiva || '');
+  f.funcionActiva = funcion;
+  f.cargo = funcion;
+  if (esManual) f._funcionManual = true;
   // Recalcular bonos con la nueva función
   const cargo = state.cargos.find(c =>
     c.nombre.toUpperCase() === funcion.toUpperCase() ||
@@ -4169,11 +4152,19 @@ function actualizarFuncionActiva(idx, funcion, esManual = false) {
   if (prod) {
     const prodTorre = _prodTorre();
     const base = calcularBonos(cargo, prod.total, prodTorre, 0, funcion);
-    Object.assign(state.filasCierre[idx], base);
+    Object.assign(f, base);
   }
   recalcularFila(idx);
-  document.querySelector(`tr[data-idx="${idx}"] .td-total`) &&
-    (document.getElementById(`total-fila-${idx}`).textContent = fmtMoney(state.filasCierre[idx].totalBono));
+  const secNueva = clasificarCargo(funcion);
+  if (secAnterior !== secNueva) {
+    // Cambió de sección → re-renderizar ambas para mover la fila visualmente
+    const filasMapeadas = (state.filasCierre || []).map((x, i) => ({ ...x, _idx: i }));
+    renderFilasSec(secAnterior, filasMapeadas.filter(x => x._idx !== idx && clasificarCargo(x.cargo) === secAnterior));
+    renderFilasSec(secNueva,    filasMapeadas.filter(x => clasificarCargo(x.cargo) === secNueva));
+  } else {
+    document.querySelector(`tr[data-idx="${idx}"] .td-total`) &&
+      (document.getElementById(`total-fila-${idx}`).textContent = fmtMoney(f.totalBono));
+  }
 }
 
 function actualizarDiasExtra(idx, valor) {
