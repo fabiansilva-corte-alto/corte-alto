@@ -2745,6 +2745,26 @@ async function cargarCierre() {
     // cedidos = { rut: { lineaDestino, nombre } }
     state.cedidosOtraLinea = cierreGuardado?.cedidos || {};
 
+    // ── Leer cierres guardados de las OTRAS líneas del mismo mes ──────────────
+    // Si un trabajador aparece como NO excluido en otra línea → marcarlo excluido aquí
+    const OTRAS_LINEAS = ['FORMIN 1','FORMIN 2','FORMIN 3'].filter(l => l !== linea);
+    const rutsEnOtraLinea = new Set(); // RUTs que ya están activos en otra línea
+    try {
+      const otrosCierresSnaps = await Promise.all(
+        OTRAS_LINEAS.map(l => db.collection('cierre_mes').doc(`${anio}-${mesStr}-${l}`).get())
+      );
+      otrosCierresSnaps.forEach(snap => {
+        if (!snap.exists) return;
+        const dat = snap.data();
+        (dat.filas || []).forEach(f => {
+          if (!f.excluido && (f.rut || f.id)) {
+            rutsEnOtraLinea.add((f.rut || f.id).replace(/\./g,'').toUpperCase());
+          }
+        });
+      });
+    } catch(_) { /* si falla, seguir sin bloquear */ }
+    state._rutsEnOtraLinea = rutsEnOtraLinea;
+
     // Calcular producción de TODAS las líneas FORMIN desde el mismo prodSnap ya cargado
     // reportes_produccion guarda linea como "LÍNEA T1/T2/T3" → convertir a "FORMIN 1/2/3"
     const LINEA_REPORTE_A_FORMIN = {
@@ -2805,11 +2825,70 @@ async function cargarCierre() {
           funcionActiva:     fg.funcionActiva     ?? fb.funcionActiva,
           cargo:             fg.funcionActiva     ?? fb.cargo,
           bonoAplica:        fg.bonoAplica        ?? true,
-          excluido:          fg.excluido          ?? false,
+          excluido: (() => {
+            // Si el supervisor ya lo marcó explícitamente en este cierre, respetar eso
+            if (fg.excluido !== undefined) return fg.excluido;
+            // Si está activo (no excluido) en otra línea → auto-excluir aquí
+            const rutKey = (fb.rut || fb.id || '').replace(/\./g,'').toUpperCase();
+            if (rutKey && rutsEnOtraLinea.has(rutKey)) return true;
+            return false;
+          })(),
+          _autoExcluidoOtraLinea: (() => {
+            // Flag para mostrar tooltip/mensaje explicativo
+            if (fg.excluido !== undefined) return false; // ya fue decidido manualmente
+            const rutKey = (fb.rut || fb.id || '').replace(/\./g,'').toUpperCase();
+            return rutKey && rutsEnOtraLinea.has(rutKey);
+          })(),
         };
       });
+
+      // ── Restaurar trabajadores agregados manualmente (no están en filasBase) ──
+      const rutsBase = new Set(filasBase.map(f => (f.rut || f.id || '').toUpperCase()));
+      const manualesGuardados = cierreGuardado.filas.filter(g =>
+        g._esManual && !(rutsBase.has((g.rut || g.id || '').toUpperCase()))
+      );
+      manualesGuardados.forEach(g => {
+        // Reconstruir la fila manual con los datos guardados
+        const dot = (state.dotacionDocs || []).find(d => (d.id||d.rut||'') === g.rut);
+        const fila = _buildFila(
+          { id: g.rut || g.id, rut: g.rut, nombre: g.nombre, nombreCompleto: g.nombre },
+          dot, prodTotal, prodTorre, null
+        );
+        // Restaurar todas las ediciones guardadas encima
+        Object.assign(fila, {
+          bonoProduccion:    g.bonoProduccion    ?? fila.bonoProduccion,
+          bonosFijosCalc:    (() => {
+            const base = fila.bonosFijosCalc || [];
+            const guardados = g.bonosFijosCalc || [];
+            return base.map(b => {
+              const gb = guardados.find(x => x.nombre === b.nombre);
+              return gb ? { ...b, aplica: gb.aplica } : b;
+            });
+          })(),
+          bonoTrepa:         g.bonoTrepa         ?? fila.bonoTrepa,
+          bonoSenialeo:      g.bonoSenialeo      ?? fila.bonoSenialeo,
+          bonoControlMininco:g.bonoControlMininco?? fila.bonoControlMininco,
+          diasExtra:         g.diasExtra         ?? fila.diasExtra,
+          precioDia:         g.precioDia         ?? fila.precioDia,
+          noAccidentesX:     g.noAccidentesX     ?? fila.noAccidentesX,
+          obs:               g.obs               ?? fila.obs,
+          nota:              g.nota              ?? '',
+          funcionActiva:     g.funcionActiva     ?? fila.funcionActiva,
+          cargo:             g.funcionActiva     ?? g.cargo ?? fila.cargo,
+          bonoAplica:        g.bonoAplica        ?? true,
+          excluido:          g.excluido          ?? false,
+          _esManual:         true,
+          _lineaOrigen:      g._lineaOrigen || null,
+        });
+        state.filasCierre.push(fila);
+      });
     } else {
-      state.filasCierre = filasBase;
+      // Sin cierre guardado → aplicar auto-exclusión por otra línea
+      state.filasCierre = filasBase.map(fb => {
+        const rutKey = (fb.rut || fb.id || '').replace(/\./g,'').toUpperCase();
+        const enOtra = rutKey && rutsEnOtraLinea.has(rutKey);
+        return enOtra ? { ...fb, excluido: true, _autoExcluidoOtraLinea: true } : fb;
+      });
     }
 
     // Recalcular totalBono de todas las filas con la config actual (nunca restaurar el guardado)
@@ -3685,9 +3764,10 @@ function renderFilasSec(secKey, filas) {
       <td class="td-nombre" style="display:flex;align-items:center;gap:6px;">
         <button class="btn-excluir${f.excluido ? ' excluido' : ''}"
           onclick="toggleExcluido(${f._idx})"
-          title="${f.excluido ? 'Reactivar en el cierre' : 'Excluir del cierre (ej: licencia médica)'}"
+          title="${f._autoExcluidoOtraLinea ? 'Excluido auto: aparece activo en otra linea FORMIN. Click para reactivar aqui.' : (f.excluido ? 'Reactivar en el cierre' : 'Excluir del cierre (ej: licencia medica)')}"
           style="pointer-events:auto;">${f.excluido ? '✕' : '○'}</button>
         <span class="nombre-trabajador">${f.nombre}</span>
+        ${f._autoExcluidoOtraLinea ? `<span style="font-size:10px;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;border-radius:4px;padding:1px 5px;white-space:nowrap;pointer-events:auto;" title="Este trabajador fue detectado activo en otra linea FORMIN. Fue excluido automaticamente para evitar duplicado. Click en el boton (x) para reactivarlo aqui.">otra linea</span>` : ''}
         ${(f._cuadrillaMes && (f._esRotativo || f._esDeOtraLinea)) ? (() => {
           // Badge de distribución de días (rotativo o trabajador de otra línea) por línea
           const entradas = Object.entries(f._cuadrillaMes)
@@ -3738,7 +3818,18 @@ function renderFilasSec(secKey, filas) {
         })() : (f._esRotativo ? '<span style="font-size:9px;color:#9ca3af;margin-top:3px;display:block;">🔄 Rotativo · sin cuadrilla este mes</span>' : '')}
       </td>
       <td class="td-cargo">
-        <div>${f.funcionActiva || f.cargo}</div>
+        <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+          <span>${f.funcionActiva || f.cargo}</span>
+          <button onclick="actualizarFuncionDesdeDotacion(${f._idx})"
+            title="Leer función principal actualizada desde la dotación (Configuración)"
+            style="font-size:10px;padding:2px 7px;border-radius:4px;border:1px solid var(--gris-2);
+              background:#f8fafc;color:var(--gris-3);cursor:pointer;white-space:nowrap;
+              transition:border-color .15s,color .15s;"
+            onmouseover="this.style.borderColor='var(--verde-med)';this.style.color='var(--verde-med)'"
+            onmouseout="this.style.borderColor='var(--gris-2)';this.style.color='var(--gris-3)'">
+            ↻ Actualizar
+          </button>
+        </div>
         ${funcSelect}
       </td>
       <td><span class="text-muted fs-12">${fmtM3(f.prodRef)}</span></td>
@@ -3941,6 +4032,44 @@ function toggleBonoControl(idx) {
 
 function _prodTorre() {
   return state.produccionMes?.torreSeleccionada || state.produccionMes?.torre || 0;
+}
+
+// Botón "↻ Actualizar" — lee función principal actual desde dotación y la aplica a la fila
+function actualizarFuncionDesdeDotacion(idx) {
+  const f = state.filasCierre[idx];
+  if (!f) return;
+
+  // Buscar doc de dotación por RUT
+  const dot = (state.dotacionDocs || []).find(d =>
+    (d.id || d.rut || '').replace(/\./g,'').toUpperCase() ===
+    (f.rut || f.id || '').replace(/\./g,'').toUpperCase()
+  );
+  if (!dot) {
+    toast('No se encontró este trabajador en la dotación actual', 'error');
+    return;
+  }
+
+  const funciones      = dot.funciones || [];
+  const funcionPrinc   = dot.funcionPrincipal || funciones[0] || f.cargo;
+
+  if (funcionPrinc === f.funcionActiva) {
+    toast(`Función ya está actualizada: ${funcionPrinc}`, 'info');
+    return;
+  }
+
+  const anterior = f.funcionActiva || f.cargo;
+  // Actualizar funciones disponibles + función activa
+  f.funciones    = funciones.length ? funciones : [funcionPrinc];
+  actualizarFuncionActiva(idx, funcionPrinc);
+
+  // Re-renderizar la fila para que el select y botón reflejen el cambio
+  const secKey = clasificarCargo(funcionPrinc);
+  renderFilasSec(secKey, (state.filasCierre || [])
+    .map((x, i) => ({ ...x, _idx: i }))
+    .filter(x => clasificarCargo(x.cargo) === secKey)
+  );
+
+  toast(`${f.nombre}: ${anterior} → ${funcionPrinc}`, 'success');
 }
 
 function actualizarFuncionActiva(idx, funcion) {
@@ -4399,17 +4528,21 @@ async function exportarPDFHistorial() {
     if (!filas.length) return;
     const totalSec = filas.reduce((s, f) => s + (f.totalBono || 0), 0);
 
-    const rows = filas.map(f => {
+    // Quitar emojis para PDF (jsPDF no los renderiza — salen como cuadros o basura)
+    const _sinEmoji = s => (s||'').replace(/[\u{1F300}-\u{1FFFF}]/gu, '').replace(/[^\x00-\x7FÁÉÍÓÚÑáéíóúñü°$.,\-\/\s:\(\)]/g, '').trim();
+
+    const rows = filas.filter(f => !f.excluido).map(f => {
       const esAusencia = OBS_AUSENCIA.has(f.obs);
       if (esAusencia) casosRRHH.push(f);
       const bonos = [
-        ...(f.bonosFijosCalc||[]).filter(b=>b.aplica).map(b=>`${b.nombre.replace(/[📅🪚🦺📏]/g,'').trim()}: ${fmtMoney(b.monto)}`),
+        ...(f.bonosFijosCalc||[]).filter(b=>b.aplica).map(b=>`${_sinEmoji(b.nombre)}: ${fmtMoney(b.monto)}`),
         ...(f.bonoControlMininco > 0 && f.infoControlMininco ? [(() => {
           const ic = f.infoControlMininco;
           const lbl = ic.rol==='jefe'?'Pauta Sup.':ic.rol==='calibrador'?'Ctrl Calidad':ic.rol==='trozado'?'Cal.trozado':ic.rol==='volteo'?'Cal.tocones':ic.rol==='clasificado'?'Cal.arrumado':'Ctrl Mininco';
           return `${lbl}: ${fmtMoney(f.bonoControlMininco)}`;
         })()] : []),
       ].join('\n') || '—';
+      const obsTexto = (esAusencia ? `${f.obs} (!)` : (f.obs || '—')) + (f.nota ? ' [nota]' : '');
       return [
         f.nombre,
         f.rut || '—',
@@ -4417,7 +4550,7 @@ async function exportarPDFHistorial() {
         fmtM3(f.prodRef),
         fmtMoney(f.bonoProduccion),
         bonos,
-        (esAusencia ? `${f.obs} ⚠` : (f.obs || '—')) + (f.nota ? ' 📝' : ''),
+        obsTexto,
         fmtMoney(f.totalBono),
       ];
     });
@@ -4454,8 +4587,8 @@ async function exportarPDFHistorial() {
     y = doc.lastAutoTable.finalY + 4;
   });
 
-  // Total general
-  const totalGen = (dat.filas || []).reduce((s, f) => s + (f.totalBono || 0), 0);
+  // Total general (solo no excluidos)
+  const totalGen = (dat.filas || []).filter(f => !f.excluido).reduce((s, f) => s + (f.totalBono || 0), 0);
   doc.setFontSize(10);
   doc.setFont('helvetica', 'bold');
   doc.setTextColor(...verdeOsc);
@@ -4467,7 +4600,7 @@ async function exportarPDFHistorial() {
     y += 14;
     doc.autoTable({
       startY: y,
-      head: [['⚠ ATENCIÓN RRHH — Casos con posible proporcional', 'RUT', 'Cargo', 'Situación', 'Bono calculado']],
+      head: [['(!) ATENCION RRHH — Casos con posible proporcional', 'RUT', 'Cargo', 'Situacion', 'Bono calculado']],
       body: casosRRHH.map(f => [f.nombre, f.rut||'—', f.cargo, f.obs, fmtMoney(f.totalBono)]),
       headStyles: { fillColor: [146, 64, 14], textColor: 255, fontSize: 7 },
       bodyStyles: { fontSize: 7, textColor: [120, 53, 15] },
@@ -4476,7 +4609,7 @@ async function exportarPDFHistorial() {
   }
 
   // ── Bloque de observaciones de texto libre ───────────────────
-  const conNota = (dat.filas || []).filter(f => f.nota && f.nota.trim());
+  const conNota = (dat.filas || []).filter(f => !f.excluido && f.nota && f.nota.trim());
   if (conNota.length) {
     y = doc.lastAutoTable ? doc.lastAutoTable.finalY + 10 : y + 10;
     if (y > doc.internal.pageSize.getHeight() - 40) { doc.addPage(); y = 15; }
@@ -4486,7 +4619,7 @@ async function exportarPDFHistorial() {
     doc.setTextColor(255, 255, 255);
     doc.setFontSize(7.5);
     doc.setFont('helvetica', 'bold');
-    doc.text('📝  OBSERVACIONES POR TRABAJADOR', margin + 3, y + 5);
+    doc.text('OBSERVACIONES POR TRABAJADOR', margin + 3, y + 5);
     y += 9;
     // Tabla de notas
     doc.autoTable({
@@ -4741,6 +4874,8 @@ function toggleExcluido(idx) {
   const f = state.filasCierre[idx];
   if (!f) return;
   f.excluido = !f.excluido;
+  // Si el supervisor lo reactivó manualmente, ya no es auto-excluido
+  if (!f.excluido) f._autoExcluidoOtraLinea = false;
   recalcularFila(idx);
   // Actualizar visual de la fila completa
   const tr = document.querySelector(`tr[data-idx="${idx}"]`);
@@ -4749,9 +4884,12 @@ function toggleExcluido(idx) {
   const btn = tr.querySelector('.btn-excluir');
   if (btn) {
     btn.classList.toggle('excluido', f.excluido);
-    btn.title = f.excluido ? 'Reactivar en el cierre' : 'Excluir del cierre (ej: licencia médica)';
+    btn.title = f.excluido ? 'Reactivar en el cierre' : 'Excluir del cierre (ej: licencia medica)';
     btn.textContent = f.excluido ? '✕' : '○';
   }
+  // Quitar etiqueta "otra linea" si fue reactivado manualmente
+  const etiqueta = tr.querySelector('[title*="otra linea"]');
+  if (etiqueta && !f._autoExcluidoOtraLinea) etiqueta.remove();
 }
 
 // ── TOGGLE APLICA BONO PRODUCCIÓN ────────────────────────────
