@@ -2879,13 +2879,17 @@ async function cargarCierre() {
       });
 
       // ── Restaurar trabajadores agregados manualmente (no están en filasBase) ──
-      const rutsBase = new Set(filasBase.map(f => (f.rut || f.id || '').toUpperCase()));
-      const manualesGuardados = cierreGuardado.filas.filter(g =>
-        g._esManual && !(rutsBase.has((g.rut || g.id || '').toUpperCase()))
-      );
+      const _normRut = r => (r||'').replace(/\./g,'').toUpperCase().trim();
+      const rutsBase = new Set(filasBase.map(f => _normRut(f.rut || f.id || '')));
+      const manualesGuardados = cierreGuardado.filas.filter(g => {
+        if (!g._esManual) return false;
+        const rk = _normRut(g.rut || g.id || '');
+        // Incluir si: no tiene RUT (externo), o su RUT no está en filasBase
+        return !rk || !rutsBase.has(rk);
+      });
       manualesGuardados.forEach(g => {
         // Reconstruir la fila manual con los datos guardados
-        const dot = (state.dotacionDocs || []).find(d => (d.id||d.rut||'') === g.rut);
+        const dot = (state.dotacionDocs || []).find(d => _normRut(d.id||d.rut||'') === _normRut(g.rut||g.id||''));
         const fila = _buildFila(
           { id: g.rut || g.id, rut: g.rut, nombre: g.nombre, nombreCompleto: g.nombre },
           dot, prodTotal, prodTorre, null
