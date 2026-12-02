@@ -3035,10 +3035,40 @@ function _dotKey(d) {
   return rut || (d.nombre || d.id || '').toUpperCase().trim();
 }
 
+// Mapeo de cargos RRHH (config_cargos / campo "cargos") → función cierre-mes (FUNCIONES_CONFIG)
+// Permite que _buildFila clasifique bien sin que el supervisor asigne función manualmente
+const _CARGO_RRHH_A_FUNCION = {
+  'OP TORRE':          'Op. Torre',
+  'OP ORDENAMIENTO':   'Op. Ordenamiento',
+  'OP PROCESADOR':     'Op. Procesador',
+  'OP CLASIFICADO':    'Op. Clasificado',
+  'OP SHOVEL':         'Op. Shovel',
+  'OP SKIDDER':        'Op. Skidder',
+  'ESTROBERO':         'Estrobero',
+  'MOTOSIERRISTA':     'Motosierrista',
+  'JEFE DE FAENA':     'Jefe de Faena',
+  'CALIBRADOR':        'Calibrador',
+  'SUPERVISOR':        'Supervisor',
+  'CONDUCTOR TRANSPORTE DE PERSONAL': 'Conductor',
+  'CONDUCTOR CAMA BAJA':              'Conductor',
+  'CONDUCTOR COMBUSTIBLE':            'Conductor',
+  'PERFILERO':         'Perfilero',
+  'MECANICO':          'Mecánico',
+};
+
 function _buildFila(t, dot, prodTotal, prodTorre, overrideLinea) {
-  // Función activa: funcionPrincipal guardada, o primera del array, o campo legacy
+  // Función activa: funcionPrincipal guardada, o primera del array de funciones cierre-mes,
+  // o — como fallback — primer cargo RRHH mapeado a función cierre-mes
   const funciones    = dot?.funciones || [];
-  const funcionPrinc = dot?.funcionPrincipal || funciones[0] || '';
+  const cargosRRHH   = dot?.cargos   || (dot?.cargo ? [dot.cargo] : []);
+  const funcionDesdeRRHH = (() => {
+    for (const c of cargosRRHH) {
+      const mapped = _CARGO_RRHH_A_FUNCION[(c||'').toUpperCase().trim()];
+      if (mapped) return mapped;
+    }
+    return '';
+  })();
+  const funcionPrinc = dot?.funcionPrincipal || funciones[0] || funcionDesdeRRHH || '';
   const cargoNombre  = funcionPrinc || t.cargo || t.funcion || t.subarea || '';
 
   // Normaliza palabras clave para match flexible entre dotación y configuración
@@ -3150,7 +3180,8 @@ function _buildFila(t, dot, prodTotal, prodTorre, overrideLinea) {
     rut:             t.rut || t.id || '',
     cargo:           cargoNombre,
     funcionActiva:   cargoNombre,   // puede sobreescribirse en cierre
-    funciones,
+    // Si no hay funciones asignadas en cierre-mes, usar los mapeados desde RRHH
+    funciones: funciones.length ? funciones : (funcionDesdeRRHH ? [funcionDesdeRRHH] : []),
     funcionPrincipal: funcionPrinc,
     trepa:           dot?.trepa    || false,
     senialeo:        dot?.senialeo || false,
