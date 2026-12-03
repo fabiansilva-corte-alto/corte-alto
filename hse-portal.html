@@ -120,6 +120,9 @@ table.hist .acc button{white-space:nowrap}
 table.hist .rut{white-space:nowrap}
 table.hist tr.tr-trab td{vertical-align:middle}
 .resum{display:flex;gap:6px;flex-wrap:wrap}
+.subtabs{display:flex;gap:6px;margin-bottom:16px;border-bottom:1px solid var(--border)}
+.subtabs button{background:none;border:none;border-bottom:2px solid transparent;padding:9px 14px;font-size:14px;font-weight:600;color:var(--text3);cursor:pointer;margin-bottom:-1px}
+.subtabs button.on{color:var(--green);border-bottom-color:var(--green)}
 .pp-cols{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:18px;margin-top:10px}
 .pp-form{display:flex;flex-direction:column;gap:10px}
 .pp-lista{border:1px solid var(--border);border-radius:10px;max-height:300px;overflow-y:auto;margin-top:8px;background:#fff}
@@ -871,7 +874,282 @@ tr.det td{background:#fafbf9;padding:12px 14px 14px}
     }).join('') + '</div>';
   }
 
-  window.HSE = { ROLES, PUEDE, TALLAS, DIAS_POR_VENCER, MOTIVOS, MOTIVOS_ANTICIPADOS, ESTADO_ITEM, normalizar, esc, limpiarRut, formatRut, cargosDe, esActivo,
+
+  // ================= CAPACITACIONES (compartido app + portal) =================
+  const mayusSinTildes = v => Array.from(String(v || '').normalize('NFC')).map(c => (c === 'ñ' || c === 'Ñ') ? 'Ñ' : c.normalize('NFD').replace(/[̀-ͯ]/g, '')).join('').toUpperCase();
+  const EMPRESA_LEGAL = { nombre: 'Servicios Forestales Especializados Corte Alto Ltda.', rut: '78.264.940-k' };
+  const SEED_CAP = [
+    ['cap-ambiental', 'Conciencia Ambiental y Seguridad'],
+    ['cap-extintores', 'Manejo de Extintores y Prevención de Incendios'],
+    ['cap-certificaciones', 'Certificaciones: FSC, Certfor, ISO 45001, Cadena de Custodia'],
+    ['cap-arqueologicos', 'Hallazgos Arqueológicos'],
+    ['cap-pesca-caza', 'Instructivos: Pesca, Caza y Cuidado Especies Amenazadas'],
+    ['cap-hanta', 'Prevención de Virus Hanta'],
+    ['cap-uv', 'Radiación Ultra Violeta'],
+    ['cap-minsal', 'Protocolos Minsal: PREXOR - TMERT - Psicosocial'],
+    ['cap-desastres', 'Sistema de Gestión de Riesgos de Desastres y Emergencias'],
+    ['cap-aacv', 'Medidas Precautorias AACV'],
+    ['cap-irl', 'Información de Riesgos Laborales (IRL)'],
+    ['cap-ley16744', 'Contingencias Cubiertas "Ley 16.744"'],
+    ['cap-senaletica', 'Señaléticas y Señalizaciones']
+  ].map(([id, nombre], i) => ({ id, nombre, grupo: 'SIGECE', vigenciaMeses: 24, todos: true, cargos: [], horas: 0, temario: '', orden: i + 1, activo: true }));
+  const DOCS_RRHH = ['Organigrama de la Empresa', 'Contrato de Trabajo', 'Control de Asistencia y Remuneraciones', 'Descripción de Cargo', 'Carta de Amonestación',
+    'Derechos y Obligaciones Laborales', 'Procedimiento de Comunicaciones y Reclamos', 'Reglamento Interno de Orden, Higiene y Seguridad',
+    'Política SST Forestal Corte Alto, Política Empresa Principal, Política de Derechos Humanos', 'Ocho Convenios Fundamentales de la OIT', 'Línea de Denuncias como Herramienta de Resguardo'];
+  // Formato oficial de la hoja (PR-IND 02 v05) para el PDF
+  const PLANTILLAS_CAP = [{ id: 'PR-IND-02', codigo: 'PR-IND 02', version: '05', nombre: 'Charla de inducción (PR-IND 02)', grupo: 'SIGECE', horas: 8, docs: DOCS_RRHH,
+    titulos: ['SISTEMA DE GESTIÓN EN SEGURIDAD Y SALUD EN EL TRABAJO.', 'CHARLA DE INDUCCIÓN', 'CAPACITACIONES SIGECE'],
+    nota: 'Las capacitaciones SIGECE tendrán vigencia de 2 años',
+    control: [['Elaborado por:', 'Gonzalo Aguilera Riquelme', 'Jefe Dpto. Prevención de Riesgos', '13 Enero 2025'], ['Revisado por:', 'Pablo Giroz Risco', 'Gerente de Operaciones', '13 Enero 2025'], ['Aprobado por:', 'Gerardo Giroz Giraud', 'Gerente General', '13 Enero 2025']] }];
+  PUEDE.capacitar = r => ['prevencionista', 'gestor_epp', 'jefe_faena'].includes(r);
+
+  function capAplica(tipo, t){
+    if (tipo.activo === false) return false;
+    if (tipo.todos) return true;
+    const cs = cargosDe(t).map(normalizar);
+    return (tipo.cargos || []).some(c => cs.includes(normalizar(c)));
+  }
+  function ultimasCap(registros){
+    const m = {};
+    (registros || []).forEach(r => {
+      if (r.anulada) return;
+      (r.temas || []).forEach(x => { if (!m[x.tipoId] || m[x.tipoId].fecha < r.fecha) m[x.tipoId] = { fecha: r.fecha, codigo: r.codigoVerificacion || '', relator: (r.relator || {}).nombre || '', horas: r.horas || 0, registroId: r.id || '' }; });
+    });
+    return m;
+  }
+  function estadoCap(ultima, vigenciaMeses, hoyIso){
+    if (!ultima) return { estado: 'falta', vence: null, dias: null };
+    if (!(+vigenciaMeses > 0)) return { estado: 'vigente', vence: null, dias: null };
+    return estadoEpp(ultima, +vigenciaMeses, hoyIso);
+  }
+  function fichaCap(t, tipos, registros, hoyIso){
+    const u = ultimasCap(registros);
+    const lista = (tipos || []).filter(x => capAplica(x, t)).sort((a, b) => (a.orden || 99) - (b.orden || 99) || a.nombre.localeCompare(b.nombre, 'es'))
+      .map(x => { const k = u[x.id]; return { ...x, ultima: k ? k.fecha : null, codigoUltima: k ? k.codigo : '', relatorUltima: k ? k.relator : '', st: estadoCap(k && k.fecha, x.vigenciaMeses, hoyIso) }; });
+    const resumen = { vigente: 0, por_vencer: 0, vencido: 0, falta: 0 }; lista.forEach(x => resumen[x.st.estado]++);
+    return { lista, resumen };
+  }
+  function horasEntre(ini, fin){
+    const m = s => { const r = /^(\d{1,2}):(\d{2})$/.exec(s || ''); return r ? +r[1] * 60 + +r[2] : null; };
+    const a = m(ini), b = m(fin); return a != null && b != null && b > a ? Math.round((b - a) / 30) / 2 : null;
+  }
+  // ¿El jefe de la cuadrilla es este usuario? (todas las palabras del nombre más corto están en el otro)
+  function jefeCoincide(a, b){
+    const p = s => mayusSinTildes(s).replace(/[^A-ZÑ ]/g, ' ').split(/\s+/).filter(w => w.length > 1);
+    const x = p(a), y = p(b); if (!x.length || !y.length) return false;
+    const [c, l] = x.length <= y.length ? [x, y] : [y, x];
+    return c.length >= 2 ? c.every(w => l.includes(w)) : (c[0] === l[0] && l.length === 1);
+  }
+  // Cuadrillas reportadas en cuadrilla-diaria: por jefe, la más reciente de los últimos 7 días
+  function opcionesCuadrilla(docs, usuarioNombre, hoyIso){
+    const desde = isoFecha(new Date(parseFecha(hoyIso).getTime() - 7 * 864e5));
+    const porJefe = {};
+    (docs || []).forEach(d => {
+      if (!d.fecha || d.fecha < desde || d.fecha > hoyIso || !(d.trabajadorIds || []).length) return;
+      const k = mayusSinTildes(d.jefeFaena || '') + '|' + d.fecha;
+      const g = porJefe[k] = porJefe[k] || { jefe: d.jefeFaena || '', fecha: d.fecha, partes: [], ids: [] };
+      g.partes.push([d.fundo, d.lineaJefe].filter(Boolean).join(' · ')); (d.trabajadorIds || []).forEach(i => { if (!g.ids.includes(i)) g.ids.push(i); });
+    });
+    const ultimo = {};
+    Object.values(porJefe).forEach(g => { const k = mayusSinTildes(g.jefe); if (!ultimo[k] || ultimo[k].fecha < g.fecha) ultimo[k] = g; });
+    const dias = f => Math.round((parseFecha(hoyIso) - parseFecha(f)) / 864e5);
+    return Object.values(ultimo).map(g => ({ id: mayusSinTildes(g.jefe) + '|' + g.fecha, jefe: g.jefe, fecha: g.fecha, detalle: g.partes.join(', '), ids: g.ids, diasAtras: dias(g.fecha), propia: jefeCoincide(g.jefe, usuarioNombre) }))
+      .sort((a, b) => (b.propia - a.propia) || a.diasAtras - b.diasAtras || a.jefe.localeCompare(b.jefe, 'es'));
+  }
+  const cuandoTxt = n => n === 0 ? 'hoy' : n === 1 ? 'ayer' : 'hace ' + n + ' días';
+  function textoDeclaracionCap(x, t){
+    const pl = PLANTILLAS_CAP.find(p => p.id === x.plantilla || p.codigo === x.plantilla);
+    const emp = (t && t.empresaLegal) || EMPRESA_LEGAL;
+    if (pl) return 'De parte de la Empresa ' + emp.nombre + ', Rut: ' + emp.rut + ', declaro haber tomado conocimiento y entiendo los temas expuestos, siendo de mi responsabilidad cumplirlos. Todas las dudas que surjan previas al desarrollo de mis funciones, deberé consultarlas con mi Jefe Directo. ' +
+      'Declaro haber recibido capacitación teórico práctica de ' + (+x.horas || 0) + ' horas de duración, acerca de las principales medidas de seguridad y salud en el ejercicio de mi cargo.';
+    return 'Declaro haber participado en la capacitación indicada, de ' + (+x.horas || 0) + ' horas de duración, dictada por ' + ((x.relator || {}).nombre || 'el relator') + ', y haber tomado conocimiento de los temas expuestos, siendo de mi responsabilidad cumplirlos.';
+  }
+  function validarCapDigital(x, hoyIso){
+    const e = [];
+    if (!(x.temas || []).length) e.push('Marca al menos un tema de la capacitación.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(x.fecha || '') || x.fecha > hoyIso) e.push('Revisa la fecha (no puede ser futura).');
+    if (!(+x.horas > 0 && +x.horas <= 200)) e.push('Indica la duración en horas.');
+    if (String((x.relator || {}).nombre || '').trim().length < 3) e.push('Indica el nombre del relator.');
+    if (!(x.asistentes || []).length) e.push('Marca al menos un asistente.');
+    return e;
+  }
+  function tituloCap(x, tipos){
+    const pl = PLANTILLAS_CAP.find(p => p.id === x.plantilla);
+    if (pl) return pl.nombre;
+    const t = (tipos || []).find(z => z.id === (x.temas || [])[0]);
+    return x.temas.length === 1 && t ? t.nombre : 'Capacitación (' + x.temas.length + ' temas)';
+  }
+  // Un registro por asistente (hse_cap_registros). archivos con rutas en Storage.
+  function armarRegistroCap(t, x, tipos, usuario, sesionId, archivos, gps, gpsError, horaTermino, codigo, hash){
+    const pl = PLANTILLAS_CAP.find(p => p.id === x.plantilla) || null, rel = x.relator || {};
+    const cat = {}; (tipos || []).forEach(e => cat[e.id] = e);
+    return {
+      rut: t.rut || t.id, trabajadorNombre: t.nombre || '', centro: t.centro || '', cargos: cargosDe(t), empresa: t.empresa || '', rutEmpresa: t.rutEmpresa || '', correoTrabajador: t.correo || '',
+      fecha: x.fecha, horaInicio: x.horaInicio || '', horaTermino: horaTermino || '', horas: +x.horas,
+      plantilla: pl ? pl.codigo : '', plantillaVersion: pl ? pl.version : '', titulo: tituloCap(x, tipos),
+      temas: x.temas.map(id => ({ tipoId: id, nombre: (cat[id] || { nombre: id }).nombre })),
+      docsRRHH: pl ? (x.docs || []).filter(d => pl.docs.includes(d)) : [],
+      relator: { nombre: mayusSinTildes(String(rel.nombre || '').trim()).replace(/\s+/g, ' '), rut: rel.rut ? formatRut(limpiarRut(rel.rut)) : '', cargo: mayusSinTildes(String(rel.cargo || '').trim()), registro: String(rel.registro || '').trim().toUpperCase() },
+      declaracion: textoDeclaracionCap(x, t),
+      origen: 'digital', sesionId, cuadrilla: x.cuadrillaId || '', observacion: String(x.observacion || '').trim().slice(0, 300),
+      registradoPor: usuario.uid, registradoPorNombre: usuario.nombre || '', rolRegistro: usuario.rolHSE,
+      gps: gps || null, gpsError: gps ? null : (gpsError || 'sin ubicación'), archivos, codigoVerificacion: codigo, hashSha256: hash,
+      avisarCorreo: false, anulada: false
+    };
+  }
+
+  // ---- pantallas de la app ----
+  function renderCapApp(x, ctx){
+    // ctx = { tipos, dotacion, cuadrillas, hoy, errores }
+    const pl = PLANTILLAS_CAP.find(p => p.id === x.plantilla);
+    const tipos = (ctx.tipos || []).filter(t => t.activo !== false).sort((a, b) => (a.orden || 99) - (b.orden || 99) || a.nombre.localeCompare(b.nombre, 'es'));
+    let h = '';
+    if ((ctx.errores || []).length) h += '<div class="msg err">' + ctx.errores.map(esc).join('<br>') + '</div>';
+    if (!tipos.length) return h + '<div class="card" style="padding:16px"><div class="muted">Aún no hay capacitaciones en el catálogo. Prevención debe cargarlas desde el Portal EPP (Capacitaciones → Catálogo y matriz).</div></div>';
+    h += '<div class="sec">1 · Qué capacitación</div><div class="card" style="padding:14px">' +
+      '<select class="input" id="ca-plantilla" style="margin-bottom:10px"><option value="">Capacitación específica (elegir temas)</option>' + PLANTILLAS_CAP.map(p => '<option value="' + p.id + '"' + (p.id === x.plantilla ? ' selected' : '') + '>' + esc(p.nombre) + '</option>').join('') + '</select>' +
+      '<div id="ca-temas" style="max-height:260px;overflow-y:auto;border:1px solid var(--border);border-radius:10px">' + tipos.map(t =>
+        '<label class="row" style="cursor:pointer"><input type="checkbox" style="width:22px;height:22px;flex:none" data-tema="' + esc(t.id) + '"' + (x.temas.includes(t.id) ? ' checked' : '') + '><span class="main"><span class="n" style="font-size:14px">' + esc(t.nombre) + '</span></span></label>').join('') + '</div>' +
+      (pl ? '<details style="margin-top:10px"><summary style="font-size:13.5px;font-weight:700;cursor:pointer">Documentos RR.HH. explicados y entregados (' + x.docs.length + ' de ' + pl.docs.length + ')</summary><div id="ca-docs">' + pl.docs.map(dc =>
+        '<label class="row" style="cursor:pointer"><input type="checkbox" style="width:22px;height:22px;flex:none" data-doc="' + esc(dc) + '"' + (x.docs.includes(dc) ? ' checked' : '') + '><span class="main"><span class="d" style="font-size:13.5px;color:var(--text)">' + esc(dc) + '</span></span></label>').join('') + '</div></details>' : '') +
+      '<div style="display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,.8fr);gap:8px;margin-top:12px"><label class="field" style="margin:0;min-width:0">Fecha<input class="input" style="min-width:0;width:100%" type="date" id="ca-fecha" value="' + esc(x.fecha) + '" max="' + esc(ctx.hoy) + '"></label>' +
+      '<label class="field" style="margin:0;min-width:0">Inicio<input class="input" style="min-width:0;width:100%" type="time" id="ca-ini" value="' + esc(x.horaInicio) + '"></label>' +
+      '<label class="field" style="margin:0;min-width:0">Horas<input class="input" style="min-width:0;width:100%" type="number" min="0.5" max="200" step="0.5" id="ca-horas" value="' + esc(x.horas) + '"></label></div></div>';
+    h += '<div class="sec">2 · Relator</div><div class="card" style="padding:14px">' +
+      '<label class="field">Nombre<input class="input" id="ca-rel-nombre" value="' + esc(x.relator.nombre) + '"></label>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><label class="field" style="margin:0">RUT<input class="input" id="ca-rel-rut" value="' + esc(x.relator.rut) + '" inputmode="text"></label>' +
+      '<label class="field" style="margin:0">N° registro<input class="input" id="ca-rel-reg" value="' + esc(x.relator.registro) + '" placeholder="Opcional"></label></div>' +
+      '<label class="field" style="margin-top:8px">Cargo<input class="input" id="ca-rel-cargo" value="' + esc(x.relator.cargo) + '"></label></div>';
+    const marcados = new Set(x.asistentes);
+    h += '<div class="sec">3 · Asistentes (' + marcados.size + ')</div><div class="card" style="padding:14px">';
+    if ((ctx.cuadrillas || []).length) h += '<select class="input" id="ca-cuadrilla" style="margin-bottom:10px"><option value="">Cargar cuadrilla…</option>' + ctx.cuadrillas.map(c =>
+      '<option value="' + esc(c.id) + '"' + (c.id === x.cuadrillaId ? ' selected' : '') + '>' + esc(c.jefe + ' · ' + cuandoTxt(c.diasAtras) + ' (' + fmtFecha(parseFecha(c.fecha)).slice(0, 5) + ') · ' + c.ids.length + ' trab.' + (c.detalle ? ' · ' + c.detalle : '')) + '</option>').join('') + '</select>';
+    else h += '<div class="muted" style="margin-bottom:8px">No hay cuadrillas reportadas en los últimos 7 días: marca a los asistentes de la lista.</div>';
+    const cuad = (ctx.cuadrillas || []).find(c => c.id === x.cuadrillaId);
+    if (cuad && cuad.diasAtras > 0) h += '<div class="msg warn">Es la cuadrilla reportada ' + cuandoTxt(cuad.diasAtras) + '. Revisa si falta alguien o si alguien no vino.</div>';
+    h += '<input class="input" id="ca-buscar" placeholder="Agregar a otra persona: nombre o RUT" value="' + esc(x.buscar || '') + '" style="margin-bottom:8px"><div id="ca-asis">' + renderCapAsistentes(x, ctx.dotacion) + '</div></div>';
+    h += '<button class="btn full" style="margin-top:14px" onclick="capIrFirmas()"' + (marcados.size && x.temas.length ? '' : ' disabled') + '>Continuar a firmas (' + marcados.size + ')</button>';
+    return h;
+  }
+  function renderCapAsistentes(x, dotacion){
+    const sel = new Set(x.asistentes), q = normalizar(x.buscar || ''), qr = limpiarRut(x.buscar || '').replace(/-/g, '');
+    const porId = {}; (dotacion || []).forEach(t => porId[t.id] = t);
+    const marcados = x.asistentes.map(id => porId[id]).filter(Boolean);
+    const extra = q.length >= 2 ? (dotacion || []).filter(t => esActivo(t) && !sel.has(t.id) && (normalizar(t.nombre).includes(q) || (qr.length >= 3 && limpiarRut(t.rut || t.id).replace(/-/g, '').includes(qr)))).slice(0, 15) : [];
+    const fila = (t, on) => '<label class="row" style="cursor:pointer"><input type="checkbox" style="width:22px;height:22px;flex:none" data-asis="' + esc(t.id) + '"' + (on ? ' checked' : '') + '><span class="main"><span class="n" style="font-size:14px">' + esc(t.nombre) + '</span><span class="d">' + esc(formatRut(t.rut || t.id) + ' · ' + cargosDe(t).join(' + ')) + '</span></span></label>';
+    return (marcados.length ? marcados.map(t => fila(t, true)).join('') : '<div class="muted">Nadie marcado todavía.</div>') +
+      (extra.length ? '<div class="sec" style="margin-top:10px">Resultados</div>' + extra.map(t => fila(t, false)).join('') : (q.length >= 2 ? '<div class="muted" style="margin-top:8px">Sin resultados para "' + esc(x.buscar) + '".</div>' : ''));
+  }
+  function renderCapFirma(x, t, i, n, error){
+    return '<div class="card" style="padding:14px;margin-bottom:12px"><div class="muted">Firma ' + (i + 1) + ' de ' + n + ' · ' + esc(x.tituloSesion) + '</div>' +
+      '<div style="font-size:19px;font-weight:700;margin-top:4px">' + esc(t.nombre) + '</div><div class="muted">RUT ' + esc(formatRut(t.rut || t.id)) + ' · ' + esc(cargosDe(t).join(' + ')) + '</div></div>' +
+      (error ? '<div class="msg err">' + esc(error) + '</div>' : '') +
+      '<div class="card" style="padding:14px"><p style="font-size:13px;line-height:1.5;margin-bottom:10px">' + esc(textoDeclaracionCap(x, t)) + '</p>' +
+      '<canvas id="firma-cap" style="width:100%;height:190px;border:1px solid #c5cfc6;border-radius:10px;background:#fafbf9;touch-action:none"></canvas>' +
+      '<div style="display:flex;gap:8px;margin-top:10px"><button class="btn2" onclick="capBorrarFirma()">Borrar</button><button class="btn2" onclick="capNoAsistio()">No asistió</button>' +
+      '<button class="btn" style="flex:1" onclick="capSiguienteFirma()">' + (i + 1 < n ? 'Firmar y siguiente ›' : 'Firmar y terminar') + '</button></div></div>' +
+      (i > 0 ? '<button class="btn2 full" style="margin-top:10px" onclick="capFirmaAnterior()">‹ Volver al anterior</button>' : '<button class="btn2 full" style="margin-top:10px" onclick="capVolverForm()">‹ Volver a la lista</button>');
+  }
+  function renderCapCierre(x, n, errores, gpsTxt){
+    return (errores && errores.length ? '<div class="msg err">' + errores.map(esc).join('<br>') + '</div>' : '') +
+      '<div class="card" style="padding:14px;margin-bottom:12px"><div style="font-size:17px;font-weight:700">' + esc(x.tituloSesion) + '</div><div class="muted">' + n + (n === 1 ? ' asistente firmó' : ' asistentes firmaron') + ' · ' + esc(x.horas) + ' h</div></div>' +
+      '<div class="sec">Foto del grupo (recomendada)</div><div class="card" style="padding:14px">' +
+      '<label class="btn2 full" style="display:flex;align-items:center;justify-content:center;height:48px;cursor:pointer">📷 Tomar foto<input type="file" accept="image/*" capture="environment" id="ca-foto" style="display:none"></label>' +
+      '<img id="ca-foto-prev" alt="Foto del grupo" style="display:none;width:100%;margin-top:10px;border-radius:10px"></div>' +
+      '<div class="sec">Firma del relator · ' + esc(x.relator.nombre) + '</div><div class="card" style="padding:14px">' +
+      '<canvas id="firma-rel" style="width:100%;height:140px;border:1px solid #c5cfc6;border-radius:10px;background:#fafbf9;touch-action:none"></canvas>' +
+      '<button class="btn2" style="margin-top:8px" onclick="capBorrarFirmaRel()">Borrar firma</button></div>' +
+      '<div class="muted" style="margin:12px 0" id="ca-gps">' + esc(gpsTxt || 'Ubicación y hora de término: se toman al confirmar') + '</div>' +
+      '<button class="btn full" id="ca-confirmar" onclick="capConfirmar()">Confirmar capacitación (' + n + ')</button>' +
+      '<button class="btn2 full" style="margin-top:10px" onclick="capVolverFirmas()">‹ Volver a las firmas</button>' +
+      '<div class="muted" style="margin-top:8px;text-align:center">Una vez confirmada no se puede editar; solo Prevención puede anularla con motivo.</div>';
+  }
+
+  // ---- PDF por trabajador. img = { firmaTrabajador, firmaRelator, foto } (dataURL) ----
+  function generarPdfCapacitacion(jsPDF, r, img){
+    const d = new jsPDF({ unit: 'mm', format: 'a4' }), W = 210, M = 14, negro = [20, 20, 20], gris = [90, 90, 90];
+    const txt = (v, x, y, o) => d.text(Array.isArray(v) ? v : String(v == null ? '' : v), x, y, o || {});
+    const caja = (x, y, w, h) => { d.setDrawColor(...negro); d.setLineWidth(0.3); d.rect(x, y, w, h); };
+    const logo = (typeof LOGO_EMPRESA !== 'undefined' && String(LOGO_EMPRESA).indexOf('data:') === 0) ? LOGO_EMPRESA : null;
+    const ponImg = (src, x, y, w, h, tipo) => { if (!src) return; try { d.addImage(src, tipo || (String(src).indexOf('image/png') > 0 ? 'PNG' : 'JPEG'), x, y, w, h, undefined, 'FAST'); } catch (e) {} };
+    const pl = PLANTILLAS_CAP.find(p => p.codigo === r.plantilla) || null;
+    const marca = new Set((r.temas || []).map(t => t.tipoId)), docs = new Set(r.docsRRHH || []);
+    let y = 12;
+    // Encabezado tipo tabla
+    const tit = pl ? pl.titulos : ['SISTEMA DE GESTIÓN EN SEGURIDAD Y SALUD EN EL TRABAJO.', 'REGISTRO DE CAPACITACIÓN', String(r.titulo || '').toUpperCase()];
+    caja(M, y, W - 2 * M, 27); d.line(M + 38, y, M + 38, y + 27); d.line(W - M - 46, y, W - M - 46, y + 27); d.line(M + 38, y + 9, W - M, y + 9); d.line(M + 38, y + 18, W - M, y + 18);
+    if (logo) ponImg(logo, M + 5, y + 2, 28, 23, 'JPEG');
+    d.setFont('helvetica', 'bold'); d.setFontSize(8.5); d.setTextColor(...negro);
+    const cx = (M + 38 + W - M - 46) / 2;
+    const anchoT = W - 2 * M - 38 - 46 - 4;
+    tit.forEach((s, i) => { d.setFont('helvetica', i === 0 ? 'bold' : 'normal'); let fs = 8.5; d.setFontSize(fs); while (d.getTextWidth(s) > anchoT && fs > 6) { fs -= 0.3; d.setFontSize(fs); } txt(s, cx, y + 6 + i * 9, { align: 'center' }); });
+    d.setFontSize(8.5);
+    d.setFont('helvetica', 'normal');
+    txt('Código: ' + (pl ? pl.codigo : 'REG-CAP'), W - M - 44, y + 6); txt('Versión: ' + (pl ? pl.version : '01'), W - M - 44, y + 15); txt('Página: 1 de 1', W - M - 44, y + 24);
+    y += 33;
+    if (pl) {
+      d.setFont('helvetica', 'bold'); d.setFontSize(10); txt('Cuadro de documentos explicados y entregados al trabajador (marcar con una X):', W / 2, y, { align: 'center' }); y += 3;
+      const cw = (W - 2 * M) / 2, ck = 7, filas = Math.max(SEED_CAP.length, pl.docs.length), alto = 6.4;
+      caja(M, y, W - 2 * M, 6 + filas * alto); d.line(M + cw, y, M + cw, y + 6 + filas * alto);
+      d.setFontSize(8.5); txt('SEGURIDAD Y SALUD EN EL TRABAJO', M + cw / 2, y + 4.3, { align: 'center' }); txt('RECURSOS HUMANOS', M + cw + cw / 2, y + 4.3, { align: 'center' });
+      d.line(M, y + 6, W - M, y + 6);
+      d.setFont('helvetica', 'normal'); d.setFontSize(7.6);
+      for (let i = 0; i < filas; i++) {
+        const yy = y + 6 + i * alto;
+        if (i) { d.setLineWidth(0.1); d.line(M, yy, W - M, yy); d.setLineWidth(0.3); }
+        d.line(M + ck, yy, M + ck, yy + alto); d.line(M + cw + ck, yy, M + cw + ck, yy + alto);
+        const s = SEED_CAP[i], dc = pl.docs[i];
+        const celda = (texto, x0) => { d.setFontSize(7.6); let l = d.splitTextToSize(texto, cw - ck - 3); if (l.length > 1) { d.setFontSize(6.3); l = d.splitTextToSize(texto, cw - ck - 3).slice(0, 2); txt(l, x0, yy + 2.7, { lineHeightFactor: 1.05 }); } else txt(l, x0, yy + 4.3); d.setFontSize(7.6); };
+        if (s) { if (marca.has(s.id)) { d.setFont('helvetica', 'bold'); txt('X', M + ck / 2, yy + 4.4, { align: 'center' }); d.setFont('helvetica', 'normal'); } celda(s.nombre, M + ck + 1.5); }
+        if (dc) { if (docs.has(dc)) { d.setFont('helvetica', 'bold'); txt('X', M + cw + ck / 2, yy + 4.4, { align: 'center' }); d.setFont('helvetica', 'normal'); } celda(dc, M + cw + ck + 1.5); }
+      }
+      y += 6 + filas * alto + 6;
+      d.setFont('helvetica', 'bold'); d.setFontSize(9.5); txt(pl.nota, M, y); y += 5;
+    } else {
+      d.setFont('helvetica', 'bold'); d.setFontSize(10); txt('Temas tratados', M, y); y += 2;
+      const temas = (r.temas || []).map(t => '• ' + t.nombre);
+      d.setFont('helvetica', 'normal'); d.setFontSize(9); const l = d.splitTextToSize(temas.join('\n'), W - 2 * M - 6);
+      caja(M, y, W - 2 * M, l.length * 4.4 + 5); txt(l, M + 3, y + 5); y += l.length * 4.4 + 10;
+    }
+    // Trabajador
+    const fil = (k1, v1, k2, v2, yy, h) => { caja(M, yy, W - 2 * M, h); d.line(W - M - 62, yy, W - M - 62, yy + h);
+      d.setFont('helvetica', 'bold'); d.setFontSize(9); txt(k1, M + 2, yy + 5); txt(k2, W - M - 60, yy + 5);
+      d.setFont('helvetica', 'normal'); txt(d.splitTextToSize(v1 || '', W - 2 * M - 62 - 40)[0], M + 37, yy + 5); txt(v2 || '', W - M - 44, yy + 5); };
+    fil('Nombre Trabajador:', r.trabajadorNombre, 'Rut:', formatRut(r.rut), y, 7); y += 7;
+    fil('Cargo:', (r.cargos || []).join(' + '), 'Fecha:', fmtFecha(parseFecha(r.fecha)), y, 7); y += 7;
+    d.setFont('helvetica', 'normal'); d.setFontSize(8.8);
+    const dl = d.splitTextToSize(r.declaracion || '', W - 2 * M - 4); const hD = dl.length * 3.9 + 4;
+    caja(M, y, W - 2 * M, hD + 20); txt(dl, M + 2, y + 4.5);
+    d.setFont('helvetica', 'bold'); txt('Firma Trabajador:', M + 2, y + hD + 4); ponImg(img && img.firmaTrabajador, M + 40, y + hD - 1, 48, 19, 'PNG'); y += hD + 20;
+    caja(M, y, W - 2 * M, 7); d.setFont('helvetica', 'bold'); txt('Hora Inicio:', M + 2, y + 5); txt('Hora Término:', M + 70, y + 5);
+    d.setFont('helvetica', 'normal'); txt(r.horaInicio || '', M + 24, y + 5); txt(r.horaTermino || '', M + 96, y + 5); y += 10;
+    // Relator
+    const rel = r.relator || {};
+    fil('Nombre Relator:', rel.nombre, 'Rut:', rel.rut, y, 7); y += 7;
+    fil('Cargo:', rel.cargo, 'Registro:', rel.registro, y, 7); y += 7;
+    caja(M, y, W - 2 * M, 20); d.setFont('helvetica', 'bold'); txt('Firma:', M + 2, y + 5); ponImg(img && img.firmaRelator, M + 40, y + 1, 48, 18, 'PNG'); y += 24;
+    // Respaldo digital
+    d.setFont('helvetica', 'normal'); d.setFontSize(7.4); d.setTextColor(...gris);
+    const g = r.gps ? 'GPS ' + r.gps.lat + ', ' + r.gps.lng + ' (± ' + r.gps.precision + ' m)' : 'Sin GPS' + (r.gpsError ? ': ' + r.gpsError : '');
+    txt(d.splitTextToSize('Registro firmado electrónicamente (Ley 19.799) · Código de verificación ' + (r.codigoVerificacion || '') + ' · ' + g + ' · Registró: ' + (r.registradoPorNombre || '') + (img && img.foto ? ' · Foto del grupo en página 2' : ''), W - 2 * M), M, y);
+    d.setTextColor(...negro);
+    // Control documental (pie del formato)
+    if (pl && pl.control) {
+      const yc = 297 - 26, cw3 = (W - 2 * M) / 3;
+      caja(M, yc, W - 2 * M, 18); d.line(M + cw3, yc, M + cw3, yc + 18); d.line(M + 2 * cw3, yc, M + 2 * cw3, yc + 18);
+      d.setFontSize(6.8);
+      pl.control.forEach((c, i) => { const x = M + i * cw3 + 2; d.setFont('helvetica', 'bold'); txt(c[0], x, yc + 3.5); d.setFont('helvetica', 'normal'); txt(c[1], x, yc + 8); txt(c[2], x, yc + 11.2); txt('Fecha: ' + c[3], x, yc + 15.6); });
+    }
+    if (img && img.foto) {
+      d.addPage(); d.setFont('helvetica', 'bold'); d.setFontSize(11); txt('Respaldo del registro digital', M, 18);
+      d.setFont('helvetica', 'normal'); d.setFontSize(9); txt(d.splitTextToSize((r.titulo || '') + ' · ' + fmtFecha(parseFecha(r.fecha)) + ' · ' + g + ' · Código ' + (r.codigoVerificacion || ''), W - 2 * M), M, 24);
+      ponImg(img.foto, M, 32, W - 2 * M, (W - 2 * M) * 0.75, 'JPEG');
+    }
+    return d;
+  }
+
+  window.HSE = { mayusSinTildes, EMPRESA_LEGAL, SEED_CAP, DOCS_RRHH, PLANTILLAS_CAP, capAplica, ultimasCap, estadoCap, fichaCap, horasEntre, jefeCoincide, opcionesCuadrilla, cuandoTxt, textoDeclaracionCap, validarCapDigital, tituloCap, armarRegistroCap, renderCapApp, renderCapAsistentes, renderCapFirma, renderCapCierre, generarPdfCapacitacion,
+    ROLES, PUEDE, TALLAS, DIAS_POR_VENCER, MOTIVOS, MOTIVOS_ANTICIPADOS, ESTADO_ITEM, normalizar, esc, limpiarRut, formatRut, cargosDe, esActivo,
     generarPdfEntrega, renderEntregasFicha, renderComprobanteHtml, nombreArchivoComprobante, filtrarEppFicha, renderTallasYAdicionales, porEntregar, aplicarRecepcion, aplicarEntregaEnSolicitud, filasEntregaDesdeRefs, textoDeclaracion, validarEntrega, armarEntrega, formatoCodigo, renderPorEntregar, renderEntrega,
     motivoSugerido, itemsEnCurso, filasSolicitud, validarSolicitud, armarSolicitud, estadoSolicitud, renderFormSolicitud, renderMisSolicitudes,
     parseFecha, fmtFecha, isoFecha, sumarMeses, estadoEpp, textoPlazo, ultimasEntregas, eppDeTrabajador, fichaEpp,
@@ -975,6 +1253,7 @@ tr.det td{background:#fafbf9;padding:12px 14px 14px}
     cerradas: '<circle cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6"/>',
     trabajadores: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
     papel: '<path d="M9 2h6a1 1 0 0 1 1 1v2H8V3a1 1 0 0 1 1-1z"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/>',
+    capacitaciones: '<path d="M22 10 12 5 2 10l10 5 10-5z"/><path d="M6 12v5c3 2 9 2 12 0v-5"/>',
     entregas: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>',
     indicadores: '<path d="M3 3v18h18"/><path d="M7 15v-4M12 15V7M17 15v-6"/>',
     catalogo: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/>'
@@ -986,6 +1265,7 @@ tr.det td{background:#fafbf9;padding:12px 14px 14px}
     ['cerradas', 'Cerradas', 'Solicitudes terminadas: todo entregado o rechazado.'],
     ['trabajadores', 'Trabajadores', 'Estado de EPP por trabajador. Filtra por cargo, EPP o estado (ej. quién tiene vencido el casco) y descarga el certificado EPP para firmar o subir al SAT.'],
     ['papel', 'Registro en papel', 'Registra entregas que se firmaron en una hoja de papel: eliges el EPP, marcas a los trabajadores y adjuntas la foto o PDF de la hoja firmada.'],
+    ['capacitaciones', 'Capacitaciones', 'Registro de capacitaciones (inducción PR-IND 02 y otras), su catálogo con vigencia y la matriz de quién debe tenerlas.'],
     ['entregas', 'Historial de entregas', 'Todas las entregas firmadas. Busca, descarga comprobantes, exporta a Excel o anula con motivo.'],
     ['indicadores', 'Indicadores', 'Cumplimiento de EPP de la dotación activa según la matriz cargo–EPP.'],
     ['catalogo', 'Catálogo EPP', 'Elementos de protección, su vigencia y a qué cargos corresponden.']
@@ -1493,7 +1773,7 @@ tr.det td{background:#fafbf9;padding:12px 14px 14px}
       return '<label class="pp-it' + (on ? ' on' : '') + '"><input type="checkbox" data-rut="' + esc(rut) + '"' + (on ? ' checked' : '') + '><span class="pp-n">' + esc(t.nombre) + ' <span class="muted">' + esc(H.formatRut(rut)) + '</span></span><span class="muted">' + esc(t.centro || '') + ' · ' + esc(H.cargosDe(t).join(' + ')) + '</span></label>'; }).join('');
   }
   // Mayúsculas y sin tildes (conserva la Ñ), mientras se escribe (no recorta espacios para no molestar al tipear)
-  const mayusSinTildes = v => Array.from(String(v || '').normalize('NFC')).map(c => (c === 'ñ' || c === 'Ñ') ? 'Ñ' : c.normalize('NFD').replace(/[\u0300-\u036f]/g, '')).join('').toUpperCase();
+  const mayusSinTildes = H.mayusSinTildes;
   function opcionesJefes(jefes, actual){
     const otro = !!actual && !jefes.includes(actual);
     return '<option value="">Selecciona…</option>' + jefes.map(j => '<option' + (j === actual ? ' selected' : '') + '>' + esc(j) + '</option>').join('') +
@@ -1521,7 +1801,181 @@ tr.det td{background:#fafbf9;padding:12px 14px 14px}
       '<div id="pp-msg"></div><div class="barra"><span class="muted" id="pp-resumen"></span><button class="btn" id="pp-ok" onclick="registrarPapel()">Registrar entregas</button></div>';
   }
 
-  window.PORTAL = { mayusSinTildes, opcionesJefes, MAX_IMGS_PAPEL, validarPapel, idLotePapel, armarEntregasPapel, pdfDesdeImagenes, renderPapelEpp, renderPapelTrab, renderPapel,
+
+  // ================= CAPACITACIONES =================
+  // Catálogo (hse_cap_tipos): { nombre, grupo, vigenciaMeses (0 = no vence), todos (bool), cargos [], horas, temario, orden, activo }
+  // Registros (hse_cap_registros): uno por trabajador y sesión; temas [{tipoId, nombre}]; inalterables salvo anulación.
+  const { SEED_CAP, DOCS_RRHH, PLANTILLAS_CAP, capAplica, ultimasCap, estadoCap, fichaCap, horasEntre } = H;
+  function registrosPorRut(lista){ const m = {}; (lista || []).forEach(r => (m[r.rut] = m[r.rut] || []).push(r)); return m; }
+
+  // ---- catálogo ----
+  function validarTipoCap(x){
+    if (String(x.nombre || '').trim().length < 4) return 'Escribe el nombre de la capacitación.';
+    const v = +x.vigenciaMeses; if (!(Number.isInteger(v) && v >= 0 && v <= 120)) return 'La vigencia debe ser de 0 a 120 meses (0 = no vence).';
+    if (!x.todos && !(x.cargos || []).length) return 'Marca "Todos los trabajadores" o al menos un cargo.';
+    const h = +x.horas; if (!(h >= 0 && h <= 200)) return 'Las horas deben ser un número entre 0 y 200.';
+    return null;
+  }
+  function idTipoCap(nombre, existentes){
+    let base = 'cap-' + H.normalizar(nombre).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40), id = base, n = 2;
+    while ((existentes || []).some(e => e.id === id)) id = base + '-' + n++;
+    return id;
+  }
+  const txtVig = m => +m > 0 ? (m % 12 === 0 ? (m / 12) + (m === 12 ? ' año' : ' años') : m + ' meses') : 'No vence';
+  function renderCatalogoCap(tipos, rol){
+    const edita = rol === 'prevencionista';
+    if (!tipos.length) return '<div class="card" style="padding:18px"><div class="muted" style="margin-bottom:12px">Aún no hay capacitaciones en el catálogo.</div>' +
+      (edita ? '<button class="btn" onclick="sembrarCap()">Cargar las 13 capacitaciones SIGECE (PR-IND 02)</button>' : '') + '</div>';
+    return (edita ? '<div class="barra"><span class="muted">' + tipos.length + ' capacitaciones</span><button class="btn2" onclick="editarCap(\'\')">＋ Nueva capacitación</button></div>' : '') +
+      '<div class="card scroll"><table class="hist"><thead><tr><th>Capacitación</th><th>Grupo</th><th>Vigencia</th><th>Exigida a</th><th class="num">Horas</th><th></th></tr></thead><tbody>' +
+      tipos.slice().sort((a, b) => (a.orden || 99) - (b.orden || 99) || a.nombre.localeCompare(b.nombre, 'es')).map(x =>
+        '<tr' + (x.activo === false ? ' style="opacity:.5"' : '') + '><td><strong>' + esc(x.nombre) + '</strong>' + (x.activo === false ? ' <span class="chip c-gris">Inactiva</span>' : '') + '</td><td>' + esc(x.grupo || '') + '</td><td>' + txtVig(+x.vigenciaMeses) + '</td>' +
+        '<td>' + (x.todos ? 'Todos los trabajadores' : esc((x.cargos || []).join(', '))) + '</td><td class="num">' + (+x.horas || '—') + '</td>' +
+        '<td>' + (edita ? '<button class="btn2" data-id="' + esc(x.id) + '" onclick="editarCap(this.dataset.id)">Editar</button>' : '') + '</td></tr>').join('') + '</tbody></table></div>';
+  }
+  function renderEditorCap(x, cargos){
+    x = x || { nombre: '', grupo: '', vigenciaMeses: 24, todos: true, cargos: [], horas: 0, temario: '', activo: true };
+    const sel = new Set((x.cargos || []).map(H.normalizar));
+    return '<div class="card" style="padding:18px;max-width:760px"><div class="sec">' + (x.id ? 'Editar capacitación' : 'Nueva capacitación') + '</div>' +
+      '<div class="pp-form" style="margin-top:10px">' +
+      '<label class="field">Nombre<input class="input" id="cap-nombre" value="' + esc(x.nombre) + '"' + (x.id ? '' : ' placeholder="Ej: Manejo seguro de motosierra"') + '></label>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px"><label class="field">Grupo (opcional)<input class="input" id="cap-grupo" value="' + esc(x.grupo || '') + '" placeholder="Ej: SIGECE"></label>' +
+      '<label class="field">Vigencia en meses (0 = no vence)<input class="input" type="number" min="0" max="120" id="cap-vig" value="' + esc(x.vigenciaMeses) + '"></label>' +
+      '<label class="field">Horas<input class="input" type="number" min="0" max="200" step="0.5" id="cap-horas" value="' + esc(x.horas || 0) + '"></label></div>' +
+      '<label class="field">Temario (opcional)<textarea class="input" id="cap-temario" rows="3" style="height:auto">' + esc(x.temario || '') + '</textarea></label>' +
+      '<label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" id="cap-todos"' + (x.todos ? ' checked' : '') + ' onchange="document.getElementById(\'cap-cargos\').classList.toggle(\'hidden\', this.checked)"> Exigida a todos los trabajadores</label>' +
+      '<div id="cap-cargos" class="pp-lista' + (x.todos ? ' hidden' : '') + '">' + cargos.map(c => '<label class="pp-it' + (sel.has(H.normalizar(c)) ? ' on' : '') + '"><input type="checkbox" value="' + esc(c) + '"' + (sel.has(H.normalizar(c)) ? ' checked' : '') + '><span class="pp-n">' + esc(c) + '</span></label>').join('') + '</div>' +
+      '<label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" id="cap-activo"' + (x.activo !== false ? ' checked' : '') + '> Activa (si la desactivas deja de exigirse, pero su historial se conserva)</label>' +
+      '<div id="cap-error" class="msg err hidden"></div>' +
+      '<div class="barra"><span class="muted"></span><button class="btn2" onclick="capTab(\'catalogo\')">Cancelar</button><button class="btn" data-id="' + esc(x.id || '') + '" onclick="guardarCap(this.dataset.id)">Guardar</button></div></div></div>';
+  }
+
+  // ---- registro en papel ----
+  function validarCapPapel(x, hoyIso){
+    if (!x.temas || !x.temas.length) return 'Marca al menos una capacitación (tema) realizada.';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(x.fecha || '')) return 'Indica la fecha de la capacitación.';
+    if (x.fecha > hoyIso) return 'La fecha no puede ser futura.';
+    if (x.horaInicio && x.horaTermino && x.horaTermino <= x.horaInicio) return 'La hora de término debe ser posterior a la de inicio.';
+    if (!(+x.horas > 0 && +x.horas <= 200)) return 'Indica la duración en horas.';
+    if (String((x.relator || {}).nombre || '').trim().length < 3) return 'Indica el nombre del relator.';
+    if ((x.relator || {}).rut && !H.limpiarRut(x.relator.rut)) return 'El RUT del relator no es válido.';
+    const sinArch = Object.assign({}, x, { items: [{ eppId: 'x', cantidad: 1 }], motivo: 'x', entregadoPor: 'xxx' });
+    return validarPapel(sinArch, hoyIso);
+  }
+  function armarRegistrosCap(trabajadores, tipos, x, usuario, sesionId, rutaPdf, ahoraIso){
+    const cat = {}; tipos.forEach(e => cat[e.id] = e);
+    const pl = PLANTILLAS_CAP.find(p => p.id === x.plantilla) || null;
+    const rel = x.relator || {};
+    return trabajadores.map(t => ({
+      rut: t.rut || t.id, trabajadorNombre: t.nombre || '', centro: t.centro || '', cargos: H.cargosDe(t), empresa: t.empresa || '', rutEmpresa: t.rutEmpresa || '', correoTrabajador: t.correo || '',
+      fecha: x.fecha, horaInicio: x.horaInicio || '', horaTermino: x.horaTermino || '', horas: +x.horas,
+      plantilla: pl ? pl.codigo : '', plantillaVersion: pl ? pl.version : '', titulo: pl ? pl.nombre : (x.temas.length === 1 ? (cat[x.temas[0]] || {}).nombre || '' : 'Capacitación (' + x.temas.length + ' temas)'),
+      temas: x.temas.map(id => ({ tipoId: id, nombre: (cat[id] || { nombre: id }).nombre })),
+      docsRRHH: pl ? (x.docs || []).filter(d => pl.docs.includes(d)) : [],
+      relator: { nombre: mayusSinTildes(String(rel.nombre || '').trim()).replace(/\s+/g, ' '), rut: rel.rut ? H.formatRut(H.limpiarRut(rel.rut)) : '', cargo: mayusSinTildes(String(rel.cargo || '').trim()), registro: String(rel.registro || '').trim().toUpperCase() },
+      origen: 'papel', sesionId, observacion: String(x.observacion || '').trim().slice(0, 300),
+      registradoPor: usuario.uid, registradoPorNombre: usuario.nombre || '', registradoEn: ahoraIso, rolRegistro: usuario.rolHSE,
+      gps: null, archivos: { comprobante: rutaPdf }, avisarCorreo: false, anulada: false
+    }));
+  }
+  function renderCapTemas(tipos, sel, q){
+    const n = H.normalizar(q || '');
+    const l = tipos.filter(e => e.activo !== false && (!n || H.normalizar(e.nombre).includes(n))).sort((a, b) => (a.orden || 99) - (b.orden || 99) || a.nombre.localeCompare(b.nombre, 'es'));
+    if (!l.length) return '<div class="muted" style="padding:8px">Ninguna capacitación coincide. Agrégala en Catálogo.</div>';
+    return l.map(e => '<label class="pp-it' + (sel[e.id] ? ' on' : '') + '"><input type="checkbox" data-tema="' + esc(e.id) + '"' + (sel[e.id] ? ' checked' : '') + '><span class="pp-n">' + esc(e.nombre) + '</span><span class="muted">' + esc(e.grupo || '') + '</span></label>').join('');
+  }
+  function renderCapPapel(x, centros, cargos, puede, relatores){
+    if (!puede) return '<div class="card" style="padding:18px"><div class="muted">Tu rol no permite registrar capacitaciones.</div></div>';
+    const pl = PLANTILLAS_CAP.find(p => p.id === x.plantilla);
+    return '<div class="card" style="padding:18px;margin-bottom:14px"><div class="sec">1 · Qué capacitación se hizo</div>' +
+      '<div class="filtros" style="grid-template-columns:1fr 1fr;margin-top:10px"><select class="input" id="cp-plantilla"><option value="">Capacitación específica (elegir temas)</option>' +
+        PLANTILLAS_CAP.map(p => '<option value="' + p.id + '"' + (p.id === x.plantilla ? ' selected' : '') + '>' + esc(p.nombre) + '</option>').join('') + '</select>' +
+        '<input class="input" id="cp-q" placeholder="Buscar tema" value="' + esc(x.q || '') + '"></div>' +
+      '<div class="pp-cols"><div><div class="muted" style="font-size:12.5px">Temas realizados (equivale a marcar con X)</div><div class="pp-lista" id="cp-temas"></div></div>' +
+      '<div>' + (pl ? '<div class="muted" style="font-size:12.5px">Documentos de RR.HH. explicados y entregados</div><div class="pp-lista" id="cp-docs">' +
+        pl.docs.map(d => '<label class="pp-it' + ((x.docs || []).includes(d) ? ' on' : '') + '"><input type="checkbox" data-doc="' + esc(d) + '"' + ((x.docs || []).includes(d) ? ' checked' : '') + '><span class="pp-n">' + esc(d) + '</span></label>').join('') + '</div>'
+        : '<div class="muted" style="margin-top:20px">Para una inducción completa elige la plantilla <strong>Charla de inducción (PR-IND 02)</strong>: marca los 13 temas SIGECE y los documentos de RR.HH.</div>') + '</div></div>' +
+      '<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:12px">' +
+        '<label class="field">Fecha<input class="input" type="date" id="cp-fecha" value="' + esc(x.fecha || '') + '"></label>' +
+        '<label class="field">Hora inicio<input class="input" type="time" id="cp-ini" value="' + esc(x.horaInicio || '') + '"></label>' +
+        '<label class="field">Hora término<input class="input" type="time" id="cp-fin" value="' + esc(x.horaTermino || '') + '"></label>' +
+        '<label class="field">Duración (horas)<input class="input" type="number" min="0.5" max="200" step="0.5" id="cp-horas" value="' + esc(x.horas || '') + '"></label></div></div>' +
+      '<div class="card" style="padding:18px;margin-bottom:14px"><div class="sec">2 · Relator</div>' +
+      '<datalist id="cp-relatores">' + (relatores || []).map(r => '<option value="' + esc(r.nombre) + '">').join('') + '</datalist>' +
+      '<div style="display:grid;grid-template-columns:2fr 1fr 1.4fr 1fr;gap:10px;margin-top:10px">' +
+        '<label class="field">Nombre<input class="input" id="cp-rel-nombre" list="cp-relatores" value="' + esc((x.relator || {}).nombre || '') + '" placeholder="NOMBRE DEL RELATOR"></label>' +
+        '<label class="field">RUT<input class="input" id="cp-rel-rut" value="' + esc((x.relator || {}).rut || '') + '"></label>' +
+        '<label class="field">Cargo<input class="input" id="cp-rel-cargo" value="' + esc((x.relator || {}).cargo || '') + '" placeholder="EJ: PREVENCIONISTA DE RIESGOS"></label>' +
+        '<label class="field">N° registro<input class="input" id="cp-rel-reg" value="' + esc((x.relator || {}).registro || '') + '" placeholder="SEREMI"></label></div></div>' +
+      '<div class="card" style="padding:18px;margin-bottom:14px"><div class="sec">3 · Asistentes <span class="muted" id="cp-cuenta"></span></div>' +
+      '<div class="filtros" style="grid-template-columns:2fr 1fr 1fr auto auto"><input class="input" id="cp-qt" placeholder="Buscar trabajador o RUT" value="' + esc(x.qTrab || '') + '">' +
+      '<select class="input" id="cp-centro"><option value="">Todos los centros</option>' + centros.map(c => '<option' + (c === x.centro ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select>' +
+      '<select class="input" id="cp-cargo"><option value="">Todos los cargos</option>' + cargos.map(c => '<option' + (c === x.cargo ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select>' +
+      '<button class="btn2" onclick="capMarcar(true)">Marcar visibles</button><button class="btn2" onclick="capMarcar(false)">Desmarcar</button></div>' +
+      '<div class="pp-lista alta" id="cp-trab"></div></div>' +
+      '<div class="card" style="padding:18px;margin-bottom:14px"><div class="sec">4 · Hoja firmada</div>' +
+      '<div class="muted" style="margin-bottom:10px">Fotos (hasta ' + MAX_IMGS_PAPEL + ', se unen en un PDF) o un PDF de hasta 5 MB. En la inducción PR-IND 02 cada trabajador tiene su hoja: regístralos de a uno con su hoja, o marca a todos y sube un PDF con todas las hojas.</div>' +
+      '<input type="file" id="cp-arch" accept="image/*,application/pdf" multiple><div id="cp-archivos" class="muted" style="margin-top:8px"></div>' +
+      '<label class="field" style="margin-top:12px">Observación (opcional)<input class="input" id="cp-obs" maxlength="300" value="' + esc(x.observacion || '') + '"></label></div>' +
+      '<div id="cp-msg"></div><div class="barra"><span class="muted" id="cp-resumen"></span><button class="btn" id="cp-ok" onclick="registrarCapPapel()">Registrar capacitación</button></div>';
+  }
+
+  // ---- historial ----
+  function filtrarRegistrosCap(lista, f){
+    f = f || {};
+    const q = H.normalizar(f.texto || ''), qr = H.limpiarRut(f.texto || '').replace(/-/g, '');
+    return (lista || []).slice().sort((a, b) => String(b.fecha + (b.registradoEn || '')).localeCompare(String(a.fecha + (a.registradoEn || '')))).filter(r => {
+      if (f.centro && r.centro !== f.centro) return false;
+      if (f.desde && r.fecha < f.desde) return false;
+      if (f.hasta && r.fecha > f.hasta) return false;
+      if (f.tema && !(r.temas || []).some(x => x.tipoId === f.tema)) return false;
+      if (f.estado === 'validas' && r.anulada) return false;
+      if (f.estado === 'anuladas' && !r.anulada) return false;
+      if (!q) return true;
+      return H.normalizar(r.trabajadorNombre).includes(q) || H.normalizar((r.relator || {}).nombre).includes(q) || H.normalizar(r.titulo).includes(q) ||
+        H.normalizar(r.codigoVerificacion).includes(q) || (qr.length >= 3 && H.limpiarRut(r.rut).replace(/-/g, '').includes(qr));
+    });
+  }
+  function renderFiltrosCap(f, centros, tipos, total){
+    return '<div class="filtros f5"><input class="input" id="ch-texto" placeholder="Buscar trabajador, RUT, relator o código" value="' + esc(f.texto || '') + '">' +
+      '<select class="input" id="ch-centro"><option value="">Todos los centros</option>' + centros.map(c => '<option' + (c === f.centro ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select>' +
+      '<select class="input" id="ch-tema"><option value="">Todas las capacitaciones</option>' + tipos.slice().sort((a, b) => (a.orden || 99) - (b.orden || 99)).map(t => '<option value="' + esc(t.id) + '"' + (t.id === f.tema ? ' selected' : '') + '>' + esc(t.nombre) + '</option>').join('') + '</select>' +
+      '<input class="input" type="date" id="ch-desde" value="' + esc(f.desde || '') + '" title="Desde">' +
+      '<input class="input" type="date" id="ch-hasta" value="' + esc(f.hasta || '') + '" title="Hasta"></div>' +
+      '<div class="barra"><span class="muted">' + total + (total === 1 ? ' registro' : ' registros') + '</span>' +
+      '<select class="input" id="ch-estado" style="width:auto">' + ESTADOS_HIST.map(([k, l]) => '<option value="' + k + '"' + ((f.estado || 'todas') === k ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>' +
+      '<button class="btn2" onclick="limpiarFiltrosCap()">Limpiar filtros</button><button class="btn2" onclick="exportarCap()"' + (total ? '' : ' disabled') + '>⬇ Excel</button></div>';
+  }
+  function renderHistorialCap(lista, rol){
+    if (!lista.length) return '<div class="card" style="padding:18px"><div class="muted">No hay capacitaciones registradas con estos filtros.</div></div>';
+    const anular = rol === 'prevencionista';
+    return '<div class="card scroll"><table class="hist"><thead><tr><th>Fecha</th><th>Trabajador</th><th>Centro</th><th>Capacitación</th><th>Relator</th><th>Código</th><th></th></tr></thead><tbody>' +
+      lista.slice(0, MAX_FILAS_HIST).map(r => '<tr' + (r.anulada ? ' class="anul"' : '') + '>' +
+        '<td style="white-space:nowrap">' + esc(H.fmtFecha(H.parseFecha(r.fecha))) + (r.horaInicio ? '<div class="muted">' + esc(r.horaInicio + (r.horaTermino ? '–' + r.horaTermino : '')) + '</div>' : '') + '</td>' +
+        '<td><strong>' + esc(r.trabajadorNombre) + '</strong><div class="muted rut">' + esc(H.formatRut(r.rut)) + '</div></td><td>' + esc(r.centro || '') + '</td>' +
+        '<td><strong>' + esc(r.titulo || '') + '</strong><div class="muted">' + (r.temas || []).length + ((r.temas || []).length === 1 ? ' tema' : ' temas') + ' · ' + esc(r.horas) + ' h' + (r.docsRRHH && r.docsRRHH.length ? ' · ' + r.docsRRHH.length + ' doc. RR.HH.' : '') + '</div></td>' +
+        '<td>' + esc((r.relator || {}).nombre || '') + '<div class="muted">' + esc((r.relator || {}).cargo || '') + '</div></td>' +
+        '<td style="white-space:nowrap">' + esc(r.codigoVerificacion || '') + (r.origen === 'papel' ? '<div><span class="chip c-gris">Hoja en papel</span></div>' : '') +
+          (r.anulada ? '<div><span class="chip c-vencido">Anulada</span></div><div class="muted" style="white-space:normal;max-width:220px">' + esc(r.motivoAnulacion || '') + '</div>' : '') + '</td>' +
+        '<td><div class="acc" style="flex-wrap:nowrap"><button data-id="' + esc(r.id) + '" onclick="verComprobanteCap(this.dataset.id)">⬇ PDF</button>' +
+          (anular && !r.anulada ? '<button class="no" data-id="' + esc(r.id) + '" onclick="anularCap(this.dataset.id)">Anular</button>' : '') + '</div></td></tr>').join('') +
+      '</tbody></table></div>';
+  }
+  const COLS_CAP = ['Fecha', 'Hora inicio', 'Hora término', 'Horas', 'Código verificación', 'Trabajador', 'RUT', 'Cargo(s)', 'Centro', 'Capacitación', 'Tema', 'Relator', 'RUT relator', 'Cargo relator', 'N° registro relator', 'Origen', 'Documentos RR.HH.', 'Estado', 'Motivo anulación', 'ID registro'];
+  function filasExcelCap(lista){
+    const f = [];
+    lista.forEach(r => (r.temas || []).forEach(x => f.push([H.fmtFecha(H.parseFecha(r.fecha)), r.horaInicio || '', r.horaTermino || '', +r.horas || '', r.codigoVerificacion || '', r.trabajadorNombre || '', H.formatRut(r.rut),
+      (r.cargos || []).join(' + '), r.centro || '', r.titulo || '', x.nombre, (r.relator || {}).nombre || '', (r.relator || {}).rut || '', (r.relator || {}).cargo || '', (r.relator || {}).registro || '',
+      r.origen === 'papel' ? 'Hoja en papel' : 'Digital', (r.docsRRHH || []).join('; '), r.anulada ? 'ANULADA' : 'Válida', r.motivoAnulacion || '', r.id || ''])));
+    return f;
+  }
+  const CAP_TABS = [['historial', 'Historial'], ['papel', 'Registrar en papel'], ['catalogo', 'Catálogo y matriz']];
+  function renderCapTabs(tab){
+    return '<div class="subtabs">' + CAP_TABS.map(([k, l]) => '<button class="' + (k === tab ? 'on' : '') + '" onclick="capTab(\'' + k + '\')">' + l + '</button>').join('') + '</div>';
+  }
+
+  window.PORTAL = { SEED_CAP, DOCS_RRHH, PLANTILLAS_CAP, capAplica, ultimasCap, estadoCap, fichaCap, registrosPorRut, validarTipoCap, idTipoCap, renderCatalogoCap, renderEditorCap, validarCapPapel, horasEntre, armarRegistrosCap, renderCapTemas, renderCapPapel, filtrarRegistrosCap, renderFiltrosCap, renderHistorialCap, COLS_CAP, filasExcelCap, renderCapTabs,
+    mayusSinTildes, opcionesJefes, MAX_IMGS_PAPEL, validarPapel, idLotePapel, armarEntregasPapel, pdfDesdeImagenes, renderPapelEpp, renderPapelTrab, renderPapel,
     FILTROS_TRAB, ETQ_ESTADO, cargosDeDotacion, consultaTrabajadores, COLS_CONSULTA, filasExcelConsulta, MAX_FILAS_TRAB, renderConsultaTrabajadores, dibujarCertificadoEpp, generarCertificados, nombreCertificado,
     ESTADOS_HIST, MAX_FILAS_HIST, ordenarEntregas, filtrarEntregas, validarAnulacion, armarAnulacion, indicadores, COLS_ENTREGAS, filasExcelEntregas, COLS_ESTADO, filasExcelEstado, aCsv, renderFiltrosEntregas, renderHistorial, renderIndicadores,
     ROLES_PORTAL, puedeGestionar, DIAS_ALERTA_FAENA, diasDesde, clasificar, agruparPorCentro, filtrarSol, filtrarRefs, historialEpp,
@@ -1550,7 +2004,7 @@ const db = initializeFirestore(app, { localCache: persistentLocalCache() });
 const storage = getStorage(app);
 const H = window.HSE, P = window.PORTAL;
 
-const S = { usuario: null, dotacion: [], catalogo: [], solicitudes: [], entregasPorRut: {}, tab: 'revisar', texto: '', centro: '', aviso: '', fichas: {}, trabAbiertos: {}, trab: { texto: '', centro: '', cargo: '', eppId: '', estado: 'todos' }, hist: { texto: '', centro: '', desde: '', hasta: '', estado: 'todas' }, indCentro: '' };
+const S = { usuario: null, dotacion: [], catalogo: [], solicitudes: [], entregasPorRut: {}, tab: 'revisar', texto: '', centro: '', aviso: '', fichas: {}, capTipos: [], capRegistros: [], capSub: 'historial', capHist: { texto: '', centro: '', tema: '', desde: '', hasta: '', estado: 'todas' }, trabAbiertos: {}, trab: { texto: '', centro: '', cargo: '', eppId: '', estado: 'todos' }, hist: { texto: '', centro: '', desde: '', hasta: '', estado: 'todas' }, indCentro: '' };
 const $ = id => document.getElementById(id);
 const hoyIso = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); };
 const ahoraIso = () => { const d = new Date(); return hoyIso() + 'T' + String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'); };
@@ -1594,15 +2048,19 @@ onAuthStateChanged(auth, async user => {
 
 async function cargarTodo(){
   const vacio = () => ({ forEach(){} });
-  const [dot, cat, ent, sol, fic, cor, jfa] = await Promise.all([
+  const [dot, cat, ent, sol, fic, cor, jfa, ctp, crg] = await Promise.all([
     getDocs(collection(db, 'dotacion')),
     getDocs(collection(db, 'hse_epp')),
     getDocs(collection(db, 'hse_entregas')).catch(vacio),
     getDocs(collection(db, 'hse_solicitudes')),
     getDocs(collection(db, 'hse_fichas')).catch(vacio),
     getDocs(collection(db, 'hse_correos')).catch(vacio),
-    getDocs(collection(db, 'config_jefes_faena')).catch(vacio)
+    getDocs(collection(db, 'config_jefes_faena')).catch(vacio),
+    getDocs(collection(db, 'hse_cap_tipos')).catch(vacio),
+    getDocs(collection(db, 'hse_cap_registros')).catch(vacio)
   ]);
+  S.capTipos = []; ctp.forEach(d => S.capTipos.push({ id: d.id, ...d.data() }));
+  S.capRegistros = []; crg.forEach(d => S.capRegistros.push({ id: d.id, ...d.data() }));
   const jf = new Set(); jfa.forEach(d => { const n = P.mayusSinTildes(String(d.data().nombre || '').trim()).replace(/\s+/g, ' '); if (n) jf.add(n); });
   S.jefes = Array.from(jf).sort((a, b) => a.localeCompare(b, 'es'));
   S.correos = {}; cor.forEach(d => { S.correos[d.id] = d.data(); });
@@ -1624,6 +2082,7 @@ function pintar(){
   if (S.tab === 'entregas') return pintarHistorial();
   if (S.tab === 'trabajadores') return pintarTrabajadores();
   if (S.tab === 'papel') return pintarPapel();
+  if (S.tab === 'capacitaciones') return pintarCapacitaciones();
   if (S.tab === 'indicadores') return pintarIndicadores();
   const centros = Array.from(new Set(S.solicitudes.map(s => s.centro).filter(Boolean))).sort();
   let cuerpo;
@@ -1903,7 +2362,156 @@ window.registrarPapel = async function(){
 };
 async function sha256Txt(t){ const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)); return Array.from(new Uint8Array(h)).map(b => b.toString(16).padStart(2, '0')).join(''); }
 
+// ---- Capacitaciones ----
+function capNuevo(){ return { plantilla: '', temas: {}, docs: [], q: '', fecha: hoyIso(), horaInicio: '', horaTermino: '', horas: '', relator: { nombre: '', rut: '', cargo: '', registro: '' }, ruts: {}, qTrab: '', centro: '', cargo: '', archivos: [], observacion: '' }; }
+function relatoresConocidos(){
+  const m = new Map(); S.capRegistros.forEach(r => { const x = r.relator || {}; if (x.nombre && !m.has(x.nombre)) m.set(x.nombre, x); });
+  return Array.from(m.values()).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+}
+window.capTab = function(k){ S.capSub = k; pintarCapacitaciones(); };
+function pintarCapacitaciones(){
+  const sub = S.capSub || 'historial';
+  if (sub === 'catalogo') { $('vista').innerHTML = (S.aviso || '') + P.renderCapTabs(sub) + P.renderCatalogoCap(S.capTipos, S.usuario.rolHSE); S.aviso = ''; return; }
+  if (sub === 'papel') return pintarCapPapel();
+  const lista = P.filtrarRegistrosCap(S.capRegistros, S.capHist);
+  $('vista').innerHTML = (S.aviso || '') + P.renderCapTabs(sub) + P.renderFiltrosCap(S.capHist, centrosDe(S.capRegistros), S.capTipos, lista.length) + P.renderHistorialCap(lista, S.usuario.rolHSE);
+  S.aviso = '';
+  $('ch-texto').oninput = e => { S.capHist.texto = e.target.value; const pos = e.target.selectionStart; pintarCapacitaciones(); const n = $('ch-texto'); n.focus(); n.setSelectionRange(pos, pos); };
+  [['ch-centro', 'centro'], ['ch-tema', 'tema'], ['ch-desde', 'desde'], ['ch-hasta', 'hasta'], ['ch-estado', 'estado']].forEach(([id, k]) => { $(id).onchange = e => { S.capHist[k] = e.target.value; pintarCapacitaciones(); }; });
+}
+window.limpiarFiltrosCap = function(){ S.capHist = { texto: '', centro: '', tema: '', desde: '', hasta: '', estado: 'todas' }; pintarCapacitaciones(); };
+window.exportarCap = function(){ exportar('Capacitaciones', 'Capacitaciones', P.COLS_CAP, P.filasExcelCap(P.filtrarRegistrosCap(S.capRegistros, S.capHist)), [11, 8, 8, 6, 16, 30, 13, 30, 14, 30, 40, 26, 13, 22, 12, 13, 40, 9, 30, 26]); };
+window.verComprobanteCap = async function(id){
+  const r = S.capRegistros.find(x => x.id === id), ruta = r && r.archivos && r.archivos.comprobante;
+  if (!ruta) { aviso('err', 'Este registro no tiene comprobante guardado.'); return pintarCapacitaciones(); }
+  try {
+    const b = await getBlob(sRef(storage, ruta));
+    const ap = H.normalizar(String(r.trabajadorNombre || '').split(' ')[0]).replace(/[^A-Z0-9]/g, '') || 'TRABAJADOR';
+    descargarBlob(b, 'Capacitacion_' + ap + '_' + String(r.fecha).replace(/-/g, '') + '_' + String(r.codigoVerificacion || id).replace(/[^A-Za-z0-9-]/g, '') + '.pdf');
+  } catch(e) { console.error(e); aviso('err', 'No se pudo descargar el comprobante. Revisa la conexión.'); pintarCapacitaciones(); }
+};
+window.anularCap = async function(id){
+  const r = S.capRegistros.find(x => x.id === id);
+  let err = P.validarAnulacion(r, 'xxxxxxxxxx', S.usuario.rolHSE);
+  if (err) { aviso('err', err.replace('entrega', 'registro')); return pintarCapacitaciones(); }
+  const motivo = prompt('Anular la capacitación de ' + r.trabajadorNombre + ' (' + H.fmtFecha(H.parseFecha(r.fecha)) + ').\n\nNo se borra: queda en el historial como anulada y sus temas vuelven a quedar pendientes.\n\nMotivo de la anulación:', '');
+  if (motivo === null) return;
+  err = P.validarAnulacion(r, motivo, S.usuario.rolHSE);
+  if (err) { aviso('err', err); return pintarCapacitaciones(); }
+  if (!confirm('¿Confirmas la anulación? No se puede deshacer.')) return;
+  const datos = P.armarAnulacion(S.usuario, motivo, ahoraIso());
+  try { await updateDoc(doc(db, 'hse_cap_registros', id), datos); Object.assign(r, datos); aviso('ok', 'Registro anulado.'); }
+  catch(x) { console.error(x); aviso('err', /permission/.test(x.code || '') ? 'No tienes permiso para anular (solo Prevención).' : 'No se pudo anular. Revisa la conexión.'); }
+  pintarCapacitaciones();
+};
+// catálogo
+window.sembrarCap = async function(){
+  if (S.usuario.rolHSE !== 'prevencionista') return;
+  const b = writeBatch(db);
+  P.SEED_CAP.forEach(x => { const { id, ...d } = x; b.set(doc(db, 'hse_cap_tipos', id), { ...d, creadoPor: S.usuario.uid, creadoEn: serverTimestamp() }); });
+  await b.commit();
+  S.capTipos = P.SEED_CAP.map(x => ({ ...x }));
+  aviso('ok', 'Se cargaron las 13 capacitaciones SIGECE con vigencia de 2 años, exigidas a todos los trabajadores.');
+  pintarCapacitaciones();
+};
+window.editarCap = function(id){
+  const x = id ? S.capTipos.find(t => t.id === id) : null;
+  $('vista').innerHTML = P.renderCapTabs('catalogo') + P.renderEditorCap(x, cargosRRHH());
+};
+window.guardarCap = async function(id){
+  const datos = { nombre: $('cap-nombre').value.trim().replace(/\s+/g, ' '), grupo: $('cap-grupo').value.trim(), vigenciaMeses: parseInt($('cap-vig').value, 10), horas: parseFloat($('cap-horas').value) || 0,
+    temario: $('cap-temario').value.trim().slice(0, 2000), todos: $('cap-todos').checked, cargos: $('cap-todos').checked ? [] : Array.from(document.querySelectorAll('#cap-cargos input:checked')).map(i => i.value), activo: $('cap-activo').checked };
+  const err = P.validarTipoCap(datos);
+  if (err) { const e = $('cap-error'); e.textContent = err; e.classList.remove('hidden'); return; }
+  const nuevo = !id; id = id || P.idTipoCap(datos.nombre, S.capTipos);
+  if (nuevo) datos.orden = Math.max(0, ...S.capTipos.map(t => t.orden || 0)) + 1;
+  try {
+    await setDoc(doc(db, 'hse_cap_tipos', id), { ...datos, actualizadoPor: S.usuario.uid, actualizadoEn: serverTimestamp() }, { merge: true });
+    const ex = S.capTipos.find(t => t.id === id); if (ex) Object.assign(ex, datos); else S.capTipos.push({ id, ...datos });
+    aviso('ok', 'Capacitación guardada.'); S.capSub = 'catalogo'; pintarCapacitaciones();
+  } catch(e) { console.error(e); const el = $('cap-error'); el.textContent = /permission/.test(e.code || '') ? 'Solo Prevención puede editar el catálogo.' : 'No se pudo guardar. Revisa la conexión.'; el.classList.remove('hidden'); }
+};
+// registro en papel
+function capTrabVisibles(){
+  const x = S.capPapel, q = H.normalizar(x.qTrab), qr = H.limpiarRut(x.qTrab).replace(/-/g, '');
+  return S.dotacion.filter(t => H.esActivo(t) && (!x.centro || t.centro === x.centro) && (!x.cargo || H.cargosDe(t).some(c => H.normalizar(c) === H.normalizar(x.cargo))) &&
+    (!q || H.normalizar(t.nombre).includes(q) || (qr.length >= 3 && H.limpiarRut(t.rut || t.id).replace(/-/g, '').includes(qr)))).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es'));
+}
+function capResumen(){
+  const x = S.capPapel, nt = Object.keys(x.ruts).length, nm = Object.keys(x.temas).length;
+  $('cp-cuenta').textContent = nt ? '· ' + nt + ' marcados' : '';
+  $('cp-resumen').textContent = nt && nm ? 'Se registrará la capacitación (' + nm + (nm === 1 ? ' tema' : ' temas') + ') a ' + nt + (nt === 1 ? ' trabajador.' : ' trabajadores.') : '';
+  $('cp-archivos').textContent = x.archivos.length ? x.archivos.map(f => f.name + ' (' + Math.round(f.size / 1024) + ' KB)').join(' · ') : '';
+}
+function pintarCapPapel(){
+  if (!S.capPapel) S.capPapel = capNuevo();
+  const x = S.capPapel, activos = S.dotacion.filter(H.esActivo);
+  $('vista').innerHTML = (S.aviso || '') + P.renderCapTabs('papel') + P.renderCapPapel(x, centrosDe(activos), P.cargosDeDotacion(activos), ['prevencionista', 'gestor_epp', 'jefe_faena'].includes(S.usuario.rolHSE), relatoresConocidos());
+  S.aviso = '';
+  if (!$('cp-temas')) return;
+  const pintarTemas = () => { $('cp-temas').innerHTML = P.renderCapTemas(S.capTipos, x.temas, x.q); capResumen(); };
+  const pintarTrab = () => { $('cp-trab').innerHTML = P.renderPapelTrab(capTrabVisibles(), x.ruts); capResumen(); };
+  pintarTemas(); pintarTrab();
+  $('cp-plantilla').onchange = e => {
+    x.plantilla = e.target.value; const pl = P.PLANTILLAS_CAP.find(p => p.id === x.plantilla);
+    if (pl) { x.temas = {}; S.capTipos.filter(t => t.activo !== false && t.grupo === pl.grupo).forEach(t => x.temas[t.id] = true); x.docs = pl.docs.slice(); x.horas = pl.horas; }
+    else { x.docs = []; }
+    pintarCapPapel();
+  };
+  $('cp-q').oninput = e => { x.q = e.target.value; pintarTemas(); };
+  $('cp-temas').onchange = e => { const id = e.target.dataset.tema; if (!id) return; if (e.target.checked) x.temas[id] = true; else delete x.temas[id]; e.target.closest('.pp-it').classList.toggle('on', e.target.checked); capResumen(); };
+  if ($('cp-docs')) $('cp-docs').onchange = e => { const d = e.target.dataset.doc; if (!d) return; x.docs = x.docs.filter(z => z !== d); if (e.target.checked) x.docs.push(d); e.target.closest('.pp-it').classList.toggle('on', e.target.checked); };
+  $('cp-fecha').onchange = e => { x.fecha = e.target.value; };
+  const horasAuto = () => { const h = P.horasEntre(x.horaInicio, x.horaTermino); if (h) { x.horas = h; $('cp-horas').value = h; } };
+  $('cp-ini').onchange = e => { x.horaInicio = e.target.value; horasAuto(); };
+  $('cp-fin').onchange = e => { x.horaTermino = e.target.value; horasAuto(); };
+  $('cp-horas').oninput = e => { x.horas = e.target.value; };
+  const mayus = (id, k) => { $(id).oninput = e => { const pos = e.target.selectionStart, v = P.mayusSinTildes(e.target.value); if (v !== e.target.value) { e.target.value = v; try { e.target.setSelectionRange(pos, pos); } catch (z) {} } x.relator[k] = v; }; };
+  mayus('cp-rel-nombre', 'nombre'); mayus('cp-rel-cargo', 'cargo'); mayus('cp-rel-reg', 'registro');
+  $('cp-rel-nombre').onchange = e => { const r = relatoresConocidos().find(z => z.nombre === e.target.value.trim()); if (r) { x.relator = { ...r }; $('cp-rel-rut').value = r.rut || ''; $('cp-rel-cargo').value = r.cargo || ''; $('cp-rel-reg').value = r.registro || ''; } };
+  $('cp-rel-rut').oninput = e => { x.relator.rut = e.target.value; };
+  $('cp-qt').oninput = e => { x.qTrab = e.target.value; pintarTrab(); };
+  $('cp-centro').onchange = e => { x.centro = e.target.value; pintarTrab(); };
+  $('cp-cargo').onchange = e => { x.cargo = e.target.value; pintarTrab(); };
+  $('cp-trab').onchange = e => { const r = e.target.dataset.rut; if (!r) return; if (e.target.checked) x.ruts[r] = true; else delete x.ruts[r]; e.target.closest('.pp-it').classList.toggle('on', e.target.checked); capResumen(); };
+  $('cp-arch').onchange = e => { x.archivos = Array.from(e.target.files || []); capResumen(); };
+  $('cp-obs').oninput = e => { x.observacion = e.target.value; };
+}
+window.capMarcar = function(on){ capTrabVisibles().forEach(t => { const r = t.rut || t.id; if (on) S.capPapel.ruts[r] = true; else delete S.capPapel.ruts[r]; }); $('cp-trab').innerHTML = P.renderPapelTrab(capTrabVisibles(), S.capPapel.ruts); capResumen(); };
+window.registrarCapPapel = async function(){
+  const x = S.capPapel, msg = m => { $('cp-msg').innerHTML = m ? '<div class="msg err">' + H.esc(m) + '</div>' : ''; };
+  const datos = { plantilla: x.plantilla, temas: Object.keys(x.temas), docs: x.docs, fecha: x.fecha, horaInicio: x.horaInicio, horaTermino: x.horaTermino, horas: x.horas, relator: x.relator, ruts: Object.keys(x.ruts), archivos: x.archivos, observacion: x.observacion };
+  const err = P.validarCapPapel(datos, hoyIso()); if (err) return msg(err);
+  const trab = S.dotacion.filter(t => x.ruts[t.rut || t.id]);
+  if (!confirm('Se registrará la capacitación a ' + trab.length + (trab.length === 1 ? ' trabajador' : ' trabajadores') + ' con fecha ' + H.fmtFecha(H.parseFecha(x.fecha)) + '.\n\nNo se puede borrar, solo anular. ¿Continuar?')) return;
+  const btn = $('cp-ok'); btn.disabled = true; btn.textContent = 'Registrando…'; msg('');
+  try {
+    const sesion = 'C' + P.idLotePapel(x.fecha, ahoraIso()).slice(1);
+    const ruta = 'hse/entregas/' + sesion + '/respaldo.pdf';  // misma carpeta (y reglas) que los respaldos de EPP
+    const pdf = await papelPdf(x.archivos);
+    await uploadBytes(sRef(storage, ruta), pdf, { contentType: 'application/pdf' });
+    const lista = P.armarRegistrosCap(trab, S.capTipos, datos, S.usuario, sesion, ruta, ahoraIso());
+    for (let i = 0; i < lista.length; i += 400) {
+      const b = writeBatch(db);
+      for (const d of lista.slice(i, i + 400)) {
+        const id = sesion + '-' + H.limpiarRut(d.rut).replace(/[^0-9Kk]/g, '');
+        d.codigoVerificacion = H.formatoCodigo(await sha256Txt(JSON.stringify(d) + id));
+        b.set(doc(db, 'hse_cap_registros', id), { ...d, creadoEn: serverTimestamp() });
+        S.capRegistros.push({ id, ...d });
+      }
+      await b.commit();
+    }
+    S.capPapel = null; S.capSub = 'historial';
+    aviso('ok', 'Capacitación registrada a ' + lista.length + (lista.length === 1 ? ' trabajador' : ' trabajadores') + ' (sesión ' + sesion + ').');
+    pintarCapacitaciones();
+  } catch(e) {
+    console.error(e); btn.disabled = false; btn.textContent = 'Registrar capacitación';
+    msg(/permission/.test(e.code || '') ? 'No tienes permiso para registrar capacitaciones.' : (e.message && !/^Firebase/.test(e.message) ? e.message : 'No se pudo registrar. Revisa la conexión e intenta de nuevo.'));
+  }
+};
+
 // ---- Indicadores ----
+
 function dotacionActiva(centro){ return S.dotacion.filter(t => H.esActivo(t) && (!centro || t.centro === centro)); }
 function pintarIndicadores(){
   const ind = P.indicadores(dotacionActiva(S.indCentro), S.catalogo, S.fichas, S.entregasPorRut, Object.values(S.entregas || {}).filter(e => !S.indCentro || e.centro === S.indCentro), hoyIso());

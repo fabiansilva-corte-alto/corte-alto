@@ -228,7 +228,7 @@ table.cat td{padding:8px 10px;border-bottom:1px solid #eef1ed;vertical-align:top
       if (en.anulada) return;
       (en.items || []).forEach(it => {
         const f = en.fecha;
-        if (!m[it.eppId] || m[it.eppId].fecha < f) m[it.eppId] = { fecha: f, talla: it.talla || '' };
+        if (!m[it.eppId] || m[it.eppId].fecha < f) m[it.eppId] = { fecha: f, talla: it.talla || '', codigo: en.codigoVerificacion || '', entregaId: en.id || '' };
       });
     });
     return m;
@@ -242,7 +242,7 @@ table.cat td{padding:8px 10px;border-bottom:1px solid #eef1ed;vertical-align:top
       const u = ult[e.id];
       const st = estadoEpp(u && u.fecha, e.vigenciaMeses, hoyIso);
       const talla = e.tipoTalla === 'unica' ? 'Única' : (tallas[e.tipoTalla] || (u && u.talla) || '');
-      return { ...e, st, talla, ultima: u ? u.fecha : null };
+      return { ...e, st, talla, ultima: u ? u.fecha : null, codigoUltima: u ? u.codigo : '' };
     });
     lista.sort((a, b) => (ORDEN_ESTADO[a.st.estado] - ORDEN_ESTADO[b.st.estado]) || (a.st.dias ?? -1e9) - (b.st.dias ?? -1e9) || a.nombre.localeCompare(b.nombre, 'es'));
     const resumen = { falta: 0, vencido: 0, por_vencer: 0, vigente: 0 };
@@ -794,7 +794,282 @@ table.cat td{padding:8px 10px;border-bottom:1px solid #eef1ed;vertical-align:top
     }).join('') + '</div>';
   }
 
-  window.HSE = { ROLES, PUEDE, TALLAS, DIAS_POR_VENCER, MOTIVOS, MOTIVOS_ANTICIPADOS, ESTADO_ITEM, normalizar, esc, limpiarRut, formatRut, cargosDe, esActivo,
+
+  // ================= CAPACITACIONES (compartido app + portal) =================
+  const mayusSinTildes = v => Array.from(String(v || '').normalize('NFC')).map(c => (c === 'ñ' || c === 'Ñ') ? 'Ñ' : c.normalize('NFD').replace(/[̀-ͯ]/g, '')).join('').toUpperCase();
+  const EMPRESA_LEGAL = { nombre: 'Servicios Forestales Especializados Corte Alto Ltda.', rut: '78.264.940-k' };
+  const SEED_CAP = [
+    ['cap-ambiental', 'Conciencia Ambiental y Seguridad'],
+    ['cap-extintores', 'Manejo de Extintores y Prevención de Incendios'],
+    ['cap-certificaciones', 'Certificaciones: FSC, Certfor, ISO 45001, Cadena de Custodia'],
+    ['cap-arqueologicos', 'Hallazgos Arqueológicos'],
+    ['cap-pesca-caza', 'Instructivos: Pesca, Caza y Cuidado Especies Amenazadas'],
+    ['cap-hanta', 'Prevención de Virus Hanta'],
+    ['cap-uv', 'Radiación Ultra Violeta'],
+    ['cap-minsal', 'Protocolos Minsal: PREXOR - TMERT - Psicosocial'],
+    ['cap-desastres', 'Sistema de Gestión de Riesgos de Desastres y Emergencias'],
+    ['cap-aacv', 'Medidas Precautorias AACV'],
+    ['cap-irl', 'Información de Riesgos Laborales (IRL)'],
+    ['cap-ley16744', 'Contingencias Cubiertas "Ley 16.744"'],
+    ['cap-senaletica', 'Señaléticas y Señalizaciones']
+  ].map(([id, nombre], i) => ({ id, nombre, grupo: 'SIGECE', vigenciaMeses: 24, todos: true, cargos: [], horas: 0, temario: '', orden: i + 1, activo: true }));
+  const DOCS_RRHH = ['Organigrama de la Empresa', 'Contrato de Trabajo', 'Control de Asistencia y Remuneraciones', 'Descripción de Cargo', 'Carta de Amonestación',
+    'Derechos y Obligaciones Laborales', 'Procedimiento de Comunicaciones y Reclamos', 'Reglamento Interno de Orden, Higiene y Seguridad',
+    'Política SST Forestal Corte Alto, Política Empresa Principal, Política de Derechos Humanos', 'Ocho Convenios Fundamentales de la OIT', 'Línea de Denuncias como Herramienta de Resguardo'];
+  // Formato oficial de la hoja (PR-IND 02 v05) para el PDF
+  const PLANTILLAS_CAP = [{ id: 'PR-IND-02', codigo: 'PR-IND 02', version: '05', nombre: 'Charla de inducción (PR-IND 02)', grupo: 'SIGECE', horas: 8, docs: DOCS_RRHH,
+    titulos: ['SISTEMA DE GESTIÓN EN SEGURIDAD Y SALUD EN EL TRABAJO.', 'CHARLA DE INDUCCIÓN', 'CAPACITACIONES SIGECE'],
+    nota: 'Las capacitaciones SIGECE tendrán vigencia de 2 años',
+    control: [['Elaborado por:', 'Gonzalo Aguilera Riquelme', 'Jefe Dpto. Prevención de Riesgos', '13 Enero 2025'], ['Revisado por:', 'Pablo Giroz Risco', 'Gerente de Operaciones', '13 Enero 2025'], ['Aprobado por:', 'Gerardo Giroz Giraud', 'Gerente General', '13 Enero 2025']] }];
+  PUEDE.capacitar = r => ['prevencionista', 'gestor_epp', 'jefe_faena'].includes(r);
+
+  function capAplica(tipo, t){
+    if (tipo.activo === false) return false;
+    if (tipo.todos) return true;
+    const cs = cargosDe(t).map(normalizar);
+    return (tipo.cargos || []).some(c => cs.includes(normalizar(c)));
+  }
+  function ultimasCap(registros){
+    const m = {};
+    (registros || []).forEach(r => {
+      if (r.anulada) return;
+      (r.temas || []).forEach(x => { if (!m[x.tipoId] || m[x.tipoId].fecha < r.fecha) m[x.tipoId] = { fecha: r.fecha, codigo: r.codigoVerificacion || '', relator: (r.relator || {}).nombre || '', horas: r.horas || 0, registroId: r.id || '' }; });
+    });
+    return m;
+  }
+  function estadoCap(ultima, vigenciaMeses, hoyIso){
+    if (!ultima) return { estado: 'falta', vence: null, dias: null };
+    if (!(+vigenciaMeses > 0)) return { estado: 'vigente', vence: null, dias: null };
+    return estadoEpp(ultima, +vigenciaMeses, hoyIso);
+  }
+  function fichaCap(t, tipos, registros, hoyIso){
+    const u = ultimasCap(registros);
+    const lista = (tipos || []).filter(x => capAplica(x, t)).sort((a, b) => (a.orden || 99) - (b.orden || 99) || a.nombre.localeCompare(b.nombre, 'es'))
+      .map(x => { const k = u[x.id]; return { ...x, ultima: k ? k.fecha : null, codigoUltima: k ? k.codigo : '', relatorUltima: k ? k.relator : '', st: estadoCap(k && k.fecha, x.vigenciaMeses, hoyIso) }; });
+    const resumen = { vigente: 0, por_vencer: 0, vencido: 0, falta: 0 }; lista.forEach(x => resumen[x.st.estado]++);
+    return { lista, resumen };
+  }
+  function horasEntre(ini, fin){
+    const m = s => { const r = /^(\d{1,2}):(\d{2})$/.exec(s || ''); return r ? +r[1] * 60 + +r[2] : null; };
+    const a = m(ini), b = m(fin); return a != null && b != null && b > a ? Math.round((b - a) / 30) / 2 : null;
+  }
+  // ¿El jefe de la cuadrilla es este usuario? (todas las palabras del nombre más corto están en el otro)
+  function jefeCoincide(a, b){
+    const p = s => mayusSinTildes(s).replace(/[^A-ZÑ ]/g, ' ').split(/\s+/).filter(w => w.length > 1);
+    const x = p(a), y = p(b); if (!x.length || !y.length) return false;
+    const [c, l] = x.length <= y.length ? [x, y] : [y, x];
+    return c.length >= 2 ? c.every(w => l.includes(w)) : (c[0] === l[0] && l.length === 1);
+  }
+  // Cuadrillas reportadas en cuadrilla-diaria: por jefe, la más reciente de los últimos 7 días
+  function opcionesCuadrilla(docs, usuarioNombre, hoyIso){
+    const desde = isoFecha(new Date(parseFecha(hoyIso).getTime() - 7 * 864e5));
+    const porJefe = {};
+    (docs || []).forEach(d => {
+      if (!d.fecha || d.fecha < desde || d.fecha > hoyIso || !(d.trabajadorIds || []).length) return;
+      const k = mayusSinTildes(d.jefeFaena || '') + '|' + d.fecha;
+      const g = porJefe[k] = porJefe[k] || { jefe: d.jefeFaena || '', fecha: d.fecha, partes: [], ids: [] };
+      g.partes.push([d.fundo, d.lineaJefe].filter(Boolean).join(' · ')); (d.trabajadorIds || []).forEach(i => { if (!g.ids.includes(i)) g.ids.push(i); });
+    });
+    const ultimo = {};
+    Object.values(porJefe).forEach(g => { const k = mayusSinTildes(g.jefe); if (!ultimo[k] || ultimo[k].fecha < g.fecha) ultimo[k] = g; });
+    const dias = f => Math.round((parseFecha(hoyIso) - parseFecha(f)) / 864e5);
+    return Object.values(ultimo).map(g => ({ id: mayusSinTildes(g.jefe) + '|' + g.fecha, jefe: g.jefe, fecha: g.fecha, detalle: g.partes.join(', '), ids: g.ids, diasAtras: dias(g.fecha), propia: jefeCoincide(g.jefe, usuarioNombre) }))
+      .sort((a, b) => (b.propia - a.propia) || a.diasAtras - b.diasAtras || a.jefe.localeCompare(b.jefe, 'es'));
+  }
+  const cuandoTxt = n => n === 0 ? 'hoy' : n === 1 ? 'ayer' : 'hace ' + n + ' días';
+  function textoDeclaracionCap(x, t){
+    const pl = PLANTILLAS_CAP.find(p => p.id === x.plantilla || p.codigo === x.plantilla);
+    const emp = (t && t.empresaLegal) || EMPRESA_LEGAL;
+    if (pl) return 'De parte de la Empresa ' + emp.nombre + ', Rut: ' + emp.rut + ', declaro haber tomado conocimiento y entiendo los temas expuestos, siendo de mi responsabilidad cumplirlos. Todas las dudas que surjan previas al desarrollo de mis funciones, deberé consultarlas con mi Jefe Directo. ' +
+      'Declaro haber recibido capacitación teórico práctica de ' + (+x.horas || 0) + ' horas de duración, acerca de las principales medidas de seguridad y salud en el ejercicio de mi cargo.';
+    return 'Declaro haber participado en la capacitación indicada, de ' + (+x.horas || 0) + ' horas de duración, dictada por ' + ((x.relator || {}).nombre || 'el relator') + ', y haber tomado conocimiento de los temas expuestos, siendo de mi responsabilidad cumplirlos.';
+  }
+  function validarCapDigital(x, hoyIso){
+    const e = [];
+    if (!(x.temas || []).length) e.push('Marca al menos un tema de la capacitación.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(x.fecha || '') || x.fecha > hoyIso) e.push('Revisa la fecha (no puede ser futura).');
+    if (!(+x.horas > 0 && +x.horas <= 200)) e.push('Indica la duración en horas.');
+    if (String((x.relator || {}).nombre || '').trim().length < 3) e.push('Indica el nombre del relator.');
+    if (!(x.asistentes || []).length) e.push('Marca al menos un asistente.');
+    return e;
+  }
+  function tituloCap(x, tipos){
+    const pl = PLANTILLAS_CAP.find(p => p.id === x.plantilla);
+    if (pl) return pl.nombre;
+    const t = (tipos || []).find(z => z.id === (x.temas || [])[0]);
+    return x.temas.length === 1 && t ? t.nombre : 'Capacitación (' + x.temas.length + ' temas)';
+  }
+  // Un registro por asistente (hse_cap_registros). archivos con rutas en Storage.
+  function armarRegistroCap(t, x, tipos, usuario, sesionId, archivos, gps, gpsError, horaTermino, codigo, hash){
+    const pl = PLANTILLAS_CAP.find(p => p.id === x.plantilla) || null, rel = x.relator || {};
+    const cat = {}; (tipos || []).forEach(e => cat[e.id] = e);
+    return {
+      rut: t.rut || t.id, trabajadorNombre: t.nombre || '', centro: t.centro || '', cargos: cargosDe(t), empresa: t.empresa || '', rutEmpresa: t.rutEmpresa || '', correoTrabajador: t.correo || '',
+      fecha: x.fecha, horaInicio: x.horaInicio || '', horaTermino: horaTermino || '', horas: +x.horas,
+      plantilla: pl ? pl.codigo : '', plantillaVersion: pl ? pl.version : '', titulo: tituloCap(x, tipos),
+      temas: x.temas.map(id => ({ tipoId: id, nombre: (cat[id] || { nombre: id }).nombre })),
+      docsRRHH: pl ? (x.docs || []).filter(d => pl.docs.includes(d)) : [],
+      relator: { nombre: mayusSinTildes(String(rel.nombre || '').trim()).replace(/\s+/g, ' '), rut: rel.rut ? formatRut(limpiarRut(rel.rut)) : '', cargo: mayusSinTildes(String(rel.cargo || '').trim()), registro: String(rel.registro || '').trim().toUpperCase() },
+      declaracion: textoDeclaracionCap(x, t),
+      origen: 'digital', sesionId, cuadrilla: x.cuadrillaId || '', observacion: String(x.observacion || '').trim().slice(0, 300),
+      registradoPor: usuario.uid, registradoPorNombre: usuario.nombre || '', rolRegistro: usuario.rolHSE,
+      gps: gps || null, gpsError: gps ? null : (gpsError || 'sin ubicación'), archivos, codigoVerificacion: codigo, hashSha256: hash,
+      avisarCorreo: false, anulada: false
+    };
+  }
+
+  // ---- pantallas de la app ----
+  function renderCapApp(x, ctx){
+    // ctx = { tipos, dotacion, cuadrillas, hoy, errores }
+    const pl = PLANTILLAS_CAP.find(p => p.id === x.plantilla);
+    const tipos = (ctx.tipos || []).filter(t => t.activo !== false).sort((a, b) => (a.orden || 99) - (b.orden || 99) || a.nombre.localeCompare(b.nombre, 'es'));
+    let h = '';
+    if ((ctx.errores || []).length) h += '<div class="msg err">' + ctx.errores.map(esc).join('<br>') + '</div>';
+    if (!tipos.length) return h + '<div class="card" style="padding:16px"><div class="muted">Aún no hay capacitaciones en el catálogo. Prevención debe cargarlas desde el Portal EPP (Capacitaciones → Catálogo y matriz).</div></div>';
+    h += '<div class="sec">1 · Qué capacitación</div><div class="card" style="padding:14px">' +
+      '<select class="input" id="ca-plantilla" style="margin-bottom:10px"><option value="">Capacitación específica (elegir temas)</option>' + PLANTILLAS_CAP.map(p => '<option value="' + p.id + '"' + (p.id === x.plantilla ? ' selected' : '') + '>' + esc(p.nombre) + '</option>').join('') + '</select>' +
+      '<div id="ca-temas" style="max-height:260px;overflow-y:auto;border:1px solid var(--border);border-radius:10px">' + tipos.map(t =>
+        '<label class="row" style="cursor:pointer"><input type="checkbox" style="width:22px;height:22px;flex:none" data-tema="' + esc(t.id) + '"' + (x.temas.includes(t.id) ? ' checked' : '') + '><span class="main"><span class="n" style="font-size:14px">' + esc(t.nombre) + '</span></span></label>').join('') + '</div>' +
+      (pl ? '<details style="margin-top:10px"><summary style="font-size:13.5px;font-weight:700;cursor:pointer">Documentos RR.HH. explicados y entregados (' + x.docs.length + ' de ' + pl.docs.length + ')</summary><div id="ca-docs">' + pl.docs.map(dc =>
+        '<label class="row" style="cursor:pointer"><input type="checkbox" style="width:22px;height:22px;flex:none" data-doc="' + esc(dc) + '"' + (x.docs.includes(dc) ? ' checked' : '') + '><span class="main"><span class="d" style="font-size:13.5px;color:var(--text)">' + esc(dc) + '</span></span></label>').join('') + '</div></details>' : '') +
+      '<div style="display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,.8fr);gap:8px;margin-top:12px"><label class="field" style="margin:0;min-width:0">Fecha<input class="input" style="min-width:0;width:100%" type="date" id="ca-fecha" value="' + esc(x.fecha) + '" max="' + esc(ctx.hoy) + '"></label>' +
+      '<label class="field" style="margin:0;min-width:0">Inicio<input class="input" style="min-width:0;width:100%" type="time" id="ca-ini" value="' + esc(x.horaInicio) + '"></label>' +
+      '<label class="field" style="margin:0;min-width:0">Horas<input class="input" style="min-width:0;width:100%" type="number" min="0.5" max="200" step="0.5" id="ca-horas" value="' + esc(x.horas) + '"></label></div></div>';
+    h += '<div class="sec">2 · Relator</div><div class="card" style="padding:14px">' +
+      '<label class="field">Nombre<input class="input" id="ca-rel-nombre" value="' + esc(x.relator.nombre) + '"></label>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><label class="field" style="margin:0">RUT<input class="input" id="ca-rel-rut" value="' + esc(x.relator.rut) + '" inputmode="text"></label>' +
+      '<label class="field" style="margin:0">N° registro<input class="input" id="ca-rel-reg" value="' + esc(x.relator.registro) + '" placeholder="Opcional"></label></div>' +
+      '<label class="field" style="margin-top:8px">Cargo<input class="input" id="ca-rel-cargo" value="' + esc(x.relator.cargo) + '"></label></div>';
+    const marcados = new Set(x.asistentes);
+    h += '<div class="sec">3 · Asistentes (' + marcados.size + ')</div><div class="card" style="padding:14px">';
+    if ((ctx.cuadrillas || []).length) h += '<select class="input" id="ca-cuadrilla" style="margin-bottom:10px"><option value="">Cargar cuadrilla…</option>' + ctx.cuadrillas.map(c =>
+      '<option value="' + esc(c.id) + '"' + (c.id === x.cuadrillaId ? ' selected' : '') + '>' + esc(c.jefe + ' · ' + cuandoTxt(c.diasAtras) + ' (' + fmtFecha(parseFecha(c.fecha)).slice(0, 5) + ') · ' + c.ids.length + ' trab.' + (c.detalle ? ' · ' + c.detalle : '')) + '</option>').join('') + '</select>';
+    else h += '<div class="muted" style="margin-bottom:8px">No hay cuadrillas reportadas en los últimos 7 días: marca a los asistentes de la lista.</div>';
+    const cuad = (ctx.cuadrillas || []).find(c => c.id === x.cuadrillaId);
+    if (cuad && cuad.diasAtras > 0) h += '<div class="msg warn">Es la cuadrilla reportada ' + cuandoTxt(cuad.diasAtras) + '. Revisa si falta alguien o si alguien no vino.</div>';
+    h += '<input class="input" id="ca-buscar" placeholder="Agregar a otra persona: nombre o RUT" value="' + esc(x.buscar || '') + '" style="margin-bottom:8px"><div id="ca-asis">' + renderCapAsistentes(x, ctx.dotacion) + '</div></div>';
+    h += '<button class="btn full" style="margin-top:14px" onclick="capIrFirmas()"' + (marcados.size && x.temas.length ? '' : ' disabled') + '>Continuar a firmas (' + marcados.size + ')</button>';
+    return h;
+  }
+  function renderCapAsistentes(x, dotacion){
+    const sel = new Set(x.asistentes), q = normalizar(x.buscar || ''), qr = limpiarRut(x.buscar || '').replace(/-/g, '');
+    const porId = {}; (dotacion || []).forEach(t => porId[t.id] = t);
+    const marcados = x.asistentes.map(id => porId[id]).filter(Boolean);
+    const extra = q.length >= 2 ? (dotacion || []).filter(t => esActivo(t) && !sel.has(t.id) && (normalizar(t.nombre).includes(q) || (qr.length >= 3 && limpiarRut(t.rut || t.id).replace(/-/g, '').includes(qr)))).slice(0, 15) : [];
+    const fila = (t, on) => '<label class="row" style="cursor:pointer"><input type="checkbox" style="width:22px;height:22px;flex:none" data-asis="' + esc(t.id) + '"' + (on ? ' checked' : '') + '><span class="main"><span class="n" style="font-size:14px">' + esc(t.nombre) + '</span><span class="d">' + esc(formatRut(t.rut || t.id) + ' · ' + cargosDe(t).join(' + ')) + '</span></span></label>';
+    return (marcados.length ? marcados.map(t => fila(t, true)).join('') : '<div class="muted">Nadie marcado todavía.</div>') +
+      (extra.length ? '<div class="sec" style="margin-top:10px">Resultados</div>' + extra.map(t => fila(t, false)).join('') : (q.length >= 2 ? '<div class="muted" style="margin-top:8px">Sin resultados para "' + esc(x.buscar) + '".</div>' : ''));
+  }
+  function renderCapFirma(x, t, i, n, error){
+    return '<div class="card" style="padding:14px;margin-bottom:12px"><div class="muted">Firma ' + (i + 1) + ' de ' + n + ' · ' + esc(x.tituloSesion) + '</div>' +
+      '<div style="font-size:19px;font-weight:700;margin-top:4px">' + esc(t.nombre) + '</div><div class="muted">RUT ' + esc(formatRut(t.rut || t.id)) + ' · ' + esc(cargosDe(t).join(' + ')) + '</div></div>' +
+      (error ? '<div class="msg err">' + esc(error) + '</div>' : '') +
+      '<div class="card" style="padding:14px"><p style="font-size:13px;line-height:1.5;margin-bottom:10px">' + esc(textoDeclaracionCap(x, t)) + '</p>' +
+      '<canvas id="firma-cap" style="width:100%;height:190px;border:1px solid #c5cfc6;border-radius:10px;background:#fafbf9;touch-action:none"></canvas>' +
+      '<div style="display:flex;gap:8px;margin-top:10px"><button class="btn2" onclick="capBorrarFirma()">Borrar</button><button class="btn2" onclick="capNoAsistio()">No asistió</button>' +
+      '<button class="btn" style="flex:1" onclick="capSiguienteFirma()">' + (i + 1 < n ? 'Firmar y siguiente ›' : 'Firmar y terminar') + '</button></div></div>' +
+      (i > 0 ? '<button class="btn2 full" style="margin-top:10px" onclick="capFirmaAnterior()">‹ Volver al anterior</button>' : '<button class="btn2 full" style="margin-top:10px" onclick="capVolverForm()">‹ Volver a la lista</button>');
+  }
+  function renderCapCierre(x, n, errores, gpsTxt){
+    return (errores && errores.length ? '<div class="msg err">' + errores.map(esc).join('<br>') + '</div>' : '') +
+      '<div class="card" style="padding:14px;margin-bottom:12px"><div style="font-size:17px;font-weight:700">' + esc(x.tituloSesion) + '</div><div class="muted">' + n + (n === 1 ? ' asistente firmó' : ' asistentes firmaron') + ' · ' + esc(x.horas) + ' h</div></div>' +
+      '<div class="sec">Foto del grupo (recomendada)</div><div class="card" style="padding:14px">' +
+      '<label class="btn2 full" style="display:flex;align-items:center;justify-content:center;height:48px;cursor:pointer">📷 Tomar foto<input type="file" accept="image/*" capture="environment" id="ca-foto" style="display:none"></label>' +
+      '<img id="ca-foto-prev" alt="Foto del grupo" style="display:none;width:100%;margin-top:10px;border-radius:10px"></div>' +
+      '<div class="sec">Firma del relator · ' + esc(x.relator.nombre) + '</div><div class="card" style="padding:14px">' +
+      '<canvas id="firma-rel" style="width:100%;height:140px;border:1px solid #c5cfc6;border-radius:10px;background:#fafbf9;touch-action:none"></canvas>' +
+      '<button class="btn2" style="margin-top:8px" onclick="capBorrarFirmaRel()">Borrar firma</button></div>' +
+      '<div class="muted" style="margin:12px 0" id="ca-gps">' + esc(gpsTxt || 'Ubicación y hora de término: se toman al confirmar') + '</div>' +
+      '<button class="btn full" id="ca-confirmar" onclick="capConfirmar()">Confirmar capacitación (' + n + ')</button>' +
+      '<button class="btn2 full" style="margin-top:10px" onclick="capVolverFirmas()">‹ Volver a las firmas</button>' +
+      '<div class="muted" style="margin-top:8px;text-align:center">Una vez confirmada no se puede editar; solo Prevención puede anularla con motivo.</div>';
+  }
+
+  // ---- PDF por trabajador. img = { firmaTrabajador, firmaRelator, foto } (dataURL) ----
+  function generarPdfCapacitacion(jsPDF, r, img){
+    const d = new jsPDF({ unit: 'mm', format: 'a4' }), W = 210, M = 14, negro = [20, 20, 20], gris = [90, 90, 90];
+    const txt = (v, x, y, o) => d.text(Array.isArray(v) ? v : String(v == null ? '' : v), x, y, o || {});
+    const caja = (x, y, w, h) => { d.setDrawColor(...negro); d.setLineWidth(0.3); d.rect(x, y, w, h); };
+    const logo = (typeof LOGO_EMPRESA !== 'undefined' && String(LOGO_EMPRESA).indexOf('data:') === 0) ? LOGO_EMPRESA : null;
+    const ponImg = (src, x, y, w, h, tipo) => { if (!src) return; try { d.addImage(src, tipo || (String(src).indexOf('image/png') > 0 ? 'PNG' : 'JPEG'), x, y, w, h, undefined, 'FAST'); } catch (e) {} };
+    const pl = PLANTILLAS_CAP.find(p => p.codigo === r.plantilla) || null;
+    const marca = new Set((r.temas || []).map(t => t.tipoId)), docs = new Set(r.docsRRHH || []);
+    let y = 12;
+    // Encabezado tipo tabla
+    const tit = pl ? pl.titulos : ['SISTEMA DE GESTIÓN EN SEGURIDAD Y SALUD EN EL TRABAJO.', 'REGISTRO DE CAPACITACIÓN', String(r.titulo || '').toUpperCase()];
+    caja(M, y, W - 2 * M, 27); d.line(M + 38, y, M + 38, y + 27); d.line(W - M - 46, y, W - M - 46, y + 27); d.line(M + 38, y + 9, W - M, y + 9); d.line(M + 38, y + 18, W - M, y + 18);
+    if (logo) ponImg(logo, M + 5, y + 2, 28, 23, 'JPEG');
+    d.setFont('helvetica', 'bold'); d.setFontSize(8.5); d.setTextColor(...negro);
+    const cx = (M + 38 + W - M - 46) / 2;
+    const anchoT = W - 2 * M - 38 - 46 - 4;
+    tit.forEach((s, i) => { d.setFont('helvetica', i === 0 ? 'bold' : 'normal'); let fs = 8.5; d.setFontSize(fs); while (d.getTextWidth(s) > anchoT && fs > 6) { fs -= 0.3; d.setFontSize(fs); } txt(s, cx, y + 6 + i * 9, { align: 'center' }); });
+    d.setFontSize(8.5);
+    d.setFont('helvetica', 'normal');
+    txt('Código: ' + (pl ? pl.codigo : 'REG-CAP'), W - M - 44, y + 6); txt('Versión: ' + (pl ? pl.version : '01'), W - M - 44, y + 15); txt('Página: 1 de 1', W - M - 44, y + 24);
+    y += 33;
+    if (pl) {
+      d.setFont('helvetica', 'bold'); d.setFontSize(10); txt('Cuadro de documentos explicados y entregados al trabajador (marcar con una X):', W / 2, y, { align: 'center' }); y += 3;
+      const cw = (W - 2 * M) / 2, ck = 7, filas = Math.max(SEED_CAP.length, pl.docs.length), alto = 6.4;
+      caja(M, y, W - 2 * M, 6 + filas * alto); d.line(M + cw, y, M + cw, y + 6 + filas * alto);
+      d.setFontSize(8.5); txt('SEGURIDAD Y SALUD EN EL TRABAJO', M + cw / 2, y + 4.3, { align: 'center' }); txt('RECURSOS HUMANOS', M + cw + cw / 2, y + 4.3, { align: 'center' });
+      d.line(M, y + 6, W - M, y + 6);
+      d.setFont('helvetica', 'normal'); d.setFontSize(7.6);
+      for (let i = 0; i < filas; i++) {
+        const yy = y + 6 + i * alto;
+        if (i) { d.setLineWidth(0.1); d.line(M, yy, W - M, yy); d.setLineWidth(0.3); }
+        d.line(M + ck, yy, M + ck, yy + alto); d.line(M + cw + ck, yy, M + cw + ck, yy + alto);
+        const s = SEED_CAP[i], dc = pl.docs[i];
+        const celda = (texto, x0) => { d.setFontSize(7.6); let l = d.splitTextToSize(texto, cw - ck - 3); if (l.length > 1) { d.setFontSize(6.3); l = d.splitTextToSize(texto, cw - ck - 3).slice(0, 2); txt(l, x0, yy + 2.7, { lineHeightFactor: 1.05 }); } else txt(l, x0, yy + 4.3); d.setFontSize(7.6); };
+        if (s) { if (marca.has(s.id)) { d.setFont('helvetica', 'bold'); txt('X', M + ck / 2, yy + 4.4, { align: 'center' }); d.setFont('helvetica', 'normal'); } celda(s.nombre, M + ck + 1.5); }
+        if (dc) { if (docs.has(dc)) { d.setFont('helvetica', 'bold'); txt('X', M + cw + ck / 2, yy + 4.4, { align: 'center' }); d.setFont('helvetica', 'normal'); } celda(dc, M + cw + ck + 1.5); }
+      }
+      y += 6 + filas * alto + 6;
+      d.setFont('helvetica', 'bold'); d.setFontSize(9.5); txt(pl.nota, M, y); y += 5;
+    } else {
+      d.setFont('helvetica', 'bold'); d.setFontSize(10); txt('Temas tratados', M, y); y += 2;
+      const temas = (r.temas || []).map(t => '• ' + t.nombre);
+      d.setFont('helvetica', 'normal'); d.setFontSize(9); const l = d.splitTextToSize(temas.join('\n'), W - 2 * M - 6);
+      caja(M, y, W - 2 * M, l.length * 4.4 + 5); txt(l, M + 3, y + 5); y += l.length * 4.4 + 10;
+    }
+    // Trabajador
+    const fil = (k1, v1, k2, v2, yy, h) => { caja(M, yy, W - 2 * M, h); d.line(W - M - 62, yy, W - M - 62, yy + h);
+      d.setFont('helvetica', 'bold'); d.setFontSize(9); txt(k1, M + 2, yy + 5); txt(k2, W - M - 60, yy + 5);
+      d.setFont('helvetica', 'normal'); txt(d.splitTextToSize(v1 || '', W - 2 * M - 62 - 40)[0], M + 37, yy + 5); txt(v2 || '', W - M - 44, yy + 5); };
+    fil('Nombre Trabajador:', r.trabajadorNombre, 'Rut:', formatRut(r.rut), y, 7); y += 7;
+    fil('Cargo:', (r.cargos || []).join(' + '), 'Fecha:', fmtFecha(parseFecha(r.fecha)), y, 7); y += 7;
+    d.setFont('helvetica', 'normal'); d.setFontSize(8.8);
+    const dl = d.splitTextToSize(r.declaracion || '', W - 2 * M - 4); const hD = dl.length * 3.9 + 4;
+    caja(M, y, W - 2 * M, hD + 20); txt(dl, M + 2, y + 4.5);
+    d.setFont('helvetica', 'bold'); txt('Firma Trabajador:', M + 2, y + hD + 4); ponImg(img && img.firmaTrabajador, M + 40, y + hD - 1, 48, 19, 'PNG'); y += hD + 20;
+    caja(M, y, W - 2 * M, 7); d.setFont('helvetica', 'bold'); txt('Hora Inicio:', M + 2, y + 5); txt('Hora Término:', M + 70, y + 5);
+    d.setFont('helvetica', 'normal'); txt(r.horaInicio || '', M + 24, y + 5); txt(r.horaTermino || '', M + 96, y + 5); y += 10;
+    // Relator
+    const rel = r.relator || {};
+    fil('Nombre Relator:', rel.nombre, 'Rut:', rel.rut, y, 7); y += 7;
+    fil('Cargo:', rel.cargo, 'Registro:', rel.registro, y, 7); y += 7;
+    caja(M, y, W - 2 * M, 20); d.setFont('helvetica', 'bold'); txt('Firma:', M + 2, y + 5); ponImg(img && img.firmaRelator, M + 40, y + 1, 48, 18, 'PNG'); y += 24;
+    // Respaldo digital
+    d.setFont('helvetica', 'normal'); d.setFontSize(7.4); d.setTextColor(...gris);
+    const g = r.gps ? 'GPS ' + r.gps.lat + ', ' + r.gps.lng + ' (± ' + r.gps.precision + ' m)' : 'Sin GPS' + (r.gpsError ? ': ' + r.gpsError : '');
+    txt(d.splitTextToSize('Registro firmado electrónicamente (Ley 19.799) · Código de verificación ' + (r.codigoVerificacion || '') + ' · ' + g + ' · Registró: ' + (r.registradoPorNombre || '') + (img && img.foto ? ' · Foto del grupo en página 2' : ''), W - 2 * M), M, y);
+    d.setTextColor(...negro);
+    // Control documental (pie del formato)
+    if (pl && pl.control) {
+      const yc = 297 - 26, cw3 = (W - 2 * M) / 3;
+      caja(M, yc, W - 2 * M, 18); d.line(M + cw3, yc, M + cw3, yc + 18); d.line(M + 2 * cw3, yc, M + 2 * cw3, yc + 18);
+      d.setFontSize(6.8);
+      pl.control.forEach((c, i) => { const x = M + i * cw3 + 2; d.setFont('helvetica', 'bold'); txt(c[0], x, yc + 3.5); d.setFont('helvetica', 'normal'); txt(c[1], x, yc + 8); txt(c[2], x, yc + 11.2); txt('Fecha: ' + c[3], x, yc + 15.6); });
+    }
+    if (img && img.foto) {
+      d.addPage(); d.setFont('helvetica', 'bold'); d.setFontSize(11); txt('Respaldo del registro digital', M, 18);
+      d.setFont('helvetica', 'normal'); d.setFontSize(9); txt(d.splitTextToSize((r.titulo || '') + ' · ' + fmtFecha(parseFecha(r.fecha)) + ' · ' + g + ' · Código ' + (r.codigoVerificacion || ''), W - 2 * M), M, 24);
+      ponImg(img.foto, M, 32, W - 2 * M, (W - 2 * M) * 0.75, 'JPEG');
+    }
+    return d;
+  }
+
+  window.HSE = { mayusSinTildes, EMPRESA_LEGAL, SEED_CAP, DOCS_RRHH, PLANTILLAS_CAP, capAplica, ultimasCap, estadoCap, fichaCap, horasEntre, jefeCoincide, opcionesCuadrilla, cuandoTxt, textoDeclaracionCap, validarCapDigital, tituloCap, armarRegistroCap, renderCapApp, renderCapAsistentes, renderCapFirma, renderCapCierre, generarPdfCapacitacion,
+    ROLES, PUEDE, TALLAS, DIAS_POR_VENCER, MOTIVOS, MOTIVOS_ANTICIPADOS, ESTADO_ITEM, normalizar, esc, limpiarRut, formatRut, cargosDe, esActivo,
     generarPdfEntrega, renderEntregasFicha, renderComprobanteHtml, nombreArchivoComprobante, filtrarEppFicha, renderTallasYAdicionales, porEntregar, aplicarRecepcion, aplicarEntregaEnSolicitud, filasEntregaDesdeRefs, textoDeclaracion, validarEntrega, armarEntrega, formatoCodigo, renderPorEntregar, renderEntrega,
     motivoSugerido, itemsEnCurso, filasSolicitud, validarSolicitud, armarSolicitud, estadoSolicitud, renderFormSolicitud, renderMisSolicitudes,
     parseFecha, fmtFecha, isoFecha, sumarMeses, estadoEpp, textoPlazo, ultimasEntregas, eppDeTrabajador, fichaEpp,
@@ -854,6 +1129,7 @@ onAuthStateChanged(auth, async user => {
     // entregas guardadas sin señal: se muestran como hechas y se intentan enviar
     await refrescarCola();
     (S.cola || []).forEach(p => {
+      if (p.tipo === 'cap') { (p.registros || []).forEach(r => S.capRegistros.push({ id: r.id, ...r.datos })); return; }
       (S.entregasPorRut[p.datos.rut] = S.entregasPorRut[p.datos.rut] || []).push({ ...p.datos, id: p.id });
       Object.keys(p.porSol || {}).forEach(sid => { const s = S.solicitudes.find(x => x.id === sid); if (s) { try { s.items = H.aplicarEntregaEnSolicitud(s.items, p.porSol[sid], p.id, p.datos.fechaHoraLocal); } catch(e) {} } });
     });
@@ -873,6 +1149,9 @@ async function cargarTodo(){
     getDocs(collection(db, 'hse_entregas')).catch(vacio),
     getDocs(collection(db, 'hse_solicitudes')).catch(vacio)
   ]);
+  const [ctp, crg] = await Promise.all([getDocs(collection(db, 'hse_cap_tipos')).catch(vacio), getDocs(collection(db, 'hse_cap_registros')).catch(vacio)]);
+  S.capTipos = []; ctp.forEach(d => S.capTipos.push({ id: d.id, ...d.data() }));
+  S.capRegistros = []; crg.forEach(d => S.capRegistros.push({ id: d.id, ...d.data() }));
   S.solicitudes = []; sol.forEach(d => S.solicitudes.push({ id: d.id, ...d.data(), pendienteEnvio: d.metadata && d.metadata.hasPendingWrites }));
   S.dotacion = []; dot.forEach(d => S.dotacion.push({ id: d.id, ...d.data() }));
   S.catalogo = []; cat.forEach(d => S.catalogo.push({ id: d.id, ...d.data() }));
@@ -885,10 +1164,12 @@ function pintarTabs(){
   const nPe = pe ? pe.trabajadores.length : 0;
   const tabs = [['trabajadores','Trabajadores']];
   if (pe) tabs.push(['entregas','Por entregar' + (nPe ? ' (' + nPe + ')' : '')]);
-  tabs.push(['solicitudes', S.usuario.rolHSE === 'jefe_faena' ? 'Mis solicitudes' : 'Solicitudes'], ['catalogo','Catálogo EPP']);
+  tabs.push(['solicitudes', S.usuario.rolHSE === 'jefe_faena' ? 'Mis solicitudes' : 'Solicitudes']);
+  if (H.PUEDE.capacitar(S.usuario.rolHSE)) tabs.push(['capacitar', 'Capacitar']);
+  tabs.push(['catalogo','Catálogo EPP']);
   $('tabs').innerHTML = tabs.map(([k, l]) => '<button class="tab' + (S.tab === k ? ' on' : '') + '" onclick="mostrarTab(\'' + k + '\')">' + l + '</button>').join('');
 }
-window.mostrarTab = function(k){ S.tab = k; S.fichaRut = null; S.ent = null; pintarTabs(); k === 'catalogo' ? pintarCatalogo() : k === 'solicitudes' ? pintarSolicitudes() : k === 'entregas' ? pintarEntregas() : pintarLista(); };
+window.mostrarTab = function(k){ S.tab = k; S.fichaRut = null; S.ent = null; if (k === 'capacitar') S.cap = null; pintarTabs(); k === 'catalogo' ? pintarCatalogo() : k === 'solicitudes' ? pintarSolicitudes() : k === 'entregas' ? pintarEntregas() : k === 'capacitar' ? pintarCapacitar() : pintarLista(); };
 
 function cargosRRHH(){ return Array.from(new Set(S.dotacion.flatMap(H.cargosDe))).sort(); }
 
@@ -1145,7 +1426,7 @@ function pintarAvisoCola(){
   if (!el) { el = document.createElement('div'); el.id = 'aviso-cola'; $('tabs').insertAdjacentElement('afterend', el); }
   const n = (S.cola || []).length;
   el.innerHTML = n ? '<div class="msg warn" style="display:flex;align-items:center;gap:10px;justify-content:space-between">' +
-    '<span>' + n + (n === 1 ? ' entrega guardada en el teléfono, esperando señal.' : ' entregas guardadas en el teléfono, esperando señal.') + '</span>' +
+    '<span>' + n + (n === 1 ? ' registro guardado en el teléfono (entrega o capacitación), esperando señal.' : ' registros guardados en el teléfono (entregas o capacitaciones), esperando señal.') + '</span>' +
     '<button class="btn2" onclick="procesarCola(true)">Enviar ahora</button></div>' : '';
 }
 const dataUrlDe = blob => blob ? new Promise(ok => { try { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => ok(null); r.readAsDataURL(blob); } catch(e) { ok(null); } }) : Promise.resolve(null);
@@ -1157,6 +1438,7 @@ async function pdfDeEntrega(datos, blobs){
 async function existeArchivo(ruta){ try { await getMetadata(sRef(storage, ruta)); return true; } catch(e) { return false; } }
 // Envía UNA entrega (es seguro reintentar: no repite lo que ya subió)
 async function enviarPaquete(p){
+  if (p.tipo === 'cap') return enviarPaqueteCap(p);
   if (!p.blobs.pdf) { p.blobs.pdf = await pdfDeEntrega(p.datos, p.blobs).catch(() => null); if (p.blobs.pdf) await colaGuardar(p).catch(() => {}); }
   const subir = async (ruta, blob, tipo) => { if (!blob) return; if (await existeArchivo(ruta)) return; await uploadBytes(sRef(storage, ruta), blob, { contentType: tipo }); };
   const a = p.datos.archivos;
@@ -1188,7 +1470,7 @@ window.procesarCola = async function(manual){
   procesando = false;
   await refrescarCola();
   if (manual || enviadas) {
-    const msg = enviadas ? '<div class="msg ok">' + enviadas + (enviadas === 1 ? ' entrega enviada.' : ' entregas enviadas.') + '</div>'
+    const msg = enviadas ? '<div class="msg ok">' + enviadas + (enviadas === 1 ? ' registro enviado.' : ' registros enviados.') + '</div>'
       : '<div class="msg err">Todavía no hay señal suficiente para enviar. Se reintentará sola.</div>';
     const el = $('aviso-cola'); if (el) el.insertAdjacentHTML('beforeend', msg);
   }
@@ -1296,6 +1578,189 @@ window.confirmarEntrega = async function(){
     pintarEntrega(); window.scrollTo(0, 0);
   }
 };
+
+
+// ================= CAPACITACIONES (registro digital en terreno) =================
+const CARGO_RELATOR = { prevencionista: 'PREVENCIONISTA DE RIESGOS', gestor_epp: 'GESTION EPP', jefe_faena: 'JEFE DE FAENA' };
+function capRelatorGuardado(){ try { return JSON.parse(localStorage.getItem('hse-relator-' + S.usuario.uid) || 'null'); } catch(e) { return null; } }
+function capNueva(){
+  const g = capRelatorGuardado() || {};
+  return { paso: 'form', plantilla: '', temas: [], docs: [], fecha: hoyIso(), horaInicio: ahoraHora(), horas: '', cuadrillaId: '', asistentes: [], buscar: '',
+    relator: { nombre: g.nombre || H.mayusSinTildes(S.usuario.nombre || ''), rut: g.rut || '', cargo: g.cargo || CARGO_RELATOR[S.usuario.rolHSE] || '', registro: g.registro || '' },
+    idx: 0, firmas: {}, firmaRel: null, foto: null, fotoUrl: null, errores: [], gpsTxt: '' };
+}
+async function capCargarCuadrillas(){
+  const desde = H.isoFecha(new Date(H.parseFecha(hoyIso()).getTime() - 7 * 864e5));
+  try {
+    const snap = await getDocs(query(collection(db, 'cuadrilla_diaria'), where('fecha', '>=', desde)));
+    const l = []; snap.forEach(d => l.push(d.data()));
+    S.capCuadrillas = H.opcionesCuadrilla(l, S.usuario.nombre, hoyIso());
+  } catch(e) { console.warn(e); S.capCuadrillas = []; }
+}
+const activosPorId = () => { const m = {}; S.dotacion.forEach(t => { if (H.esActivo(t)) m[t.id] = t; }); return m; };
+function capAplicarCuadrilla(id){
+  const c = (S.capCuadrillas || []).find(x => x.id === id), act = activosPorId();
+  S.cap.cuadrillaId = id; if (c) S.cap.asistentes = c.ids.filter(i => act[i]);
+}
+async function pintarCapacitar(){
+  if (!S.cap) {
+    S.cap = capNueva();
+    $('vista').innerHTML = '<div class="muted">Cargando cuadrillas…</div>';
+    await capCargarCuadrillas();
+    const propia = (S.capCuadrillas || []).find(c => c.propia);
+    if (propia) capAplicarCuadrilla(propia.id);
+  }
+  const x = S.cap;
+  if (x.paso === 'firmas') return pintarCapFirma();
+  if (x.paso === 'cierre') return pintarCapCierre();
+  $('vista').innerHTML = H.renderCapApp(x, { tipos: S.capTipos, dotacion: S.dotacion, cuadrillas: S.capCuadrillas, hoy: hoyIso(), errores: x.errores });
+  x.errores = [];
+  if (!$('ca-plantilla')) return;
+  $('ca-plantilla').onchange = e => {
+    x.plantilla = e.target.value; const pl = H.PLANTILLAS_CAP.find(p => p.id === x.plantilla);
+    if (pl) { x.temas = S.capTipos.filter(t => t.activo !== false && t.grupo === pl.grupo).map(t => t.id); x.docs = pl.docs.slice(); x.horas = pl.horas; } else { x.docs = []; }
+    pintarCapacitar();
+  };
+  $('ca-temas').onchange = e => { const id = e.target.dataset.tema; if (!id) return; x.temas = x.temas.filter(z => z !== id); if (e.target.checked) x.temas.push(id); capBotonFirmas(); };
+  if ($('ca-docs')) $('ca-docs').onchange = e => { const d0 = e.target.dataset.doc; if (!d0) return; x.docs = x.docs.filter(z => z !== d0); if (e.target.checked) x.docs.push(d0); };
+  $('ca-fecha').onchange = e => { x.fecha = e.target.value; };
+  $('ca-ini').onchange = e => { x.horaInicio = e.target.value; };
+  $('ca-horas').oninput = e => { x.horas = e.target.value; };
+  const mayus = (id, k) => { $(id).oninput = e => { const pos = e.target.selectionStart, v = H.mayusSinTildes(e.target.value); if (v !== e.target.value) { e.target.value = v; try { e.target.setSelectionRange(pos, pos); } catch(z) {} } x.relator[k] = v; }; };
+  mayus('ca-rel-nombre', 'nombre'); mayus('ca-rel-cargo', 'cargo'); mayus('ca-rel-reg', 'registro');
+  $('ca-rel-rut').oninput = e => { x.relator.rut = e.target.value; };
+  if ($('ca-cuadrilla')) $('ca-cuadrilla').onchange = e => { capAplicarCuadrilla(e.target.value); pintarCapacitar(); };
+  $('ca-buscar').oninput = e => { x.buscar = e.target.value; $('ca-asis').innerHTML = H.renderCapAsistentes(x, S.dotacion); };
+  $('ca-asis').onchange = e => { const id = e.target.dataset.asis; if (!id) return; x.asistentes = x.asistentes.filter(z => z !== id); if (e.target.checked) x.asistentes.push(id); if (!e.target.checked || x.buscar) { x.buscar = ''; } pintarCapacitar(); };
+}
+function capBotonFirmas(){ const b = document.querySelector('[onclick="capIrFirmas()"]'); if (b) b.disabled = !(S.cap.asistentes.length && S.cap.temas.length); }
+window.capIrFirmas = function(){
+  const x = S.cap, err = H.validarCapDigital(x, hoyIso());
+  if (err.length) { x.errores = err; pintarCapacitar(); window.scrollTo(0, 0); return; }
+  try { localStorage.setItem('hse-relator-' + S.usuario.uid, JSON.stringify(x.relator)); } catch(e) {}
+  x.tituloSesion = H.tituloCap(x, S.capTipos); x.paso = 'firmas'; x.idx = 0; pintarCapacitar(); window.scrollTo(0, 0);
+};
+window.capVolverForm = function(){ S.cap.paso = 'form'; pintarCapacitar(); };
+// Firma con el dedo (pad simple, guarda dataURL)
+function padFirma(id, previa){
+  const c = $(id), dpr = window.devicePixelRatio || 1, r = c.getBoundingClientRect();
+  c.width = Math.max(1, Math.round(r.width * dpr)); c.height = Math.max(1, Math.round(r.height * dpr));
+  const ctx = c.getContext('2d'); const st = { vacia: true };
+  if (!ctx) return st;
+  ctx.scale(dpr, dpr); ctx.lineWidth = 2.4; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#111';
+  if (previa) { const im = new Image(); im.onload = () => ctx.drawImage(im, 0, 0, r.width, r.height); im.src = previa; st.vacia = false; }
+  let on = false, u = null; const pos = e => { const b = c.getBoundingClientRect(); return { x: e.clientX - b.left, y: e.clientY - b.top }; };
+  c.onpointerdown = e => { on = true; u = pos(e); c.setPointerCapture && c.setPointerCapture(e.pointerId); ctx.beginPath(); ctx.arc(u.x, u.y, 1.1, 0, Math.PI * 2); ctx.fill(); st.vacia = false; e.preventDefault(); };
+  c.onpointermove = e => { if (!on) return; const p = pos(e); ctx.beginPath(); ctx.moveTo(u.x, u.y); ctx.lineTo(p.x, p.y); ctx.stroke(); u = p; e.preventDefault(); };
+  c.onpointerup = c.onpointercancel = () => { on = false; };
+  st.borrar = () => { ctx.clearRect(0, 0, c.width, c.height); st.vacia = true; };
+  return st;
+}
+function pintarCapFirma(error){
+  const x = S.cap, act = activosPorId(), id = x.asistentes[x.idx], t = act[id];
+  if (!t) { x.asistentes.splice(x.idx, 1); return x.idx < x.asistentes.length ? pintarCapFirma() : (x.paso = 'cierre', pintarCapacitar()); }
+  $('vista').innerHTML = H.renderCapFirma(x, t, x.idx, x.asistentes.length, error);
+  S.capPad = padFirma('firma-cap', x.firmas[id]);
+}
+window.capBorrarFirma = () => { S.capPad.borrar && S.capPad.borrar(); delete S.cap.firmas[S.cap.asistentes[S.cap.idx]]; };
+window.capSiguienteFirma = function(){
+  const x = S.cap, id = x.asistentes[x.idx];
+  if (S.capPad.vacia) return pintarCapFirma('Falta la firma de este trabajador. Si no asistió, toca "No asistió".');
+  x.firmas[id] = $('firma-cap').toDataURL('image/png');
+  x.idx++;
+  if (x.idx >= x.asistentes.length) { x.paso = 'cierre'; pintarCapacitar(); } else pintarCapFirma();
+  window.scrollTo(0, 0);
+};
+window.capFirmaAnterior = function(){ const x = S.cap; if (!S.capPad.vacia) x.firmas[x.asistentes[x.idx]] = $('firma-cap').toDataURL('image/png'); x.idx = Math.max(0, x.idx - 1); pintarCapFirma(); };
+window.capNoAsistio = function(){
+  const x = S.cap, t = activosPorId()[x.asistentes[x.idx]];
+  if (!confirm('¿Quitar a ' + (t ? t.nombre : 'este trabajador') + ' de la capacitación?')) return;
+  delete x.firmas[x.asistentes[x.idx]]; x.asistentes.splice(x.idx, 1);
+  if (!x.asistentes.length) { x.paso = 'form'; x.errores = ['No quedan asistentes.']; return pintarCapacitar(); }
+  if (x.idx >= x.asistentes.length) { x.paso = 'cierre'; return pintarCapacitar(); }
+  pintarCapFirma();
+};
+function pintarCapCierre(){
+  const x = S.cap;
+  $('vista').innerHTML = H.renderCapCierre(x, x.asistentes.length, x.errores, x.gpsTxt); x.errores = [];
+  S.capPadRel = padFirma('firma-rel', x.firmaRel);
+  if (x.fotoUrl) { const im = $('ca-foto-prev'); im.src = x.fotoUrl; im.style.display = 'block'; }
+  $('ca-foto').onchange = async e => {
+    const f = e.target.files && e.target.files[0]; if (!f) return;
+    try { x.foto = await comprimirFoto(f); if (x.fotoUrl) URL.revokeObjectURL(x.fotoUrl); x.fotoUrl = URL.createObjectURL(x.foto); const im = $('ca-foto-prev'); im.src = x.fotoUrl; im.style.display = 'block'; }
+    catch(err) { alert('No se pudo leer la foto. Intenta de nuevo.'); }
+  };
+}
+window.capBorrarFirmaRel = () => { S.capPadRel.borrar && S.capPadRel.borrar(); S.cap.firmaRel = null; };
+window.capVolverFirmas = function(){ const x = S.cap; if (!S.capPadRel.vacia) x.firmaRel = $('firma-rel').toDataURL('image/png'); x.paso = 'firmas'; x.idx = x.asistentes.length - 1; pintarCapacitar(); };
+const dataUrlABlob = async u => { const [cab, b64] = String(u).split(','); const bin = atob(b64 || ''); const a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new Blob([a], { type: (/data:([^;]+)/.exec(cab) || [])[1] || 'image/png' }); };
+window.capConfirmar = async function(){
+  const x = S.cap, act = activosPorId();
+  if (S.capPadRel.vacia) { x.errores = ['Falta la firma del relator.']; return pintarCapCierre(); }
+  x.firmaRel = $('firma-rel').toDataURL('image/png');
+  const btn = $('ca-confirmar'); btn.disabled = true;
+  try {
+    btn.textContent = 'Obteniendo ubicación…';
+    const g = await obtenerGps();
+    x.gpsTxt = g.gps ? 'Ubicación: ' + g.gps.lat + ', ' + g.gps.lng + ' (± ' + g.gps.precision + ' m)' : 'Sin ubicación: ' + g.error;
+    btn.textContent = 'Preparando hojas…';
+    const horaTermino = x.fecha === hoyIso() ? ahoraHora() : (() => { const h = x.horaInicio ? H.horasEntre('00:00', x.horaInicio) : null; if (h == null) return ''; const m = Math.round((h + (+x.horas)) * 60); return m < 1440 ? String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0') : ''; })();
+    const sesion = 'C' + doc(collection(db, 'hse_cap_registros')).id;
+    const base = 'hse/entregas/' + sesion + '/';
+    const firmaRelBlob = await dataUrlABlob(x.firmaRel);
+    const fotoUrl = x.foto ? await dataUrlDe(x.foto) : null;
+    const pkg = { id: sesion, tipo: 'cap', uid: S.usuario.uid, enCola: false, guardadaEn: Date.now(), registros: [],
+      blobs: { firmaRel: firmaRelBlob, foto: x.foto || null, firmas: {}, pdfs: {} },
+      rutas: { firmaRel: base + 'firma_relator.png', foto: x.foto ? base + 'foto_grupo.jpg' : null } };
+    for (const tid of x.asistentes) {
+      const t = act[tid]; if (!t) continue;
+      const k = H.limpiarRut(t.rut || t.id).replace(/[^0-9Kk]/g, '');
+      const firmaBlob = await dataUrlABlob(x.firmas[tid]);
+      const archivos = { firmaTrabajador: base + 'firma_' + k + '.png', firmaRelator: pkg.rutas.firmaRel, foto: pkg.rutas.foto, comprobante: base + 'comprobante_' + k + '.pdf' };
+      const hex = await sha256Hex([JSON.stringify({ sesion, rut: t.id, fecha: x.fecha, ini: x.horaInicio, fin: horaTermino, temas: x.temas, relator: x.relator, gps: g.gps || null }), firmaBlob, firmaRelBlob]);
+      const datos = H.armarRegistroCap(t, x, S.capTipos, S.usuario, sesion, archivos, g.gps, g.error, horaTermino, H.formatoCodigo(hex), hex);
+      let pdf = null;
+      try { if (window.jspdf && window.jspdf.jsPDF) pdf = H.generarPdfCapacitacion(window.jspdf.jsPDF, datos, { firmaTrabajador: x.firmas[tid], firmaRelator: x.firmaRel, foto: fotoUrl }).output('blob'); } catch(e) { console.error(e); }
+      pkg.registros.push({ id: sesion + '-' + k, datos }); pkg.blobs.firmas[k] = firmaBlob; if (pdf) pkg.blobs.pdfs[k] = pdf;
+    }
+    await colaGuardar(pkg);   // primero en el teléfono: si falla la señal, no se pierden las firmas
+    let enviada = false;
+    if (navigator.onLine) { btn.textContent = 'Enviando…'; try { await enviarPaquete(pkg); await colaBorrar(pkg.id); enviada = true; } catch(e) { console.error(e); } }
+    if (!enviada) { pkg.enCola = true; await colaGuardar(pkg); }
+    pkg.registros.forEach(r => { S.capRegistros.push({ id: r.id, ...r.datos }); if (pkg.blobs.pdfs[r.id.split('-').pop()]) S.pdfRecientes[r.id] = pkg.blobs.pdfs[r.id.split('-').pop()]; });
+    S.cap = null; await refrescarCola();
+    $('vista').innerHTML = '<div class="card" style="padding:18px;text-align:center"><div style="font-size:42px">' + (enviada ? '✅' : '📲') + '</div>' +
+      '<div style="font-size:18px;font-weight:700;margin:6px 0">' + (enviada ? 'Capacitación registrada' : 'Capacitación guardada en el teléfono') + '</div>' +
+      '<div class="muted">' + H.esc(x.tituloSesion) + ' · ' + pkg.registros.length + (pkg.registros.length === 1 ? ' asistente' : ' asistentes') + '</div>' +
+      (enviada ? '' : '<div class="msg warn" style="margin-top:10px">No hay señal. Se enviará sola cuando vuelva la conexión. No borres los datos del navegador mientras tanto.</div>') +
+      '<div class="muted" style="margin-top:8px">' + H.esc(x.gpsTxt) + '</div></div>' +
+      '<div class="sec">Hoja de cada asistente (PDF)</div><div class="card">' + pkg.registros.map(r => '<div class="row"><span class="main"><span class="n">' + H.esc(r.datos.trabajadorNombre) + '</span><span class="d">Código ' + H.esc(r.datos.codigoVerificacion) + '</span></span>' +
+        (S.pdfRecientes[r.id] ? '<button class="btn2" onclick="verHojaCap(\'' + r.id + '\')">⬇ PDF</button>' : '') + '</div>').join('') + '</div>' +
+      '<button class="btn full" style="margin-top:14px" onclick="mostrarTab(\'capacitar\')">Registrar otra capacitación</button>';
+    window.scrollTo(0, 0);
+  } catch(e) {
+    console.error(e); x.errores = ['No se pudo registrar (' + (e.code || e.message || e) + '). Intenta de nuevo.']; pintarCapCierre(); window.scrollTo(0, 0);
+  }
+};
+window.verHojaCap = function(id){
+  const b = S.pdfRecientes[id], r = S.capRegistros.find(z => z.id === id); if (!b || !r) return;
+  const ap = H.normalizar(String(r.trabajadorNombre || '').split(' ')[0]).replace(/[^A-Z0-9]/g, '') || 'TRABAJADOR';
+  descargarBlob(b, (r.plantilla ? r.plantilla.replace(/\s+/g, '-') : 'Capacitacion') + '_' + ap + '_' + String(r.fecha).replace(/-/g, '') + '_' + r.codigoVerificacion + '.pdf');
+};
+async function enviarPaqueteCap(p){
+  const subir = async (ruta, blob, tipo) => { if (!ruta || !blob) return; if (await existeArchivo(ruta)) return; await uploadBytes(sRef(storage, ruta), blob, { contentType: tipo }); };
+  await subir(p.rutas.firmaRel, p.blobs.firmaRel, 'image/png');
+  await subir(p.rutas.foto, p.blobs.foto, 'image/jpeg');
+  for (const r of p.registros) {
+    const k = r.id.split('-').pop();
+    await subir(r.datos.archivos.firmaTrabajador, p.blobs.firmas[k], 'image/png');
+    if (p.blobs.pdfs[k]) await subir(r.datos.archivos.comprobante, p.blobs.pdfs[k], 'application/pdf');
+    const ref = doc(db, 'hse_cap_registros', r.id);
+    const ya = await getDoc(ref).then(s => s.exists()).catch(() => false);
+    if (!ya) await setDoc(ref, { ...r.datos, archivos: p.blobs.pdfs[k] ? r.datos.archivos : { ...r.datos.archivos, comprobante: null }, creadoEn: serverTimestamp(), enviadaDesdeCola: !!p.enCola });
+  }
+  return { fallos: [] };
+}
 
 function pintarSolicitudes(){
   let l = S.solicitudes.slice();
