@@ -118,6 +118,13 @@ table.hist tr.anul td{background:#fdf3f2;color:#7a4a47}
 table.hist td.num,table.hist th.num{text-align:right}
 table.hist .acc button{white-space:nowrap}
 table.hist .rut{white-space:nowrap}
+table.hist tr.tr-trab td{vertical-align:middle}
+.resum{display:flex;gap:6px;flex-wrap:wrap}
+tr.det td{background:#fafbf9;padding:12px 14px 14px}
+.det-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 18px}
+.det-it{display:flex;gap:8px;align-items:flex-start;font-size:12.5px}
+.det-it .chip{flex-shrink:0}
+@media (max-width:1100px){ .det-grid{grid-template-columns:repeat(2,minmax(0,1fr))} }
 .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
 .kpi{padding:14px}
 .kpi .v{font-size:26px;font-weight:700;margin-top:4px}
@@ -1240,6 +1247,8 @@ table.hist .rut{white-space:nowrap}
 
   // ================= Trabajadores: consulta por EPP / cargo y certificado EPP =================
   const FILTROS_TRAB = [['todos', 'Todos los estados'], ['pendientes', 'Pendientes (vencido o sin entrega)'], ['vencido', 'Vencidos'], ['falta', 'Nunca entregados'], ['por_vencer', 'Por vencer'], ['vigente', 'Vigentes']];
+  const ETQ_UNO = { falta: 'sin entrega', vencido: 'vencido', por_vencer: 'por vencer', vigente: 'vigente' };
+  const ETQ_PLURAL = { falta: 'sin entrega', vencido: 'vencidos', por_vencer: 'por vencer', vigente: 'vigentes' };
   const ETQ_ESTADO = { falta: 'No entregado', vencido: 'Vencido', por_vencer: 'Por vencer', vigente: 'Vigente' };
   const calzaEstado = (st, f) => !f || f === 'todos' || (f === 'pendientes' ? (st === 'vencido' || st === 'falta') : st === f);
   function cargosDeDotacion(dotacion){
@@ -1273,7 +1282,7 @@ table.hist .rut{white-space:nowrap}
     return f;
   }
   const MAX_FILAS_TRAB = 200;
-  function renderConsultaTrabajadores(res, f, centros, cargos, catalogo){
+  function renderConsultaTrabajadores(res, f, centros, cargos, catalogo, abiertos){
     const eppOpts = catalogo.filter(e => e.activo !== false).slice().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
     const nItems = res.reduce((n, r) => n + r.items.length, 0);
     let h = '<div class="filtros f5"><input class="input" id="t-texto" placeholder="Buscar trabajador o RUT" value="' + esc(f.texto || '') + '">' +
@@ -1288,14 +1297,22 @@ table.hist .rut{white-space:nowrap}
     if (!res.length) return h + '<div class="card" style="padding:18px"><div class="muted">Ningún trabajador cumple estos filtros.</div></div>';
     h += '<div class="card scroll"><table class="hist"><thead><tr><th>Trabajador</th><th>Centro</th><th>Cargo</th><th>EPP</th><th></th></tr></thead><tbody>' +
       res.slice(0, MAX_FILAS_TRAB).map(r => {
-        const rut = r.t.rut || r.t.id, rs = r.fe.resumen;
-        const eppTxt = r.items.length ? r.items.map(it => '<div><span class="chip c-' + it.st.estado + '">' + ETQ_ESTADO[it.st.estado] + '</span> ' + esc(it.nombre) +
-          ' <span class="muted">· ' + esc(it.ultima ? 'entregado ' + H.fmtFecha(H.parseFecha(it.ultima)) + (it.st.vence ? ', vence ' + H.fmtFecha(it.st.vence) : '') : 'sin entrega') + '</span></div>').join('')
-          : '<span class="muted">Sin EPP en la matriz para su cargo</span>';
-        return '<tr><td><strong>' + esc(r.t.nombre) + '</strong><div class="muted rut">' + esc(H.formatRut(rut)) + '</div>' +
-          '<div class="muted">' + rs.vigente + ' vigentes · ' + rs.por_vencer + ' por vencer · ' + (rs.vencido + rs.falta) + ' pendientes</div></td>' +
-          '<td>' + esc(r.t.centro || '') + '</td><td>' + esc(H.cargosDe(r.t).join(' + ')) + '</td><td>' + eppTxt + '</td>' +
-          '<td><div class="acc" style="flex-wrap:nowrap"><button data-rut="' + esc(rut) + '" onclick="certificadoTrabajador(this.dataset.rut)"' + (r.fe.lista.length ? '' : ' disabled') + '>⬇ Certificado</button></div></td></tr>';
+        const rut = r.t.rut || r.t.id, abierto = !!(abiertos && abiertos[rut]);
+        const fechaIt = it => it.ultima ? 'entregado ' + H.fmtFecha(H.parseFecha(it.ultima)) + (it.st.vence ? ' · vence ' + H.fmtFecha(it.st.vence) : '') : 'sin entrega';
+        let resumen;
+        if (!r.items.length) resumen = '<span class="muted">Sin EPP en la matriz para su cargo</span>';
+        else if (r.items.length === 1) { const it = r.items[0]; resumen = '<span class="chip c-' + it.st.estado + '">' + ETQ_ESTADO[it.st.estado] + '</span> ' + esc(it.nombre) + ' <span class="muted">· ' + esc(fechaIt(it)) + '</span>'; }
+        else {
+          const c = { vencido: 0, falta: 0, por_vencer: 0, vigente: 0 }; r.items.forEach(it => c[it.st.estado]++);
+          resumen = '<div class="resum">' + ['vencido', 'falta', 'por_vencer', 'vigente'].filter(k => c[k]).map(k => '<span class="chip c-' + k + '">' + c[k] + ' ' + (c[k] === 1 ? ETQ_UNO[k] : ETQ_PLURAL[k]) + '</span>').join('') + '</div>';
+        }
+        const detalle = r.items.length > 1 ? '<tr class="det' + (abierto ? '' : ' hidden') + '" data-det="' + esc(rut) + '"><td colspan="5"><div class="det-grid">' +
+          r.items.map(it => '<div class="det-it"><span class="chip c-' + it.st.estado + '">' + ETQ_ESTADO[it.st.estado] + '</span><div><div>' + esc(it.nombre) + '</div><div class="muted">' + esc(fechaIt(it)) + (it.codigoUltima ? ' · ' + esc(it.codigoUltima) : '') + '</div></div></div>').join('') + '</div></td></tr>' : '';
+        return '<tr class="tr-trab"><td><strong>' + esc(r.t.nombre) + '</strong><div class="muted rut">' + esc(H.formatRut(rut)) + '</div></td>' +
+          '<td>' + esc(r.t.centro || '') + '</td><td>' + esc(H.cargosDe(r.t).join(' + ')) + '</td><td>' + resumen + '</td>' +
+          '<td><div class="acc" style="flex-wrap:nowrap;justify-content:flex-end">' +
+          (r.items.length > 1 ? '<button class="btn-det" data-rut="' + esc(rut) + '" onclick="verDetalleTrab(this.dataset.rut)">' + (abierto ? 'Ocultar ▴' : 'Ver detalle (' + r.items.length + ') ▾') + '</button>' : '') +
+          '<button data-rut="' + esc(rut) + '" onclick="certificadoTrabajador(this.dataset.rut)"' + (r.fe.lista.length ? '' : ' disabled') + '>⬇ Certificado</button></div></td></tr>' + detalle;
       }).join('') + '</tbody></table></div>';
     return h;
   }
@@ -1424,7 +1441,7 @@ const db = initializeFirestore(app, { localCache: persistentLocalCache() });
 const storage = getStorage(app);
 const H = window.HSE, P = window.PORTAL;
 
-const S = { usuario: null, dotacion: [], catalogo: [], solicitudes: [], entregasPorRut: {}, tab: 'revisar', texto: '', centro: '', aviso: '', fichas: {}, trab: { texto: '', centro: '', cargo: '', eppId: '', estado: 'todos' }, hist: { texto: '', centro: '', desde: '', hasta: '', estado: 'todas' }, indCentro: '' };
+const S = { usuario: null, dotacion: [], catalogo: [], solicitudes: [], entregasPorRut: {}, tab: 'revisar', texto: '', centro: '', aviso: '', fichas: {}, trabAbiertos: {}, trab: { texto: '', centro: '', cargo: '', eppId: '', estado: 'todos' }, hist: { texto: '', centro: '', desde: '', hasta: '', estado: 'todas' }, indCentro: '' };
 const $ = id => document.getElementById(id);
 const hoyIso = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); };
 const ahoraIso = () => { const d = new Date(); return hoyIso() + 'T' + String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'); };
@@ -1629,11 +1646,18 @@ window.anularEntrega = async function(id){
 function resultadoTrab(){ return P.consultaTrabajadores(S.dotacion, S.catalogo, S.fichas, S.entregasPorRut, hoyIso(), S.trab); }
 function pintarTrabajadores(){
   const activos = S.dotacion.filter(H.esActivo);
-  $('vista').innerHTML = (S.aviso || '') + P.renderConsultaTrabajadores(resultadoTrab(), S.trab, centrosDe(activos), P.cargosDeDotacion(activos), S.catalogo);
+  $('vista').innerHTML = (S.aviso || '') + P.renderConsultaTrabajadores(resultadoTrab(), S.trab, centrosDe(activos), P.cargosDeDotacion(activos), S.catalogo, S.trabAbiertos);
   S.aviso = '';
   $('t-texto').oninput = e => { S.trab.texto = e.target.value; const pos = e.target.selectionStart; pintarTrabajadores(); const n = $('t-texto'); n.focus(); n.setSelectionRange(pos, pos); };
   [['t-centro', 'centro'], ['t-cargo', 'cargo'], ['t-epp', 'eppId'], ['t-estado', 'estado']].forEach(([id, k]) => { $(id).onchange = e => { S.trab[k] = e.target.value; pintarTrabajadores(); }; });
 }
+window.verDetalleTrab = function(rut){
+  S.trabAbiertos = S.trabAbiertos || {};
+  const abierto = !S.trabAbiertos[rut]; if (abierto) S.trabAbiertos[rut] = true; else delete S.trabAbiertos[rut];
+  const fila = document.querySelector('tr[data-det="' + String(rut).replace(/"/g, '') + '"]'), btn = document.querySelector('.btn-det[data-rut="' + String(rut).replace(/"/g, '') + '"]');
+  if (fila) fila.classList.toggle('hidden', !abierto);
+  if (btn) btn.textContent = abierto ? 'Ocultar ▴' : 'Ver detalle (' + fila.querySelectorAll('.det-it').length + ') ▾';
+};
 window.limpiarFiltrosTrab = function(){ S.trab = { texto: '', centro: '', cargo: '', eppId: '', estado: 'todos' }; pintarTrabajadores(); };
 function bajarCertificados(lista, nombre){
   if (!window.jspdf || !window.jspdf.jsPDF) { aviso('err', 'No cargó el generador de PDF. Revisa la conexión y recarga la página.'); return pintarTrabajadores(); }
