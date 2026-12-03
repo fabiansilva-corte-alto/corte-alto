@@ -1,0 +1,967 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="theme-color" content="#1b5e20">
+<link rel="manifest" href="manifest.json">
+<title>Entrega de Turno · Corte Alto</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:#eef2ee;color:#1d2a1f;font-size:15px}
+header{background:linear-gradient(135deg,#1b5e20,#2e7d32);color:#fff;padding:12px 14px 10px;position:sticky;top:0;z-index:20}
+.hrow{display:flex;align-items:center;gap:10px}
+.hrow img{width:38px;height:38px;border-radius:8px;background:#fff;object-fit:contain}
+.hrow h1{font-size:18px;margin:0;flex:1}
+.back{color:#fff;text-decoration:none;font-size:14px;border:1px solid rgba(255,255,255,.5);border-radius:8px;padding:5px 9px}
+#net{font-size:12px;margin-top:6px;opacity:.95}
+.tabs{display:flex;background:#fff;position:sticky;top:76px;z-index:19;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.tabs button{flex:1;border:0;background:none;padding:12px 4px;font-size:14px;font-weight:600;color:#667;border-bottom:3px solid transparent}
+.tabs button.on{color:#1b5e20;border-bottom-color:#1b5e20}
+main{max-width:720px;margin:0 auto;padding:12px 12px 90px}
+.box{background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.box h2{font-size:16px;margin:0 0 10px;color:#1b5e20;display:flex;align-items:center;gap:8px}
+.box h2 small{font-weight:400;color:#778;font-size:12px}
+label.l{display:block;font-size:12px;color:#556;margin:8px 0 3px;font-weight:600}
+input,select,textarea{width:100%;font-size:15px;padding:9px 10px;border:1px solid #c9d3c9;border-radius:9px;background:#fff;font-family:inherit;color:inherit}
+textarea{min-height:60px;resize:vertical}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg button{flex:1;min-width:60px;border:1px solid #c9d3c9;background:#f7f9f7;border-radius:9px;padding:8px 6px;font-size:14px;font-weight:600;color:#445}
+.seg button.on[data-v="SI"],.seg button.on[data-v="OPERATIVO"],.seg button.on[data-v="1"]{background:#2e7d32;color:#fff;border-color:#2e7d32}
+.seg button.on[data-v="NO"],.seg button.on[data-v="NO OPERATIVO"]{background:#c62828;color:#fff;border-color:#c62828}
+.seg button.on[data-v="CAMBIO"],.seg button.on[data-v="PARCIAL"],.seg button.on[data-v="EN REVISION"],.seg button.on[data-v="2"]{background:#ef6c00;color:#fff;border-color:#ef6c00}
+.seg button.on{background:#37474f;color:#fff;border-color:#37474f}
+[id$="-tlinea"] .seg button{flex:1 1 30%;font-size:13px}
+#ck-tarjas .seg button,#ck-agua .seg button{flex:1 1 45%;font-size:13px}
+.ck{border-bottom:1px solid #edf0ed;padding:10px 0}
+.ck:last-child{border-bottom:0}
+.ck .t{font-weight:600;font-size:15px}
+.ck .s{font-size:12px;color:#778;margin:2px 0 6px}
+.chips{display:flex;gap:5px;flex-wrap:wrap;margin-top:5px}
+.chip{border:1px dashed #9fb39f;background:#f3f8f3;color:#2e5e32;border-radius:14px;padding:4px 9px;font-size:12px}
+.err{background:#ffe4ec!important;border-color:#e91e63!important}
+.seg.err{border-radius:10px;outline:2px solid #e91e63;outline-offset:2px;background:#ffe4ec}
+.eq{border:1px solid #cfdccf;border-radius:14px;padding:12px;margin-bottom:12px;background:#fbfdfb}
+.eqh{display:flex;align-items:center;gap:8px}
+.eqh .n{font-weight:700;font-size:16px;color:#1b5e20}
+.tag{font-size:11px;background:#e8f0e8;color:#2e5e32;border-radius:8px;padding:2px 7px;font-weight:600}
+.del{margin-left:auto;border:0;background:#fdecec;color:#c62828;border-radius:9px;padding:6px 10px;font-size:16px}
+.rec{background:#fff8e1;border:1px solid #ffe08a;border-radius:10px;padding:9px;margin:10px 0;font-size:13px}
+.rec b{color:#7a5a00}
+.sub{font-size:12px;font-weight:700;color:#2e7d32;margin:12px 0 2px;text-transform:uppercase;letter-spacing:.3px}
+.paso{display:grid;grid-template-columns:24px 1fr 84px 34px;gap:6px;align-items:center;margin-top:6px}
+.paso select{font-size:14px;padding:9px 4px}
+.paso .num{font-weight:700;color:#2e7d32;text-align:center}
+.paso button{border:0;background:#f2f2f2;border-radius:8px;height:38px;font-size:15px}
+.btn{border:0;border-radius:11px;padding:11px 14px;font-size:15px;font-weight:700;background:#e8f0e8;color:#1b5e20}
+.btn.main{background:#1b5e20;color:#fff;width:100%;padding:14px;font-size:16px}
+.btn.sm{padding:7px 10px;font-size:13px}
+.btn.red{background:#fdecec;color:#c62828}
+.fotos{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;align-items:center}
+.fotos .ph{position:relative}
+.fotos img{width:64px;height:64px;object-fit:cover;border-radius:8px;border:1px solid #ccc}
+.fotos .ph button{position:absolute;top:-6px;right:-6px;border:0;background:#c62828;color:#fff;border-radius:50%;width:20px;height:20px;font-size:12px;line-height:20px;padding:0}
+.banner{background:#e3f2fd;border:1px solid #90caf9;color:#0d47a1;border-radius:10px;padding:9px 11px;font-size:13px;margin-bottom:10px}
+.banner.w{background:#fff3e0;border-color:#ffb74d;color:#8a4b00}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#263238;color:#fff;padding:11px 16px;border-radius:12px;font-size:14px;z-index:99;max-width:92%;text-align:center;display:none}
+.ovl{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:50;display:none;align-items:flex-end;justify-content:center}
+.ovl.on{display:flex}
+.sheet{background:#fff;width:100%;max-width:720px;max-height:88vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px}
+.sheet h3{margin:0 0 10px;color:#1b5e20}
+.opt{display:block;width:100%;text-align:left;border:1px solid #dde5dd;background:#fff;border-radius:10px;padding:11px;margin:5px 0;font-size:15px}
+.grp{font-size:12px;font-weight:700;color:#778;margin:10px 0 2px}
+.hist{border:1px solid #dde5dd;border-radius:12px;padding:10px 12px;margin-bottom:8px;background:#fff}
+.hist .r1{display:flex;justify-content:space-between;font-weight:700}
+.hist .r2{font-size:13px;color:#556;margin-top:3px}
+.st{font-size:11px;border-radius:8px;padding:2px 7px;font-weight:700}
+.st.ok{background:#e8f5e9;color:#2e7d32}.st.pend{background:#fff3e0;color:#ef6c00}
+.det .eqd{border-top:1px solid #e6ebe6;padding:9px 0}
+.det .eqd b{color:#1b5e20}
+.det .ln{font-size:14px;margin:2px 0}
+.det .mut{color:#778;font-size:13px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <div class="hrow">
+    <img src="logo.png" alt="" onerror="this.style.display='none'">
+    <h1>Entrega de Turno</h1>
+    <a class="back" href="index.html">← Volver</a>
+  </div>
+  <div id="net">● En línea</div>
+</header>
+<div class="tabs">
+  <button data-tab="entregar" class="on">📤 Entregar</button>
+  <button data-tab="recibir">📥 Recibir</button>
+  <button data-tab="historial">📁 Historial</button>
+</div>
+
+<main>
+  <!-- ENTREGAR -->
+  <section id="tab-entregar">
+    <div id="draftBanner"></div>
+    <div id="formArea"></div>
+    <div id="doneArea" class="hidden"></div>
+  </section>
+
+  <!-- RECIBIR -->
+  <section id="tab-recibir" class="hidden">
+    <div class="box">
+      <h2>📥 Recibir turno</h2>
+      <label class="l">Línea</label>
+      <select id="recLinea"></select>
+    </div>
+    <div id="recArea"></div>
+  </section>
+
+  <!-- HISTORIAL -->
+  <section id="tab-historial" class="hidden">
+    <div class="box">
+      <input id="histQ" placeholder="🔍 Buscar por fecha, fundo, línea o jefe">
+    </div>
+    <div id="histArea"></div>
+  </section>
+</main>
+
+<div class="ovl" id="ovl"><div class="sheet" id="sheet"></div></div>
+<div class="toast" id="toast"></div>
+<input type="file" id="fotoInput" accept="image/*" class="hidden">
+
+<script>
+/* ================= utilidades ================= */
+const $ = s => document.querySelector(s);
+const esc = s => String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hoyISO = () => { const d=new Date(); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,10); };
+const fmtF = iso => iso ? iso.split('-').reverse().join('-') : '';
+const fmtTS = ms => { if(!ms) return ''; const d=new Date(ms); return d.toLocaleDateString('es-CL')+' '+d.toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit'}); };
+const uid = () => Math.random().toString(36).slice(2,9);
+const norm = s => String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().trim();
+function toast(msg, ms){ const t=$('#toast'); t.textContent=msg; t.style.display='block'; clearTimeout(t._h); t._h=setTimeout(()=>t.style.display='none', ms||2600); }
+function getPath(o,p){ return p.split('.').reduce((a,k)=>a==null?a:a[k], o); }
+function setPath(o,p,v){ const ks=p.split('.'); let a=o; for(let i=0;i<ks.length-1;i++){ if(a[ks[i]]==null) a[ks[i]]={}; a=a[ks[i]]; } a[ks[ks.length-1]]=v; }
+function withTimeout(p, ms){ return Promise.race([p, new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')), ms))]); }
+const temporadaIncendio = (iso) => { const m = parseInt((iso||hoyISO()).slice(5,7),10); return m>=9 || m<=4; };
+
+/* ================= Firebase (adaptador) ================= */
+function whenFB(){
+  if(window.FB || window.FB_ERR) return Promise.resolve(window.FB||null);
+  return new Promise(r=>{
+    window.addEventListener('fb-ready',()=>r(window.FB||null),{once:true});
+    setTimeout(()=>r(window.FB||null), 12000);
+  });
+}
+const COL = 'entrega_turno', COL_F = 'entrega_turno_fotos';
+
+/* ================= catálogos ================= */
+const TIPOS_PRINC = ['TORRE','SKIDDER','PROCESADOR','SHOVEL'];
+const ACTIVIDADES = {
+  'TORRE':['Madereo','Instalando línea','Cambio de línea','Remate de línea','Recuperación'],
+  'SKIDDER':['Madereo','Madereo asistido','Madereo mixto','Acercamiento','Acumulando varas'],
+  'PROCESADOR':['Trozado','Trozado en cancha de torre','Trozado en cancha de SK'],
+  'SHOVEL':['Volteo para torre','Volteo para SK','Shoveleo','Apoyo instalación soporte','Remate de volteo'],
+  'VOLTEO MOTOSIERRA':['Volteo','Remate de matas','Perillas a tocones'],
+  'OTRO':[]
+};
+const CARROS = ['WYSSEN','BEREUTER'];
+const EST_LINEA = ['Madereando','Por instalar','Instalando','En remate','Sin línea'];
+const ACCIONES_TORRE = ['Seguir madereando','Cambiar línea','Rematar','Terminar la instalación','Cambiar de cancha'];
+const PERFIL_LBL = {'Madereando':'Perfil en madereo','Por instalar':'Perfil a instalar','Instalando':'Perfil en instalación','En remate':'Perfil en remate'};
+const TARJAS = [['OFICINA','Enviadas a oficina'],['TALLER','Enviadas a taller'],['CARPETA','Carpeta de faena'],['OTRO','Otro lugar']];
+const NOVEDADES = [
+  ['mininco','Mininco / Ingeniero','Visitas, pautas, controles u observaciones'],
+  ['perfileros','Perfileros','Canchas revisadas, perfiles entregados o por pedir'],
+  ['autorizaciones','Autorizaciones especiales','Anclajes, huellas, cruce de ZP — pedidas y su respuesta'],
+  ['zp','Marcaje de ZP','Sectores marcados o pendientes'],
+  ['transporte','Transporte y carguío','Grúas programadas, turno, prioridad de carguío (cancha)'],
+  ['desechos','Ordenamiento de desechos','Pendiente: dónde y por qué'],
+  ['hallazgos','Hallazgos de terreno','Cárcavas, ZP dudosa, rocas, nativo, dificultades'],
+  ['mantencion','Mantención / reparaciones','Fallas pendientes, mecánico, repuestos'],
+  ['libre','Observaciones generales','Todo lo demás que el turno entrante deba saber']
+];
+
+/* ================= estado ================= */
+const S = { cfg:{lineas:[], fundos:[], jefes:[], equipos:[], lineasRaw:[]}, form:null, precargaInfo:'', guardando:false };
+const DRAFT_KEY = 'ca_entrega_turno_draft_v1';
+const CFG_KEY = 'ca_entrega_turno_cfg_v1';
+
+function nuevoForm(){
+  return {
+    fecha: hoyISO(), linea:'', fundo:'', jefeEntrega:'', jefeRecibe:'',
+    checklist:{ libro:{v:'',obs:''}, planos:{v:'',obs:''}, m3:{v:'',obs:''}, tarjas:{v:'',conQuien:'',otro:''}, equipos:{donde:''}, agua:{opcion:'',responsable:''}, incendio:{v:'',obs:''} },
+    equipos:[],
+    novedades:{ esquemas:[], mininco:'', perfileros:'', autorizaciones:'', zp:'', transporte:'', desechos:'', hallazgos:'', mantencion:'', libre:'' },
+    fotosNov:[], origen:null
+  };
+}
+function nuevoEquipo(nombre, tipo){
+  return { uid:uid(), nombre:nombre, tipo:tipo||'OTRO', apoyo:[], recibido:null, cumple:'', motivo:'',
+    ahora:{cancha:'',rodal:'',actividad:'',estado:'',obs:'',dias:''},
+    torre:{perfil:'',carro:'',linea:'',adelantados:''},
+    docMaq:{v:'',falta:''}, pasos:[{cancha:'',actividad:''}], fotos:[] };
+}
+
+/* ================= configuración ================= */
+function nombreDoc(d){ return d.nombre || d.name || d.linea || d.fundo || d.equipo || d._id || ''; }
+async function cargarConfig(){
+  try { const c = JSON.parse(localStorage.getItem(CFG_KEY)||'null'); if(c) S.cfg = c; } catch(e){}
+  const FB = await whenFB();
+  if(!FB) return;
+  try{
+    const [lin, fun, jef, eqs] = await withTimeout(Promise.all([
+      FB.list('config_lineas'), FB.list('config_fundos'), FB.list('config_jefes_faena'), FB.list('config_equipos')
+    ]), 10000);
+    const cfg = {
+      lineasRaw: lin.map(d=>({nombre:nombreDoc(d), fundos: Array.isArray(d.fundos)?d.fundos:(d.fundo?[d.fundo]:[])})),
+      lineas: lin.map(nombreDoc).filter(Boolean).sort(),
+      fundos: fun.map(nombreDoc).filter(Boolean).sort(),
+      jefes: jef.map(nombreDoc).filter(Boolean).sort(),
+      equipos: eqs.map(d=>({nombre:nombreDoc(d), tipo:norm(d.tipo), rol:norm(d.rol), linea:d.linea||'', lineas:Array.isArray(d.lineas)?d.lineas:[]})).filter(e=>e.nombre)
+    };
+    if(cfg.lineas.length){ S.cfg = cfg; localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); }
+  }catch(e){ console.warn('config', e); }
+  if(!S.cfg.lineas.length) S.cfg.lineas = ['T1','T2','T3'];
+}
+function equiposPrincipales(){ return S.cfg.equipos.filter(e=>TIPOS_PRINC.includes(e.tipo) && e.rol!=='APOYO'); }
+function equiposApoyo(){ return S.cfg.equipos.filter(e=>!TIPOS_PRINC.includes(e.tipo) || e.rol==='APOYO'); }
+function fundosDeLinea(l){
+  const r = S.cfg.lineasRaw.find(x=>x.nombre===l);
+  return (r && r.fundos && r.fundos.length) ? r.fundos : S.cfg.fundos;
+}
+
+/* ================= precarga en cascada ================= */
+async function ultimaEntrega(linea){
+  const FB = await whenFB(); if(!FB) return null;
+  const docs = await withTimeout(FB.list(COL,'linea',linea), 10000);
+  if(!docs.length) return null;
+  docs.sort((a,b)=>(b.creadoEn||0)-(a.creadoEn||0));
+  return docs[0];
+}
+function resumenPaso(p){ return [p.cancha?('CH '+p.cancha):'', p.actividad, p.dias?('~'+p.dias+' d'):''].filter(Boolean).join(' · '); }
+
+async function precargar(linea){
+  const f = S.form;
+  S.precargaInfo = '⏳ Buscando equipos de la línea…'; renderForm();
+  let info = '';
+  try{
+    const prev = await ultimaEntrega(linea);
+    if(prev && Array.isArray(prev.equipos) && prev.equipos.length){
+      f.origen = prev._id;
+      if(!f.fundo) f.fundo = prev.fundo||'';
+      if(!f.jefeEntrega && prev.jefeRecibe) f.jefeEntrega = prev.jefeRecibe;
+      f.equipos = prev.equipos.map(pe=>{
+        const e = nuevoEquipo(pe.nombre, pe.tipo);
+        e.apoyo = (pe.apoyo||[]).slice();
+        const pasos = (pe.pasos||[]).filter(p=>p.cancha||p.actividad);
+        e.recibido = { de: prev.jefeEntrega||'', fecha: prev.fecha||'',
+          ahora: [pe.ahora&&pe.ahora.cancha?('CH '+pe.ahora.cancha):'', pe.ahora&&pe.ahora.actividad].filter(Boolean).join(' · '),
+          pasos: pasos.map(resumenPaso) };
+        const p0 = pasos[0] || {};
+        e.ahora.cancha = p0.cancha || (pe.ahora&&pe.ahora.cancha) || '';
+        e.ahora.actividad = p0.actividad || (pe.ahora&&pe.ahora.actividad) || '';
+        e.ahora.rodal = (pe.ahora&&pe.ahora.rodal) || '';
+        if(pe.torre) e.torre = Object.assign({}, e.torre, {perfil:pe.torre.perfil||'', carro:CARROS.includes(pe.torre.carro)?pe.torre.carro:'', adelantados:pe.torre.adelantados||''});
+        if(e.tipo==='TORRE') e.ahora.actividad='';
+        e.pasos = pasos.slice(1).map(p=>({cancha:p.cancha||'',actividad:p.actividad||''}));
+        if(!e.pasos.length) e.pasos=[{cancha:'',actividad:''}];
+        return e;
+      });
+      f.novedades.esquemas = ((prev.novedades&&prev.novedades.esquemas)||[]).map(x=>Object.assign({},x));
+      info = `✅ Precargado desde la entrega de <b>${esc(prev.jefeEntrega||'—')}</b> del ${fmtF(prev.fecha)} (${f.equipos.length} equipos). Marca en cada equipo si se cumplió el plan.`;
+    } else {
+      let lista = equiposPrincipales().filter(e=>e.linea===linea || (e.lineas||[]).includes(linea));
+      if(lista.length){
+        f.equipos = lista.map(e=>nuevoEquipo(e.nombre,e.tipo));
+        info = `📋 Primera entrega de esta línea: equipos cargados desde Configuración (${lista.length}). Quita o agrega los que correspondan.`;
+      } else {
+        const FB = await whenFB();
+        let pj = [];
+        if(FB){ try{ pj = await withTimeout(FB.list('productividad_jefe','linea',linea), 10000); }catch(e){} }
+        pj.sort((a,b)=>String(b.fecha||'').localeCompare(String(a.fecha||'')));
+        const ult = pj[0];
+        const vistos = new Set();
+        const eqs = [];
+        (ult && ult.equipos || []).forEach(x=>{
+          const n = x.equipo || x.nombre || x.eq; if(!n || vistos.has(n)) return; vistos.add(n);
+          eqs.push(nuevoEquipo(n, norm(x.tipo)||((S.cfg.equipos.find(c=>c.nombre===n)||{}).tipo)||'OTRO'));
+        });
+        if(eqs.length){ f.equipos = eqs; info = `📋 Primera entrega de esta línea: equipos tomados del último reporte de Productividad (${fmtF(ult.fecha)}). Quita o agrega los que correspondan.`; }
+        else info = '➕ No se encontraron equipos para esta línea. Agrégalos con el botón "+ Agregar equipo".';
+      }
+    }
+  }catch(e){
+    console.warn(e);
+    info = '⚠️ Sin señal: no se pudo buscar la entrega anterior. Agrega los equipos manualmente.';
+  }
+  S.precargaInfo = info;
+  guardarBorrador(); renderForm();
+}
+
+/* ================= borrador ================= */
+let _dt;
+function guardarBorrador(){
+  clearTimeout(_dt);
+  _dt = setTimeout(()=>{
+    try{
+      const c = JSON.parse(JSON.stringify(S.form));
+      c.fotosNov=[]; c.equipos.forEach(e=>e.fotos=[]);
+      localStorage.setItem(DRAFT_KEY, JSON.stringify({form:c, info:S.precargaInfo, ts:Date.now()}));
+    }catch(e){}
+  }, 400);
+}
+function borrarBorrador(){ clearTimeout(_dt); localStorage.removeItem(DRAFT_KEY); }
+
+/* ================= render: ENTREGAR ================= */
+function seg(path, opciones, val){
+  return `<div class="seg" data-seg="${path}">${opciones.map(([v,t])=>`<button type="button" data-act="seg" data-k="${path}" data-v="${esc(v)}" class="${val===v?'on':''}">${t}</button>`).join('')}</div>`;
+}
+function inp(path, val, ph, type){ return `<input data-k="${path}" value="${esc(val)}" placeholder="${esc(ph||'')}" ${type?`type="${type}" inputmode="decimal"`:''}>`; }
+function chips(path, arr){ return arr.length?`<div class="chips">${arr.map(a=>`<button type="button" class="chip" data-act="chip" data-k="${path}" data-v="${esc(a)}">${esc(a)}</button>`).join('')}</div>`:''; }
+function fotosHTML(arrPath, arr){
+  return `<div class="fotos">${arr.map((src,i)=>`<div class="ph"><img src="${src}"><button type="button" data-act="delFoto" data-k="${arrPath}" data-i="${i}">✕</button></div>`).join('')}
+  ${arr.length<3?`<button type="button" class="btn sm" data-act="addFoto" data-k="${arrPath}">📷 Foto (${arr.length}/3)</button>`:''}</div>`;
+}
+
+function renderForm(){
+  const f = S.form;
+  const ck = f.checklist;
+  const dl = (id, arr) => `<datalist id="${id}">${arr.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`;
+  const SN = [['SI','Sí'],['NO','No']];
+  const SPN = [['SI','Sí'],['PARCIAL','Parcial'],['NO','No']];
+  const obsSPN = (k, phNo) => ck[k].v==='PARCIAL' ? `<label class="l">¿Por qué parcial?</label>${inp('checklist.'+k+'.obs',ck[k].obs,'Explica qué quedó a medias')}` : (ck[k].v==='NO' ? `<label class="l">¿Qué falta?</label>${inp('checklist.'+k+'.obs',ck[k].obs,phNo)}` : '');
+  let h = '';
+
+  // Identificación
+  h += `<div class="box"><h2>🪪 Identificación</h2>
+    <div class="g2">
+      <div><label class="l">Fecha</label><input type="date" data-k="fecha" id="f-fecha" value="${esc(f.fecha)}"></div>
+      <div><label class="l">Línea</label><select data-k="linea" id="f-linea"><option value="">Seleccionar…</option>${S.cfg.lineas.map(l=>`<option ${f.linea===l?'selected':''}>${esc(l)}</option>`).join('')}</select></div>
+    </div>
+    <label class="l">Fundo</label><input list="dlFundos" data-k="fundo" id="f-fundo" value="${esc(f.fundo)}" placeholder="Fundo">
+    <div class="g2">
+      <div><label class="l">Jefe que entrega</label><input list="dlJefes" data-k="jefeEntrega" id="f-jefeEntrega" value="${esc(f.jefeEntrega)}" placeholder="Nombre"></div>
+      <div><label class="l">Jefe que recibe</label><input list="dlJefes" data-k="jefeRecibe" id="f-jefeRecibe" value="${esc(f.jefeRecibe)}" placeholder="Nombre"></div>
+    </div>
+    ${dl('dlFundos', f.linea?fundosDeLinea(f.linea):S.cfg.fundos)}${dl('dlJefes', S.cfg.jefes)}
+  </div>`;
+
+  // Checklist
+  h += `<div class="box"><h2>✅ Checklist <small>lo que queda para el turno entrante</small></h2>
+    <div class="ck" id="ck-libro"><div class="t">Libro de faena al día</div><div class="s">Registros diarios (estrobero líder, charla 5 min) y semanales (lavado de bidones, motosierras)</div>
+      ${seg('checklist.libro.v',SPN,ck.libro.v)}${obsSPN('libro','Ej: falta registro lavado de bidones')}</div>
+    <div class="ck" id="ck-planos"><div class="t">Planos actualizados</div><div class="s">Plano de avance de cosecha y planos de vías de saca de los operadores</div>
+      ${seg('checklist.planos.v',SPN,ck.planos.v)}${obsSPN('planos','Ej: operador SK sin plano nuevo')}</div>
+    <div class="ck" id="ck-m3"><div class="t">M3 y Check List M3 al día</div><div class="s">Si queda algo pendiente, indica con quién se coordinó</div>
+      ${seg('checklist.m3.v',SPN,ck.m3.v)}${obsSPN('m3','Pendiente y con quién se coordinó')}</div>
+    <div class="ck" id="ck-tarjas"><div class="t">Tarjas de asistencia</div><div class="s">¿Dónde quedaron?</div>
+      ${seg('checklist.tarjas.v',TARJAS,ck.tarjas.v)}
+      ${ck.tarjas.v==='OFICINA'?`<label class="l">¿Con quién las envió?</label>${inp('checklist.tarjas.conQuien',ck.tarjas.conQuien,'Nombre')}`:''}
+      ${ck.tarjas.v==='OTRO'?`<label class="l">¿Dónde quedaron?</label>${inp('checklist.tarjas.otro',ck.tarjas.otro,'Lugar')}`:''}</div>
+    <div class="ck" id="ck-equipos"><div class="t">Tablet, radio tetra y radios</div><div class="s">¿Dónde quedaron? (radios cargando)</div>
+      ${inp('checklist.equipos.donde',ck.equipos.donde,'Ej: mochila en pieza jefe de faena')}${chips('checklist.equipos.donde',['Pieza jefe de faena','Mochila','Container comedor'])}</div>
+    <div class="ck" id="ck-agua"><div class="t">Agua potable</div><div class="s">¿Cómo queda el agua para el turno entrante?</div>
+      ${seg('checklist.agua.opcion',[['1','Agua se deja cambiada'],['2','Se bajan y se deben subir llenos']],ck.agua.opcion)}
+      ${ck.agua.opcion==='2'?`<label class="l">¿Quién sube el agua?</label>${inp('checklist.agua.responsable',ck.agua.responsable,'Nombre del responsable')}`:''}</div>
+    ${temporadaIncendio(f.fecha)?`<div class="ck" id="ck-incendio"><div class="t">🔥 ¿Tiene herramientas de incendio?</div><div class="s">2 bombas de espalda, 1 pulasky, 2 McLeod y 1 pala (temporada sep–abr)</div>
+      ${seg('checklist.incendio.v',SN,ck.incendio.v)}${ck.incendio.v==='NO'?`<label class="l">¿Qué falta?</label>${inp('checklist.incendio.obs',ck.incendio.obs,'Ej: falta 1 rastrillo McLeod')}`:''}</div>`:''}
+  </div>`;
+
+  // Plan por equipo
+  h += `<div class="box"><h2>🗺️ Plan por equipo</h2>
+    ${S.precargaInfo?`<div class="banner ${S.precargaInfo.startsWith('⚠')?'w':''}">${S.precargaInfo}</div>`:''}
+    ${!f.linea?'<div class="banner w">Selecciona la línea para cargar los equipos.</div>':''}
+    <div id="eqList">${f.equipos.map((e,i)=>renderEquipo(e,i)).join('')}</div>
+    <button type="button" class="btn" data-act="addEq" style="width:100%">+ Agregar equipo</button>
+  </div>`;
+
+  // Novedades
+  const nv = f.novedades;
+  h += `<div class="box"><h2>📝 Novedades</h2>
+    <div class="sub" style="margin-top:0">Esquemas de trozado (ET) por rodal</div>
+    ${nv.esquemas.map((x,i)=>`<div class="paso" style="grid-template-columns:1fr 1fr 34px"><input data-k="novedades.esquemas.${i}.rodal" value="${esc(x.rodal)}" placeholder="Rodal" inputmode="numeric"><input data-k="novedades.esquemas.${i}.destino" value="${esc(x.destino)}" placeholder="Torre / SK"><button type="button" data-act="delEsq" data-i="${i}">🗑</button></div>`).join('')}
+    <button type="button" class="btn sm" data-act="addEsq" style="margin-top:6px">+ Rodal</button>
+    ${NOVEDADES.map(([k,t,ph])=>`<label class="l">${t}</label><textarea data-k="novedades.${k}" placeholder="${esc(ph)}" rows="2">${esc(nv[k])}</textarea>`).join('')}
+    <label class="l">Fotos generales</label>${fotosHTML('fotosNov', f.fotosNov)}
+  </div>`;
+
+  h += `<button type="button" class="btn main" data-act="guardar" ${S.guardando?'disabled':''}>${S.guardando?'Guardando…':'💾 Guardar y generar imagen'}</button>
+    <button type="button" class="btn red" data-act="limpiar" style="width:100%;margin-top:10px">Descartar y empezar de nuevo</button>`;
+  $('#formArea').innerHTML = h;
+}
+
+function selAccion(path, val){
+  const extra = val && !ACCIONES_TORRE.includes(val) ? [val] : [];
+  return `<select data-k="${path}"><option value="">¿Qué hacer?</option>${ACCIONES_TORRE.concat(extra).map(x=>`<option ${x===val?'selected':''}>${esc(x)}</option>`).join('')}<option value="__otro">Otro…</option></select>`;
+}
+function renderEquipo(e, i){
+  const P = `equipos.${i}`;
+  const t = e.tipo;
+  const esTorre = t==='TORRE';
+  const apoyoOpts = equiposApoyo().filter(a=>!e.apoyo.includes(a.nombre));
+  let h = `<div class="eq" id="eq-${i}">
+    <div class="eqh"><span class="n">${esc(e.nombre)}</span><span class="tag">${esc(t)}</span><button type="button" class="del" data-act="delEq" data-i="${i}" aria-label="Quitar equipo">🗑</button></div>
+    <div class="chips">${e.apoyo.map((a,j)=>`<span class="tag" style="background:#e3f2fd;color:#0d47a1">Apoyo: ${esc(a)} <a data-act="delApoyo" data-i="${i}" data-j="${j}" style="cursor:pointer;margin-left:3px">✕</a></span>`).join('')}
+      <select data-act="addApoyo" data-i="${i}" style="width:auto;padding:4px 8px;font-size:12px;border-style:dashed"><option value="">+ equipo de apoyo</option>${apoyoOpts.map(a=>`<option>${esc(a.nombre)}</option>`).join('')}<option value="__otro">Otro…</option></select></div>`;
+
+  if(e.recibido){
+    h += `<div class="rec" id="${P}-cumple"><b>Plan que recibiste</b> (${esc(e.recibido.de)} · ${fmtF(e.recibido.fecha)})<br>
+      ${e.recibido.ahora?`Estaba: ${esc(e.recibido.ahora)}<br>`:''}
+      ${e.recibido.pasos.length?e.recibido.pasos.map((p,k)=>`${k+1}. ${esc(p)}`).join('<br>'):'<i>Sin pasos informados</i>'}
+      <label class="l">¿Se cumplió el plan?</label>
+      ${seg(P+'.cumple',[['SI','✓ Sí'],['CAMBIO','↻ Cambió'],['NO','✗ No']],e.cumple)}
+      ${(e.cumple==='CAMBIO'||e.cumple==='NO')?`<label class="l">¿Por qué?</label>${inp(P+'.motivo',e.motivo,'Ej: falla de huinche, se saltó perfil 3 por…')}`:''}
+    </div>`;
+  }
+
+  h += `<div class="sub">Ahora (dónde queda)</div>
+    <div id="${P}-estado">${seg(P+'.ahora.estado',[['OPERATIVO','Operativo'],['EN REVISION','En revisión'],['NO OPERATIVO','No operativo']],e.ahora.estado)}</div>
+    ${(e.ahora.estado && e.ahora.estado!=='OPERATIVO')?`<label class="l">Falla / qué tiene</label>${inp(P+'.ahora.obs',e.ahora.obs,'Ej: chapa de puerta, mecánico revisando')}`:''}
+    ${esTorre?`<label class="l">Estado de la línea</label><div id="${P}-tlinea">${seg(P+'.torre.linea',EST_LINEA.map(x=>[x,x]),e.torre.linea)}</div>
+      ${(e.torre.linea && e.torre.linea!=='Sin línea')?`<div class="g2">
+        <div><label class="l">${PERFIL_LBL[e.torre.linea]||'Perfil N°'}</label>${inp(P+'.torre.perfil',e.torre.perfil,'N° perfil')}</div>
+        <div><label class="l">Perfiles adelantados</label>${inp(P+'.torre.adelantados',e.torre.adelantados,'Cantidad','text')}</div></div>`:''}
+      <label class="l">Carro</label><div id="${P}-carro">${seg(P+'.torre.carro',CARROS.map(c=>[c,c.charAt(0)+c.slice(1).toLowerCase()]),e.torre.carro)}</div>`:''}
+    <div class="g3">
+      <div><label class="l">Cancha</label>${inp(P+'.ahora.cancha',e.ahora.cancha,'N°')}</div>
+      <div><label class="l">Rodal</label>${inp(P+'.ahora.rodal',e.ahora.rodal,'Rodal')}</div>
+      <div><label class="l">Días que le quedan</label>${inp(P+'.ahora.dias',e.ahora.dias,'~días','text')}</div>
+    </div>
+    ${esTorre?'':`<label class="l">Qué está haciendo</label>${inp(P+'.ahora.actividad',e.ahora.actividad,'Actividad / sector')}
+    ${chips(P+'.ahora.actividad', ACTIVIDADES[t]||[])}`}`;
+
+  h += `<div class="sub">Después (plan para el turno entrante)</div>
+    <div id="${P}-pasos">${e.pasos.map((p,k)=>`<div class="paso"><span class="num">${k+1}</span>
+      ${esTorre?selAccion(`${P}.pasos.${k}.actividad`,p.actividad):inp(`${P}.pasos.${k}.actividad`,p.actividad,'Qué hacer')}${inp(`${P}.pasos.${k}.cancha`,p.cancha,'Cancha N°')}
+      <button type="button" data-act="delPaso" data-i="${i}" data-j="${k}">🗑</button></div>`).join('')}</div>
+    <button type="button" class="btn sm" data-act="addPaso" data-i="${i}" style="margin-top:6px">+ Paso</button>
+    <div class="sub">Documentación en máquina</div>
+    <div class="s" style="font-size:12px;color:#778;margin-bottom:5px">Perfiles impresos u orden de trabajo, plano vías de saca, cartillas de autocontrol, hojas M3</div>
+    <div id="${P}-doc">${seg(P+'.docMaq.v',[['SI','Completa'],['NO','Falta algo'],['NA','N/A']],e.docMaq.v)}</div>
+    ${e.docMaq.v==='NO'?`<label class="l">¿Qué falta?</label>${inp(P+'.docMaq.falta',e.docMaq.falta,'Ej: hojas M3')}`:''}
+    <div class="sub">Fotos</div>${fotosHTML(P+'.fotos', e.fotos)}
+  </div>`;
+  return h;
+}
+
+/* ================= eventos ENTREGAR ================= */
+function rerenderKeepScroll(){ const y=window.scrollY; renderForm(); window.scrollTo(0,y); }
+
+$('#formArea').addEventListener('input', ev=>{
+  const k = ev.target.dataset.k; if(!k) return;
+  setPath(S.form, k, ev.target.value);
+  ev.target.classList.remove('err');
+  guardarBorrador();
+});
+$('#formArea').addEventListener('change', async ev=>{
+  const el = ev.target;
+  if(el.dataset.act==='addApoyo'){
+    const i=+el.dataset.i; let v=el.value; if(!v) return;
+    if(v==='__otro'){ v = (prompt('Nombre del equipo de apoyo (ej: FALCON-3)')||'').trim().toUpperCase(); }
+    if(v && !S.form.equipos[i].apoyo.includes(v)) S.form.equipos[i].apoyo.push(v);
+    guardarBorrador(); rerenderKeepScroll(); return;
+  }
+  const k = el.dataset.k; if(!k) return;
+  if(el.value==='__otro'){ const v=(prompt('¿Qué debe hacer?')||'').trim(); setPath(S.form,k,v); guardarBorrador(); rerenderKeepScroll(); return; }
+  setPath(S.form, k, el.value);
+  if(k==='linea' && el.value){
+    if(S.form.equipos.length && !confirm('¿Cargar los equipos de la línea '+el.value+'? Se reemplazarán los equipos actuales.')){ guardarBorrador(); return; }
+    S.form.equipos=[]; S.form.origen=null;
+    precargar(el.value);
+  } else if(k==='fecha'){ rerenderKeepScroll(); }
+  guardarBorrador();
+});
+$('#formArea').addEventListener('click', async ev=>{
+  const b = ev.target.closest('[data-act]'); if(!b || b.tagName==='SELECT') return;
+  const a = b.dataset.act, f = S.form;
+  if(a==='seg'){
+    const cur = getPath(f,b.dataset.k);
+    setPath(f, b.dataset.k, cur===b.dataset.v?'':b.dataset.v);
+    guardarBorrador(); rerenderKeepScroll(); return;
+  }
+  if(a==='chip'){ setPath(f,b.dataset.k,b.dataset.v); guardarBorrador(); rerenderKeepScroll(); return; }
+  if(a==='delEq'){ const i=+b.dataset.i; if(confirm('¿Quitar '+f.equipos[i].nombre+' de la entrega?')){ f.equipos.splice(i,1); guardarBorrador(); rerenderKeepScroll(); } return; }
+  if(a==='delApoyo'){ f.equipos[+b.dataset.i].apoyo.splice(+b.dataset.j,1); guardarBorrador(); rerenderKeepScroll(); return; }
+  if(a==='addPaso'){ f.equipos[+b.dataset.i].pasos.push({cancha:'',actividad:''}); guardarBorrador(); rerenderKeepScroll(); return; }
+  if(a==='delPaso'){ const e=f.equipos[+b.dataset.i]; e.pasos.splice(+b.dataset.j,1); if(!e.pasos.length) e.pasos.push({cancha:'',actividad:''}); guardarBorrador(); rerenderKeepScroll(); return; }
+  if(a==='addEsq'){ f.novedades.esquemas.push({rodal:'',destino:''}); guardarBorrador(); rerenderKeepScroll(); return; }
+  if(a==='delEsq'){ f.novedades.esquemas.splice(+b.dataset.i,1); guardarBorrador(); rerenderKeepScroll(); return; }
+  if(a==='addEq'){ abrirAgregarEquipo(); return; }
+  if(a==='addFoto'){ pedirFoto(b.dataset.k); return; }
+  if(a==='delFoto'){ getPath(f,b.dataset.k).splice(+b.dataset.i,1); rerenderKeepScroll(); return; }
+  if(a==='guardar'){ guardar(); return; }
+  if(a==='limpiar'){ if(confirm('¿Descartar toda la entrega en curso?')){ borrarBorrador(); S.form=nuevoForm(); S.precargaInfo=''; $('#draftBanner').innerHTML=''; renderForm(); window.scrollTo(0,0);} return; }
+});
+
+/* agregar equipo */
+function abrirAgregarEquipo(){
+  const ya = new Set(S.form.equipos.map(e=>e.nombre));
+  const lista = equiposPrincipales().filter(e=>!ya.has(e.nombre));
+  let h = '<h3>Agregar equipo</h3>';
+  TIPOS_PRINC.forEach(t=>{
+    const xs = lista.filter(e=>e.tipo===t);
+    if(xs.length) h += `<div class="grp">${t}</div>` + xs.map(e=>`<button class="opt" data-add="${esc(e.nombre)}" data-tipo="${t}">${esc(e.nombre)}</button>`).join('');
+  });
+  h += `<div class="grp">OTROS</div>
+    ${ya.has('VOLTEO MOTOSIERRA')?'':'<button class="opt" data-add="VOLTEO MOTOSIERRA" data-tipo="VOLTEO MOTOSIERRA">🪚 Volteo motosierra</button>'}
+    <button class="opt" data-add="__otro">✏️ Escribir otro equipo…</button>
+    <button class="btn" style="width:100%;margin-top:10px" data-close>Cerrar</button>`;
+  abrirSheet(h, el=>{
+    const b = el.closest('[data-add],[data-close]'); if(!b) return;
+    if(b.hasAttribute('data-close')) return cerrarSheet();
+    let n = b.dataset.add, t = b.dataset.tipo;
+    if(n==='__otro'){
+      n = (prompt('Nombre del equipo (ej: SK635E)')||'').trim().toUpperCase(); if(!n) return;
+      const tt = (prompt('Tipo: TORRE, SKIDDER, PROCESADOR, SHOVEL u OTRO','OTRO')||'OTRO').trim().toUpperCase();
+      t = TIPOS_PRINC.includes(tt)?tt:'OTRO';
+    }
+    S.form.equipos.push(nuevoEquipo(n,t)); cerrarSheet(); guardarBorrador(); rerenderKeepScroll();
+    setTimeout(()=>{ const el=document.getElementById('eq-'+(S.form.equipos.length-1)); el && el.scrollIntoView({behavior:'smooth',block:'start'}); },50);
+  });
+}
+function abrirSheet(html, onClick){ $('#sheet').innerHTML=html; $('#ovl').classList.add('on'); $('#sheet').onclick = ev=>onClick(ev.target); }
+function cerrarSheet(){ $('#ovl').classList.remove('on'); }
+$('#ovl').addEventListener('click', ev=>{ if(ev.target.id==='ovl') cerrarSheet(); });
+
+/* fotos */
+let _fotoDest = null;
+function pedirFoto(path){ _fotoDest = path; $('#fotoInput').value=''; $('#fotoInput').click(); }
+$('#fotoInput').addEventListener('change', async ev=>{
+  const file = ev.target.files[0]; if(!file || !_fotoDest) return;
+  try{ const data = await comprimir(file); getPath(S.form,_fotoDest).push(data); rerenderKeepScroll(); }
+  catch(e){ toast('No se pudo leer la foto'); }
+});
+function comprimir(file){
+  return new Promise((res,rej)=>{
+    const r = new FileReader();
+    r.onload = () => { const img = new Image(); img.onload = () => {
+      const max = 1000, k = Math.min(1, max/Math.max(img.width,img.height));
+      const c = document.createElement('canvas'); c.width=Math.round(img.width*k); c.height=Math.round(img.height*k);
+      c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+      res(c.toDataURL('image/jpeg',0.6)); }; img.onerror=rej; img.src=r.result; };
+    r.onerror = rej; r.readAsDataURL(file);
+  });
+}
+
+/* ================= validación ================= */
+function validar(){
+  const f = S.form, errs = [];
+  const req = (cond, id, sel) => { if(!cond) errs.push({id, sel}); };
+  req(f.fecha,'f-fecha'); req(f.linea,'f-linea'); req(f.fundo.trim(),'f-fundo'); req(f.jefeEntrega.trim(),'f-jefeEntrega');
+  const ck = f.checklist;
+  ['libro','planos','m3'].forEach(k=>{
+    req(ck[k].v, null, `[data-seg="checklist.${k}.v"]`);
+    if(ck[k].v==='NO'||ck[k].v==='PARCIAL') req(ck[k].obs.trim(), null, `[data-k="checklist.${k}.obs"]`);
+  });
+  req(ck.tarjas.v, null, '[data-seg="checklist.tarjas.v"]');
+  if(ck.tarjas.v==='OFICINA') req(ck.tarjas.conQuien.trim(), null, '[data-k="checklist.tarjas.conQuien"]');
+  if(ck.tarjas.v==='OTRO') req(ck.tarjas.otro.trim(), null, '[data-k="checklist.tarjas.otro"]');
+  req(ck.equipos.donde.trim(), null, '[data-k="checklist.equipos.donde"]');
+  req(ck.agua.opcion, null, '[data-seg="checklist.agua.opcion"]');
+  if(ck.agua.opcion==='2') req(ck.agua.responsable.trim(), null, '[data-k="checklist.agua.responsable"]');
+  if(temporadaIncendio(f.fecha)){
+    req(ck.incendio.v, null, '[data-seg="checklist.incendio.v"]');
+    if(ck.incendio.v==='NO') req(ck.incendio.obs.trim(), null, '[data-k="checklist.incendio.obs"]');
+  }
+  if(!f.equipos.length) errs.push({sel:'[data-act="addEq"]', msg:'Agrega al menos un equipo'});
+  f.equipos.forEach((e,i)=>{
+    const P=`equipos.${i}`;
+    if(e.recibido){
+      req(e.cumple, null, `[data-seg="${P}.cumple"]`);
+      if(e.cumple==='CAMBIO'||e.cumple==='NO') req(e.motivo.trim(), null, `[data-k="${P}.motivo"]`);
+    }
+    req(e.ahora.estado, null, `[data-seg="${P}.ahora.estado"]`);
+    if(e.ahora.estado && e.ahora.estado!=='OPERATIVO') req(e.ahora.obs.trim(), null, `[data-k="${P}.ahora.obs"]`);
+    if(e.tipo==='TORRE'){
+      req(e.torre.linea, null, `[data-seg="${P}.torre.linea"]`);
+      if(e.torre.linea && e.torre.linea!=='Sin línea') req(String(e.torre.perfil).trim(), null, `[data-k="${P}.torre.perfil"]`);
+      req(e.torre.carro, null, `[data-seg="${P}.torre.carro"]`);
+      req(String(e.ahora.cancha).trim(), null, `[data-k="${P}.ahora.cancha"]`);
+    } else req(String(e.ahora.cancha).trim() || String(e.ahora.actividad).trim(), null, `[data-k="${P}.ahora.cancha"]`);
+    req(e.pasos.some(p=>String(p.cancha).trim()||String(p.actividad).trim()), null, `[data-k="${P}.pasos.0.actividad"]`);
+    req(e.docMaq.v, null, `[data-seg="${P}.docMaq.v"]`);
+    if(e.docMaq.v==='NO') req(e.docMaq.falta.trim(), null, `[data-k="${P}.docMaq.falta"]`);
+  });
+  return errs;
+}
+function marcarErrores(errs){
+  document.querySelectorAll('.err').forEach(x=>x.classList.remove('err'));
+  let first = null;
+  errs.forEach(e=>{ const el = e.id?document.getElementById(e.id):document.querySelector(e.sel); if(el){ el.classList.add('err'); if(!first) first=el; } });
+  if(first){ first.scrollIntoView({behavior:'smooth', block:'center'}); }
+}
+
+/* ================= guardar ================= */
+function construirDoc(){
+  const f = S.form;
+  const id = 'ET_' + norm(f.linea).replace(/[^A-Z0-9]/g,'') + '_' + f.fecha + '_' + Date.now().toString(36);
+  const clean = s => String(s==null?'':s).trim();
+  const equipos = f.equipos.map(e=>({
+    nombre:e.nombre, tipo:e.tipo, apoyo:e.apoyo.slice(),
+    recibido: e.recibido || null,
+    cumple: e.recibido?e.cumple:'', motivo: e.recibido?clean(e.motivo):'',
+    ahora:{ cancha:clean(e.ahora.cancha), rodal:clean(e.ahora.rodal), actividad:e.tipo==='TORRE'?'':clean(e.ahora.actividad), estado:e.ahora.estado, obs:e.ahora.estado!=='OPERATIVO'?clean(e.ahora.obs):'', dias:clean(e.ahora.dias).replace('.',',') },
+    torre: e.tipo==='TORRE' ? { perfil:e.torre.linea==='Sin línea'?'':clean(e.torre.perfil), carro:e.torre.carro, linea:e.torre.linea, adelantados:clean(e.torre.adelantados) } : null,
+    docMaq:{ v:e.docMaq.v, falta:e.docMaq.v==='NO'?clean(e.docMaq.falta):'' },
+    pasos: e.pasos.filter(p=>clean(p.cancha)||clean(p.actividad)).map(p=>({cancha:clean(p.cancha),actividad:clean(p.actividad)})),
+    nFotos: e.fotos.length
+  }));
+  const nov = Object.assign({}, f.novedades);
+  nov.esquemas = f.novedades.esquemas.filter(x=>clean(x.rodal)).map(x=>({rodal:clean(x.rodal),destino:clean(x.destino)}));
+  NOVEDADES.forEach(([k])=>nov[k]=clean(nov[k]));
+  const ck = JSON.parse(JSON.stringify(f.checklist));
+  if(!temporadaIncendio(f.fecha)) delete ck.incendio;
+  const nFotos = f.fotosNov.length + f.equipos.reduce((s,e)=>s+e.fotos.length,0);
+  return { id, data:{ fecha:f.fecha, linea:f.linea, fundo:clean(f.fundo), jefeEntrega:clean(f.jefeEntrega), jefeRecibe:clean(f.jefeRecibe),
+    checklist:ck, equipos, novedades:nov, nFotos, origen:f.origen||null, recepcion:null, creadoEn:Date.now(), version:1 } };
+}
+
+async function guardar(){
+  if(S.guardando) return;
+  const errs = validar();
+  if(errs.length){ marcarErrores(errs); toast(errs.find(e=>e.msg)?.msg || `Faltan ${errs.length} dato(s) — marcados en rosado`); return; }
+  const FB = await whenFB();
+  if(!FB){ toast('No se pudo conectar con la base de datos. La entrega sigue guardada como borrador.', 4000); return; }
+  S.guardando = true; rerenderKeepScroll();
+  const {id, data} = construirDoc();
+  const fotos = [];
+  S.form.fotosNov.forEach((d,k)=>fotos.push({ref:'nov', idx:k, data:d}));
+  S.form.equipos.forEach(e=>e.fotos.forEach((d,k)=>fotos.push({ref:'eq:'+e.nombre, idx:k, data:d})));
+  const escrituras = [FB.set(COL, id, data)].concat(fotos.map((p,k)=>FB.set(COL_F, id+'_F'+k, {entregaId:id, ref:p.ref, idx:p.idx, data:p.data, creadoEn:Date.now()})));
+  let enviado = false;
+  if(navigator.onLine){ try{ await withTimeout(Promise.all(escrituras), 15000); enviado = true; }catch(e){ console.warn(e); } }
+  else escrituras.forEach(p=>p.catch(e=>console.warn(e)));
+  S.guardando = false;
+  borrarBorrador();
+  const fotosMem = fotos.map(x=>x.data);
+  mostrarListo(Object.assign({_id:id}, data), enviado, fotosMem);
+}
+
+function mostrarListo(doc, enviado, fotos){
+  $('#formArea').classList.add('hidden'); $('#draftBanner').innerHTML='';
+  const d = $('#doneArea'); d.classList.remove('hidden');
+  d.innerHTML = `<div class="box" style="text-align:center">
+    <div style="font-size:44px">✅</div>
+    <h2 style="justify-content:center">Entrega guardada</h2>
+    <p style="color:#556;font-size:14px">${enviado?'Enviada a la base de datos.':'📶 Sin señal: quedó guardada en el teléfono y se enviará sola cuando vuelva la señal. No borres los datos de la app.'}</p>
+    <button class="btn main" id="btnShare">📤 Compartir imagen al grupo</button>
+    <button class="btn" id="btnNueva" style="width:100%;margin-top:10px">Nueva entrega</button>
+  </div>
+  <div class="box det">${renderDetalle(doc)}</div>`;
+  $('#btnShare').onclick = ()=>compartirImagen(doc);
+  $('#btnNueva').onclick = ()=>{ S.form=nuevoForm(); S.precargaInfo=''; d.classList.add('hidden'); $('#formArea').classList.remove('hidden'); renderForm(); window.scrollTo(0,0); };
+  window.scrollTo(0,0);
+}
+
+/* ================= detalle (solo lectura) ================= */
+const ESTADO_COLOR = {'OPERATIVO':'#2e7d32','EN REVISION':'#ef6c00','NO OPERATIVO':'#c62828'};
+const ESTADO_TXT = {'OPERATIVO':'Operativo','EN REVISION':'En revisión','NO OPERATIVO':'No operativo'};
+const CUMPLE_TXT = {'SI':'✓ Plan cumplido','CAMBIO':'↻ Plan cambió','NO':'✗ Plan no cumplido'};
+function itemsChecklist(d){
+  const ck = d.checklist||{}, out=[];
+  const ST = {SI:'ok', PARCIAL:'parcial', NO:'no'};
+  const sn = (k,t) => { if(ck[k]) out.push({st:ST[ck[k].v]||'no', t: t + (ck[k].v==='PARCIAL'?' (parcial)':'') + ((ck[k].v==='NO'||ck[k].v==='PARCIAL') && ck[k].obs ? ': '+ck[k].obs : '')}); };
+  sn('libro','Libro de faena'); sn('planos','Planos'); sn('m3','M3 al día');
+  if(ck.tarjas){ const tv = (TARJAS.find(x=>x[0]===ck.tarjas.v)||[])[1] || ck.tarjas.donde || '';
+    out.push({st:'ok', t:'Tarjas: '+(ck.tarjas.v==='OTRO'?ck.tarjas.otro:tv)+(ck.tarjas.v==='OFICINA'&&ck.tarjas.conQuien?' (con '+ck.tarjas.conQuien+')':'')}); }
+  if(ck.equipos) out.push({st:'ok', t:'Tablet/tetra: '+ck.equipos.donde});
+  if(ck.agua) out.push({st:'ok', t: ck.agua.opcion==='1' ? 'Agua se deja cambiada' : 'Agua: bidones abajo, subir llenos'+(ck.agua.responsable?' (sube '+ck.agua.responsable+')':'')});
+  sn('incendio','Herr. incendio');
+  return out;
+}
+function lineaAhora(e){
+  const a=e.ahora||{};
+  return [a.cancha?'CH '+a.cancha:'', a.rodal?'rodal '+a.rodal:'', a.actividad, a.dias?'~'+a.dias+(String(a.dias).trim()==='1'?' día':' días'):''].filter(Boolean).join(' · ');
+}
+function lineaTorre(e){ const t=e.torre; if(!t) return ''; return [t.linea, t.perfil?'Perfil '+t.perfil:'', t.carro?'Carro '+t.carro.charAt(0)+t.carro.slice(1).toLowerCase():'', t.adelantados?t.adelantados+' perfiles adelantados':''].filter(Boolean).join(' · '); }
+function renderDetalle(d){
+  let h = `<div style="font-weight:700;font-size:16px;color:#1b5e20">Línea ${esc(d.linea)} · ${esc(d.fundo)}</div>
+    <div class="mut">${fmtF(d.fecha)} · Entrega <b>${esc(d.jefeEntrega)}</b>${d.jefeRecibe?' → '+esc(d.jefeRecibe):''}</div>
+    <div style="margin:10px 0">${itemsChecklist(d).map(x=>`<div class="ln">${x.st==='ok'?'✅':(x.st==='parcial'?'⚠️':'❌')} ${esc(x.t)}</div>`).join('')}</div>`;
+  (d.equipos||[]).forEach(e=>{
+    h += `<div class="eqd"><div><b>${esc(e.nombre)}</b>${e.apoyo&&e.apoyo.length?' + '+esc(e.apoyo.join(', ')):''}
+      <span style="float:right;font-size:12px"><span class="dot" style="background:${ESTADO_COLOR[e.ahora.estado]||'#999'}"></span>${ESTADO_TXT[e.ahora.estado]||''}</span></div>
+      ${e.cumple?`<div class="ln mut">${CUMPLE_TXT[e.cumple]}${e.motivo?': '+esc(e.motivo):''}</div>`:''}
+      ${e.ahora.obs?`<div class="ln" style="color:#c62828">⚠ ${esc(e.ahora.obs)}</div>`:''}
+      <div class="ln"><b style="color:#556;font-weight:600">Ahora:</b> ${esc(lineaAhora(e))}</div>
+      ${e.torre?`<div class="ln mut">${esc(lineaTorre(e))}</div>`:''}
+      ${(e.pasos||[]).map((p,k)=>`<div class="ln">→ ${k+1}. ${esc(resumenPaso(p))}</div>`).join('')}
+      ${e.docMaq&&e.docMaq.v==='NO'?`<div class="ln" style="color:#c62828">📄 Falta en máquina: ${esc(e.docMaq.falta)}</div>`:''}
+      ${e.nFotos?`<div class="mut">📷 ${e.nFotos} foto(s)</div>`:''}
+    </div>`;
+  });
+  const nv = d.novedades||{};
+  let nh = '';
+  if(nv.esquemas&&nv.esquemas.length) nh += `<div class="ln"><b>ET:</b> ${nv.esquemas.map(x=>esc(x.rodal+(x.destino?' '+x.destino:''))).join(' · ')}</div>`;
+  NOVEDADES.forEach(([k,t])=>{ if(nv[k]) nh += `<div class="ln"><b>${t}:</b> ${esc(nv[k])}</div>`; });
+  if(nh) h += `<div class="eqd"><b>📝 Novedades</b>${nh}</div>`;
+  return h;
+}
+
+/* ================= imagen para WhatsApp ================= */
+let _logo = null;
+function cargarLogo(){ return new Promise(r=>{ if(_logo) return r(_logo); const i=new Image(); i.onload=()=>{_logo=i;r(i)}; i.onerror=()=>r(null); i.src='logo.png'; }); }
+
+function dibujarEntrega(ctx, d, logo){
+  const W = 820, P = 26;
+  const FF = '-apple-system,"Segoe UI",Roboto,Arial,sans-serif';
+  let y = 0;
+  const font = (sz,w)=>`${w||400} ${sz}px ${FF}`;
+  const meas = ctx || document.createElement('canvas').getContext('2d');
+  function wrap(txt, sz, w, maxW){
+    meas.font = font(sz,w);
+    const out=[]; String(txt).split('\n').forEach(par=>{
+      let line=''; par.split(' ').forEach(word=>{
+        const t = line?line+' '+word:word;
+        if(meas.measureText(t).width>maxW && line){ out.push(line); line=word; } else line=t;
+      }); out.push(line);
+    }); return out;
+  }
+  function text(txt, x, sz, w, color, maxW, lh){
+    const lines = wrap(txt, sz, w, maxW||(W-x-P)); lh = lh||Math.round(sz*1.4);
+    lines.forEach(l=>{ if(ctx){ ctx.font=font(sz,w); ctx.fillStyle=color||'#222'; ctx.fillText(l, x, y+sz); } y+=lh; });
+  }
+  function rect(x,yy,w,h,c,r){ if(!ctx) return; ctx.fillStyle=c; ctx.beginPath(); if(ctx.roundRect) ctx.roundRect(x,yy,w,h,r||0); else ctx.rect(x,yy,w,h); ctx.fill(); }
+  function hr(){ y+=6; rect(P,y,W-2*P,1.5,'#dfe7df'); y+=12; }
+
+  // fondo + cabecera
+  if(ctx){ ctx.fillStyle='#ffffff'; ctx.fillRect(0,0,W,ctx.canvas.height); }
+  rect(0,0,W,96,'#1b5e20');
+  if(ctx && logo){ rect(P-4,14,68,68,'#ffffff',10); ctx.drawImage(logo,P,18,60,60); }
+  const tx = logo?P+80:P;
+  y = 20; text('Entrega de turno · Línea '+d.linea, tx, 25, 700, '#fff', W-tx-P);
+  y = 56; text(fmtF(d.fecha)+'  ·  '+d.fundo, tx, 16, 400, '#e8f5e9', W-tx-P);
+  y = 96+P-6;
+  text('Entrega: '+d.jefeEntrega + (d.jefeRecibe?'   →   Recibe: '+d.jefeRecibe:''), P, 16, 600, '#1d2a1f');
+  y += 4;
+
+  // checklist en 2 columnas
+  const items = itemsChecklist(d);
+  const colW = (W-2*P-16)/2;
+  for(let i=0;i<items.length;i+=2){
+    const y0=y; let yMax=y;
+    [items[i], items[i+1]].forEach((it,c)=>{
+      if(!it) return; y=y0;
+      text(({ok:'✓ ',parcial:'⚠ ',no:'✗ '}[it.st])+it.t, P+c*(colW+16), 15, it.st==='ok'?400:700, {ok:'#2e5e32',parcial:'#ef6c00',no:'#c62828'}[it.st], colW, 21);
+      yMax=Math.max(yMax,y);
+    }); y=yMax;
+  }
+  hr();
+
+  // equipos
+  (d.equipos||[]).forEach(e=>{
+    const nombre = e.nombre + (e.apoyo&&e.apoyo.length?'  + '+e.apoyo.join(', '):'');
+    const est = ESTADO_TXT[e.ahora.estado]||'';
+    meas.font = font(13,700); const pw = meas.measureText(est).width+20;
+    rect(W-P-pw, y+1, pw, 22, ESTADO_COLOR[e.ahora.estado]||'#888', 11);
+    if(ctx){ ctx.font=font(13,700); ctx.fillStyle='#fff'; ctx.fillText(est, W-P-pw+10, y+17); }
+    text(nombre, P, 19, 700, '#1b5e20', W-2*P-pw-10, 26);
+    if(e.cumple) text(CUMPLE_TXT[e.cumple]+(e.motivo?': '+e.motivo:''), P, 14, 600, e.cumple==='SI'?'#2e7d32':(e.cumple==='CAMBIO'?'#ef6c00':'#c62828'));
+    if(e.ahora.obs) text('⚠ '+e.ahora.obs, P, 15, 600, '#c62828');
+    text('Ahora: '+lineaAhora(e), P, 15, 400, '#222');
+    if(e.torre && lineaTorre(e)) text(lineaTorre(e), P, 14, 400, '#556');
+    (e.pasos||[]).forEach((p,k)=>text('→ '+(k+1)+'. '+resumenPaso(p), P+12, 15, 600, '#0d47a1', W-2*P-12));
+    if(e.docMaq && e.docMaq.v==='NO') text('Falta en máquina: '+e.docMaq.falta, P, 14, 600, '#c62828');
+    hr();
+  });
+
+  // novedades
+  const nv = d.novedades||{};
+  const nl = [];
+  if(nv.esquemas&&nv.esquemas.length) nl.push(['ET', nv.esquemas.map(x=>x.rodal+(x.destino?' '+x.destino:'')).join(' · ')]);
+  NOVEDADES.forEach(([k,t])=>{ if(nv[k]) nl.push([t, nv[k]]); });
+  if(nl.length){
+    text('Novedades', P, 17, 700, '#1b5e20');
+    nl.forEach(([t,v])=>text(t+': '+v, P, 15, 400, '#222'));
+    y += 6;
+  }
+  const footer = (d.nFotos?('📷 '+d.nFotos+' foto(s) en la app  ·  '):'') + 'PWA Corte Alto · Entrega de turno';
+  text(footer, P, 12, 400, '#889');
+  return y + P - 8;
+}
+async function generarCanvas(d){
+  const logo = await cargarLogo();
+  const h = dibujarEntrega(null, d, logo);
+  const c = document.createElement('canvas'); const s = 2;
+  c.width = 820*s; c.height = Math.ceil(h)*s;
+  const ctx = c.getContext('2d'); ctx.scale(s,s);
+  dibujarEntrega(ctx, d, logo);
+  return c;
+}
+async function compartirImagen(d){
+  try{
+    const c = await generarCanvas(d);
+    const blob = await new Promise(r=>c.toBlob(r,'image/png'));
+    const t = new Date(); const hh = String(t.getHours()).padStart(2,'0')+String(t.getMinutes()).padStart(2,'0')+String(t.getSeconds()).padStart(2,'0');
+    const name = `entrega_turno_${norm(d.linea)}_${d.fecha}_${hh}.png`;
+    const file = new File([blob], name, {type:'image/png'});
+    if(navigator.canShare && navigator.canShare({files:[file]})){
+      await navigator.share({files:[file], title:'Entrega de turno '+d.linea});
+    } else {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+      setTimeout(()=>URL.revokeObjectURL(a.href), 4000);
+    }
+  }catch(e){ if(e && e.name!=='AbortError'){ console.warn(e); toast('No se pudo generar la imagen'); } }
+}
+
+/* ================= RECIBIR ================= */
+function llenarSelectLinea(sel, val){ sel.innerHTML = '<option value="">Seleccionar…</option>' + S.cfg.lineas.map(l=>`<option ${l===val?'selected':''}>${esc(l)}</option>`).join(''); }
+$('#recLinea').addEventListener('change', ()=>cargarRecibir($('#recLinea').value));
+async function cargarRecibir(linea){
+  const area = $('#recArea');
+  if(!linea){ area.innerHTML=''; return; }
+  area.innerHTML = '<div class="box">⏳ Buscando la última entrega…</div>';
+  let d=null;
+  try{ d = await ultimaEntrega(linea); }catch(e){ area.innerHTML='<div class="box">⚠️ Sin señal. Intenta de nuevo cuando tengas conexión.</div>'; return; }
+  if(!d){ area.innerHTML = '<div class="box">No hay entregas registradas para esta línea.</div>'; return; }
+  const r = d.recepcion;
+  area.innerHTML = `<div class="box det">${renderDetalle(d)}<div id="recFotos"></div></div>
+    <div class="box">${r?`<div class="banner">✅ Recibido por <b>${esc(r.nombre)}</b> el ${fmtTS(r.ts)}${r.comentario?'<br>💬 '+esc(r.comentario):''}</div>`:
+      `<h2>✍️ Confirmar recepción</h2>
+       <label class="l">Tu nombre</label><input id="recNombre" list="dlJefesR" value="${esc(d.jefeRecibe||'')}" placeholder="Jefe que recibe">
+       <datalist id="dlJefesR">${S.cfg.jefes.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
+       <label class="l">Comentario (opcional)</label><textarea id="recCom" placeholder="Algo distinto a lo informado"></textarea>
+       <button class="btn main" id="btnRecibir" style="margin-top:12px">✓ Recibido</button>`}
+      <button class="btn" id="btnShareR" style="width:100%;margin-top:10px">📤 Compartir imagen</button></div>`;
+  $('#btnShareR').onclick = ()=>compartirImagen(d);
+  if(!r) $('#btnRecibir').onclick = async ()=>{
+    const nombre = $('#recNombre').value.trim();
+    if(!nombre){ $('#recNombre').classList.add('err'); toast('Escribe tu nombre'); return; }
+    const recepcion = {nombre, comentario:$('#recCom').value.trim(), ts:Date.now()};
+    const FB = await whenFB(); if(!FB) return toast('Sin conexión a la base de datos');
+    const p = FB.update(COL, d._id, {recepcion});
+    if(navigator.onLine){ try{ await withTimeout(p,10000); }catch(e){} } else p.catch(()=>{});
+    toast(navigator.onLine?'Recepción registrada':'Recepción guardada; se enviará con señal');
+    cargarRecibir(linea);
+  };
+  cargarFotos(d._id, $('#recFotos'));
+}
+async function cargarFotos(id, el){
+  if(!el) return;
+  const FB = await whenFB(); if(!FB) return;
+  try{
+    const fs = await withTimeout(FB.list(COL_F,'entregaId',id), 10000);
+    if(!fs.length) return;
+    fs.sort((a,b)=>String(a.ref+a.idx).localeCompare(String(b.ref+b.idx)));
+    el.innerHTML = `<div class="sub">Fotos</div><div class="fotos">${fs.map(f=>`<div style="text-align:center;font-size:11px;color:#778"><img src="${f.data}" style="width:96px;height:96px" data-zoom="1"><br>${esc(f.ref==='nov'?'General':f.ref.slice(3))}</div>`).join('')}</div>`;
+    el.querySelectorAll('[data-zoom]').forEach(img=>img.onclick=()=>abrirSheet(`<img src="${img.src}" style="width:100%;border-radius:10px"><button class="btn" style="width:100%;margin-top:10px" data-close>Cerrar</button>`, t=>{ if(t.closest('[data-close]')) cerrarSheet(); }));
+  }catch(e){}
+}
+
+/* ================= HISTORIAL ================= */
+let _hist = [];
+async function cargarHistorial(){
+  const area = $('#histArea'); area.innerHTML = '<div class="box">⏳ Cargando…</div>';
+  const FB = await whenFB();
+  if(!FB){ area.innerHTML='<div class="box">Sin conexión a la base de datos.</div>'; return; }
+  try{ _hist = await withTimeout(FB.recent(COL, 60), 12000); }catch(e){ area.innerHTML='<div class="box">⚠️ No se pudo cargar el historial.</div>'; return; }
+  pintarHistorial();
+}
+function pintarHistorial(){
+  const q = norm($('#histQ').value);
+  const xs = _hist.filter(d=>!q || norm([fmtF(d.fecha), d.fecha, d.fundo, d.linea, d.jefeEntrega, d.jefeRecibe].join(' ')).includes(q));
+  $('#histArea').innerHTML = xs.length ? xs.map(d=>`<div class="hist" data-id="${esc(d._id)}">
+    <div class="r1"><span>${fmtF(d.fecha)} · Línea ${esc(d.linea)}</span><span class="st ${d.recepcion?'ok':'pend'}">${d.recepcion?'Recibido':'Pendiente'}</span></div>
+    <div class="r2">${esc(d.fundo)} · ${esc(d.jefeEntrega)}${d.jefeRecibe?' → '+esc(d.jefeRecibe):''} · ${(d.equipos||[]).length} equipos</div></div>`).join('')
+    : '<div class="box">Sin resultados.</div>';
+}
+$('#histQ').addEventListener('input', pintarHistorial);
+$('#histArea').addEventListener('click', ev=>{
+  const c = ev.target.closest('.hist'); if(!c) return;
+  const d = _hist.find(x=>x._id===c.dataset.id); if(!d) return;
+  abrirSheet(`<div class="det">${renderDetalle(d)}</div><div id="histFotos"></div>
+    ${d.recepcion?`<div class="banner" style="margin-top:10px">✅ Recibido por <b>${esc(d.recepcion.nombre)}</b> el ${fmtTS(d.recepcion.ts)}${d.recepcion.comentario?'<br>💬 '+esc(d.recepcion.comentario):''}</div>`:''}
+    <button class="btn main" data-h="share" style="margin-top:10px">📤 Compartir imagen</button>
+    <div class="g2" style="margin-top:10px"><button class="btn" data-close>Cerrar</button><button class="btn red" data-h="del">🗑 Eliminar</button></div>`,
+    async t=>{
+      if(t.closest('[data-close]')) return cerrarSheet();
+      const b = t.closest('[data-h]'); if(!b) return;
+      if(b.dataset.h==='share') return compartirImagen(d);
+      if(b.dataset.h==='del'){
+        if(!confirm(`¿Eliminar la entrega de ${d.jefeEntrega} del ${fmtF(d.fecha)} (Línea ${d.linea})? No se puede deshacer.`)) return;
+        const FB = await whenFB();
+        try{
+          const fs = await FB.list(COL_F,'entregaId',d._id);
+          await Promise.all([FB.del(COL,d._id)].concat(fs.map(f=>FB.del(COL_F,f._id))));
+          _hist = _hist.filter(x=>x._id!==d._id); cerrarSheet(); pintarHistorial(); toast('Entrega eliminada');
+        }catch(e){ toast('No se pudo eliminar'); }
+      }
+    });
+  cargarFotos(d._id, $('#histFotos'));
+});
+
+/* ================= pestañas, red, inicio ================= */
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));
+  ['entregar','recibir','historial'].forEach(t=>$('#tab-'+t).classList.toggle('hidden', t!==b.dataset.tab));
+  if(b.dataset.tab==='recibir'){ llenarSelectLinea($('#recLinea'), $('#recLinea').value); }
+  if(b.dataset.tab==='historial') cargarHistorial();
+  window.scrollTo(0,0);
+});
+function pintarRed(){ $('#net').textContent = navigator.onLine ? '● En línea' : '● Sin señal — todo se guarda en el teléfono y se envía al volver la señal'; $('#net').style.color = navigator.onLine?'#c8e6c9':'#ffcc80'; }
+window.addEventListener('online', pintarRed); window.addEventListener('offline', pintarRed);
+
+(async function init(){
+  pintarRed();
+  S.form = nuevoForm();
+  let draft = null;
+  try{ draft = JSON.parse(localStorage.getItem(DRAFT_KEY)||'null'); }catch(e){}
+  if(draft && draft.form){
+    S.form = Object.assign(nuevoForm(), draft.form); S.precargaInfo = draft.info||'';
+    $('#draftBanner').innerHTML = `<div class="banner w">📝 Se recuperó una entrega sin terminar (${fmtTS(draft.ts)}). Las fotos no se guardan en el borrador.</div>`;
+  }
+  renderForm();
+  await cargarConfig();
+  renderForm();
+})();
+</script>
+
+<!-- Firebase (misma versión compat que los demás módulos; ya está en el caché de sw.js) -->
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyBCAK6CdwawIyo4IjsJedNx_KkR_4ROqN4",
+  authDomain: "reporte-inicio-faena-forestal.firebaseapp.com",
+  projectId: "reporte-inicio-faena-forestal",
+  storageBucket: "reporte-inicio-faena-forestal.appspot.com",
+  messagingSenderId: "962534414054",
+  appId: "1:962534414054:web:fa43371d31413fc0524d27"
+};
+try {
+  if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+  const db = firebase.firestore();
+  db.enablePersistence({ synchronizeTabs: true }).catch(e => console.warn('Persistencia offline no disponible:', e && e.code));
+  const mapDocs = s => s.docs.map(d => Object.assign({ _id: d.id }, d.data()));
+  window.FB = {
+    async list(col, field, val){ const ref = field ? db.collection(col).where(field,'==',val) : db.collection(col); return mapDocs(await ref.get()); },
+    async recent(col, n){ return mapDocs(await db.collection(col).orderBy('creadoEn','desc').limit(n).get()); },
+    set(col, id, data){ return db.collection(col).doc(id).set(data); },
+    update(col, id, data){ return db.collection(col).doc(id).update(data); },
+    del(col, id){ return db.collection(col).doc(id).delete(); }
+  };
+} catch(e) { window.FB_ERR = e; console.error('Firebase', e); }
+window.dispatchEvent(new Event('fb-ready'));
+</script>
+
+<!-- Service Worker: auto-actualización -->
+<script>
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').then(reg => {
+    reg.update();
+    reg.addEventListener('updatefound', () => {
+      const nw = reg.installing;
+      nw && nw.addEventListener('statechange', () => {
+        if (nw.state === 'installed' && navigator.serviceWorker.controller) nw.postMessage('SKIP_WAITING');
+      });
+    });
+  }).catch(()=>{});
+  let _rl = false;
+  const _habiaSW = !!navigator.serviceWorker.controller; // primera instalación: no recargar
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (_rl || !_habiaSW) return; _rl = true; window.location.reload(); });
+}
+</script>
+</body>
+</html>

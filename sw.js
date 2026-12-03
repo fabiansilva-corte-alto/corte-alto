@@ -39,6 +39,7 @@ const ARCHIVOS_CACHE = [
   './casas-pensiones.html',
   './sso.html',
   './hse-epp.html',
+  './entrega-turno.html',
   './manifest.json',
   './logo.png'
 ];
