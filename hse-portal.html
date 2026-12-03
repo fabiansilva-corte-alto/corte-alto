@@ -289,7 +289,7 @@ table.hist .rut{white-space:nowrap}
       if (en.anulada) return;
       (en.items || []).forEach(it => {
         const f = en.fecha;
-        if (!m[it.eppId] || m[it.eppId].fecha < f) m[it.eppId] = { fecha: f, talla: it.talla || '' };
+        if (!m[it.eppId] || m[it.eppId].fecha < f) m[it.eppId] = { fecha: f, talla: it.talla || '', codigo: en.codigoVerificacion || '', entregaId: en.id || '' };
       });
     });
     return m;
@@ -303,7 +303,7 @@ table.hist .rut{white-space:nowrap}
       const u = ult[e.id];
       const st = estadoEpp(u && u.fecha, e.vigenciaMeses, hoyIso);
       const talla = e.tipoTalla === 'unica' ? 'Única' : (tallas[e.tipoTalla] || (u && u.talla) || '');
-      return { ...e, st, talla, ultima: u ? u.fecha : null };
+      return { ...e, st, talla, ultima: u ? u.fecha : null, codigoUltima: u ? u.codigo : '' };
     });
     lista.sort((a, b) => (ORDEN_ESTADO[a.st.estado] - ORDEN_ESTADO[b.st.estado]) || (a.st.dias ?? -1e9) - (b.st.dias ?? -1e9) || a.nombre.localeCompare(b.nombre, 'es'));
     const resumen = { falta: 0, vencido: 0, por_vencer: 0, vigente: 0 };
@@ -957,6 +957,7 @@ table.hist .rut{white-space:nowrap}
     despachar: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
     faena: '<rect x="1" y="6" width="14" height="10" rx="1"/><path d="M15 9h4l3 3v4h-7"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>',
     cerradas: '<circle cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6"/>',
+    trabajadores: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
     entregas: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>',
     indicadores: '<path d="M3 3v18h18"/><path d="M7 15v-4M12 15V7M17 15v-6"/>',
     catalogo: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/>'
@@ -966,6 +967,7 @@ table.hist .rut{white-space:nowrap}
     ['despachar', 'Por despachar', 'EPP aprobados agrupados por centro, listos para enviar a faena.'],
     ['faena', 'En faena', 'EPP enviados que aún no se entregan al trabajador. Se destacan los que llevan más de ' + DIAS_ALERTA_FAENA + ' días.'],
     ['cerradas', 'Cerradas', 'Solicitudes terminadas: todo entregado o rechazado.'],
+    ['trabajadores', 'Trabajadores', 'Estado de EPP por trabajador. Filtra por cargo, EPP o estado (ej. quién tiene vencido el casco) y descarga el certificado EPP para firmar o subir al SAT.'],
     ['entregas', 'Historial de entregas', 'Todas las entregas firmadas. Busca, descarga comprobantes, exporta a Excel o anula con motivo.'],
     ['indicadores', 'Indicadores', 'Cumplimiento de EPP de la dotación activa según la matriz cargo–EPP.'],
     ['catalogo', 'Catálogo EPP', 'Elementos de protección, su vigencia y a qué cargos corresponden.']
@@ -1235,7 +1237,167 @@ table.hist .rut{white-space:nowrap}
     return h;
   }
 
-  window.PORTAL = { ESTADOS_HIST, MAX_FILAS_HIST, ordenarEntregas, filtrarEntregas, validarAnulacion, armarAnulacion, indicadores, COLS_ENTREGAS, filasExcelEntregas, COLS_ESTADO, filasExcelEstado, aCsv, renderFiltrosEntregas, renderHistorial, renderIndicadores,
+
+  // ================= Trabajadores: consulta por EPP / cargo y certificado EPP =================
+  const FILTROS_TRAB = [['todos', 'Todos los estados'], ['pendientes', 'Pendientes (vencido o sin entrega)'], ['vencido', 'Vencidos'], ['falta', 'Nunca entregados'], ['por_vencer', 'Por vencer'], ['vigente', 'Vigentes']];
+  const ETQ_ESTADO = { falta: 'No entregado', vencido: 'Vencido', por_vencer: 'Por vencer', vigente: 'Vigente' };
+  const calzaEstado = (st, f) => !f || f === 'todos' || (f === 'pendientes' ? (st === 'vencido' || st === 'falta') : st === f);
+  function cargosDeDotacion(dotacion){
+    const m = new Map(); dotacion.forEach(t => H.cargosDe(t).forEach(c => { const k = H.normalizar(c); if (!m.has(k)) m.set(k, c); }));
+    return Array.from(m.values()).sort((a, b) => a.localeCompare(b, 'es'));
+  }
+  // f = { texto, centro, cargo, eppId, estado }. Devuelve [{ t, fe, items }]
+  function consultaTrabajadores(dotacion, catalogo, fichas, entregasPorRut, hoyIso, f){
+    f = f || {};
+    const q = H.normalizar(f.texto || ''), qr = H.limpiarRut(f.texto || '').replace(/-/g, '');
+    const filtraItems = !!f.eppId || (f.estado && f.estado !== 'todos');
+    const out = [];
+    dotacion.forEach(t => {
+      if (!H.esActivo(t)) return;
+      if (f.centro && t.centro !== f.centro) return;
+      if (f.cargo && !H.cargosDe(t).some(c => H.normalizar(c) === H.normalizar(f.cargo))) return;
+      const rut = t.rut || t.id;
+      if (q && !H.normalizar(t.nombre).includes(q) && !(qr.length >= 3 && H.limpiarRut(rut).replace(/-/g, '').includes(qr))) return;
+      const fe = H.fichaEpp(t, catalogo, fichas[rut], entregasPorRut[rut] || [], hoyIso);
+      const items = fe.lista.filter(it => (!f.eppId || it.id === f.eppId) && calzaEstado(it.st.estado, f.estado));
+      if (filtraItems && !items.length) return;
+      out.push({ t, fe, items });
+    });
+    return out.sort((a, b) => String(a.t.nombre).localeCompare(String(b.t.nombre), 'es'));
+  }
+  const COLS_CONSULTA = ['Trabajador', 'RUT', 'Centro', 'Cargo(s)', 'EPP', 'Estado', 'Última entrega', 'Vence', 'Talla', 'Comprobante'];
+  function filasExcelConsulta(res){
+    const f = [];
+    res.forEach(r => r.items.forEach(it => f.push([r.t.nombre || '', H.formatRut(r.t.rut || r.t.id), r.t.centro || '', H.cargosDe(r.t).join(' + '), it.nombre,
+      ETQ_ESTADO[it.st.estado], it.ultima ? H.fmtFecha(H.parseFecha(it.ultima)) : '', it.st.vence ? H.fmtFecha(it.st.vence) : '', it.talla || '', it.codigoUltima || ''])));
+    return f;
+  }
+  const MAX_FILAS_TRAB = 200;
+  function renderConsultaTrabajadores(res, f, centros, cargos, catalogo){
+    const eppOpts = catalogo.filter(e => e.activo !== false).slice().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+    const nItems = res.reduce((n, r) => n + r.items.length, 0);
+    let h = '<div class="filtros f5"><input class="input" id="t-texto" placeholder="Buscar trabajador o RUT" value="' + esc(f.texto || '') + '">' +
+      '<select class="input" id="t-centro"><option value="">Todos los centros</option>' + centros.map(c => '<option' + (c === f.centro ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select>' +
+      '<select class="input" id="t-cargo"><option value="">Todos los cargos</option>' + cargos.map(c => '<option' + (c === f.cargo ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select>' +
+      '<select class="input" id="t-epp"><option value="">Todos los EPP</option>' + eppOpts.map(e => '<option value="' + esc(e.id) + '"' + (e.id === f.eppId ? ' selected' : '') + '>' + esc(e.nombre) + '</option>').join('') + '</select>' +
+      '<select class="input" id="t-estado">' + FILTROS_TRAB.map(([k, l]) => '<option value="' + k + '"' + ((f.estado || 'todos') === k ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></div>';
+    h += '<div class="barra"><span class="muted">' + res.length + (res.length === 1 ? ' trabajador' : ' trabajadores') + ' · ' + nItems + ' EPP' + (res.length > MAX_FILAS_TRAB ? ' · se muestran ' + MAX_FILAS_TRAB + ' (exporta para ver todos)' : '') + '</span>' +
+      '<button class="btn2" onclick="limpiarFiltrosTrab()">Limpiar filtros</button>' +
+      '<button class="btn2" onclick="exportarConsulta()"' + (nItems ? '' : ' disabled') + '>⬇ Excel</button>' +
+      '<button class="btn2" onclick="certificadosLote()"' + (res.length ? '' : ' disabled') + '>⬇ Certificados de estos ' + res.length + ' (un PDF)</button></div>';
+    if (!res.length) return h + '<div class="card" style="padding:18px"><div class="muted">Ningún trabajador cumple estos filtros.</div></div>';
+    h += '<div class="card scroll"><table class="hist"><thead><tr><th>Trabajador</th><th>Centro</th><th>Cargo</th><th>EPP</th><th></th></tr></thead><tbody>' +
+      res.slice(0, MAX_FILAS_TRAB).map(r => {
+        const rut = r.t.rut || r.t.id, rs = r.fe.resumen;
+        const eppTxt = r.items.length ? r.items.map(it => '<div><span class="chip c-' + it.st.estado + '">' + ETQ_ESTADO[it.st.estado] + '</span> ' + esc(it.nombre) +
+          ' <span class="muted">· ' + esc(it.ultima ? 'entregado ' + H.fmtFecha(H.parseFecha(it.ultima)) + (it.st.vence ? ', vence ' + H.fmtFecha(it.st.vence) : '') : 'sin entrega') + '</span></div>').join('')
+          : '<span class="muted">Sin EPP en la matriz para su cargo</span>';
+        return '<tr><td><strong>' + esc(r.t.nombre) + '</strong><div class="muted rut">' + esc(H.formatRut(rut)) + '</div>' +
+          '<div class="muted">' + rs.vigente + ' vigentes · ' + rs.por_vencer + ' por vencer · ' + (rs.vencido + rs.falta) + ' pendientes</div></td>' +
+          '<td>' + esc(r.t.centro || '') + '</td><td>' + esc(H.cargosDe(r.t).join(' + ')) + '</td><td>' + eppTxt + '</td>' +
+          '<td><div class="acc" style="flex-wrap:nowrap"><button data-rut="' + esc(rut) + '" onclick="certificadoTrabajador(this.dataset.rut)"' + (r.fe.lista.length ? '' : ' disabled') + '>⬇ Certificado</button></div></td></tr>';
+      }).join('') + '</tbody></table></div>';
+    return h;
+  }
+
+  // Certificado EPP (hoja de vida para firmar / subir al SAT). Dibuja en el documento d, desde una página nueva.
+  // datos = { t, fe, hoyIso, emisor, horaLocal }
+  function dibujarCertificadoEpp(d, datos){
+    const W = 210, HH = 297, M = 14, verde = [27, 94, 32], gris = [86, 104, 90], tinta = [20, 30, 20];
+    const COLOR = { vigente: [27, 94, 32], por_vencer: [178, 106, 0], vencido: [198, 40, 40], falta: [198, 40, 40] };
+    const txt = (v, x, y, o) => d.text(Array.isArray(v) ? v : String(v == null ? '' : v), x, y, o || {});
+    const t = datos.t, rut = t.rut || t.id, fe = datos.fe, hoyTxt = H.fmtFecha(H.parseFecha(datos.hoyIso));
+    const pagIni = d.getNumberOfPages();
+    // Encabezado
+    d.setFillColor(...verde); d.rect(0, 0, W, 4, 'F');
+    const LW = 26, LH = 23; let logoOk = false;
+    const logo = (typeof LOGO_EMPRESA !== 'undefined' && LOGO_EMPRESA && LOGO_EMPRESA.indexOf('data:') === 0) ? LOGO_EMPRESA : null;
+    if (logo) { try { d.addImage(logo, 'JPEG', W - M - LW, 8, LW, LH, 'logo', 'FAST'); logoOk = true; } catch (e) { logoOk = false; } }
+    const anchoTit = W - 2 * M - (logoOk ? LW + 6 : 0);
+    d.setFont('helvetica', 'bold'); d.setFontSize(14); d.setTextColor(...verde);
+    txt(d.splitTextToSize(t.empresa || 'Forestal Corte Alto Ltda.', anchoTit)[0], M, 14);
+    d.setFont('helvetica', 'normal'); d.setFontSize(9); d.setTextColor(...gris);
+    if (t.rutEmpresa) txt('RUT ' + t.rutEmpresa, M, 19);
+    d.setFont('helvetica', 'bold'); d.setFontSize(12.5); d.setTextColor(...tinta);
+    txt('Certificado de entrega y vigencia de EPP', M, 27);
+    d.setFont('helvetica', 'normal'); d.setFontSize(9); d.setTextColor(...gris);
+    txt('Emitido el ' + hoyTxt + (datos.horaLocal ? ' ' + datos.horaLocal : '') + (datos.emisor ? ' por ' + datos.emisor : ''), M, 32);
+    d.setDrawColor(...verde); d.setLineWidth(0.6); d.line(M, 35, W - M, 35);
+    // Datos del trabajador
+    let y = 42; d.setFontSize(10);
+    const C2 = 118, ETQ = 22;
+    const celda = (k, v, x, ancho) => {
+      d.setFont('helvetica', 'normal'); d.setTextColor(...gris); txt(k, x, y);
+      d.setFont('helvetica', 'bold'); d.setTextColor(...tinta);
+      const l = d.splitTextToSize(String(v || '—'), ancho); txt(l, x + ETQ, y); return l.length;
+    };
+    const fila = (k1, v1, k2, v2) => { const n1 = celda(k1, v1, M, k2 ? C2 - M - ETQ - 4 : W - 2 * M - ETQ); const n2 = k2 ? celda(k2, v2, C2, W - M - C2 - ETQ) : 1; y += Math.max(n1, n2) * 4.6 + 1.4; };
+    fila('Trabajador:', t.nombre, 'RUT:', H.formatRut(rut));
+    fila('Centro:', t.centro, 'Ingreso:', t.fechaIngreso ? H.fmtFecha(H.parseFecha(t.fechaIngreso)) : '');
+    fila('Cargo:', H.cargosDe(t).join(' + '));
+    const r = fe.resumen;
+    d.setFont('helvetica', 'normal'); d.setFontSize(9); d.setTextColor(...gris);
+    txt(d.splitTextToSize(fe.lista.length + ' EPP según la matriz de su cargo al ' + hoyTxt + ': ' + r.vigente + ' vigentes, ' + r.por_vencer + ' por vencer, ' + r.vencido + ' vencidos y ' + r.falta + ' no entregados.', W - 2 * M), M, y + 1);
+    y += 7;
+    // Tabla
+    const cols = [['#', 7], ['Elemento de protección', 50], ['Talla', 12], ['Entregado', 19], ['Vence', 19], ['Estado', 23], ['Comprobante', 24], ['Firma trabajador', 28]];
+    const cabecera = () => {
+      d.setFillColor(232, 240, 232); d.rect(M, y, W - 2 * M, 7, 'F');
+      d.setFont('helvetica', 'bold'); d.setFontSize(8.3); d.setTextColor(...tinta);
+      let x = M; cols.forEach(([n, w]) => { txt(n, x + 1.5, y + 4.7); x += w; }); y += 7;
+    };
+    const pie = () => {};
+    cabecera();
+    fe.lista.slice().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')).forEach((it, i) => {
+      const nombreL = d.splitTextToSize(it.nombre + (it.esAdicional ? ' (adicional)' : ''), cols[1][1] - 3);
+      const alto = Math.max(8, nombreL.length * 3.6 + 3.6);
+      if (y + alto > HH - 22) { d.addPage(); y = 16; cabecera(); }
+      d.setFont('helvetica', 'normal'); d.setFontSize(8.6); d.setTextColor(...tinta);
+      let x = M; const yt = y + 4.9;
+      const v = [String(i + 1), nombreL, it.talla || '', it.ultima ? H.fmtFecha(H.parseFecha(it.ultima)) : '—', it.st.vence ? H.fmtFecha(it.st.vence) : '—', null, it.codigoUltima || '—', null];
+      cols.forEach(([n, w], k) => {
+        if (k === 5) { d.setFont('helvetica', 'bold'); d.setTextColor(...COLOR[it.st.estado]); txt(ETQ_ESTADO[it.st.estado], x + 1.5, yt); d.setFont('helvetica', 'normal'); d.setTextColor(...tinta); }
+        else if (k === 7) { if (it.ultima) { d.setDrawColor(150, 160, 150); d.setLineWidth(0.25); d.line(x + 2, y + alto - 2.5, x + w - 2, y + alto - 2.5); } }
+        else txt(v[k], x + 1.5, yt);
+        x += w;
+      });
+      d.setDrawColor(222, 228, 222); d.setLineWidth(0.2); d.line(M, y + alto, W - M, y + alto);
+      y += alto;
+    });
+    // Declaración y firmas
+    if (y + 52 > HH - 14) { d.addPage(); y = 18; }
+    y += 7;
+    const decl = 'Yo, ' + (t.nombre || '') + ', RUT ' + H.formatRut(rut) + ', declaro haber recibido en forma gratuita los elementos de protección personal indicados con fecha de entrega, conforme a la Ley 16.744 y al D.S. 44, y me comprometo a usarlos y cuidarlos durante mi trabajo. Cada entrega está respaldada por un comprobante firmado electrónicamente en el sistema de EPP de la empresa, identificado con el código indicado.';
+    d.setFont('helvetica', 'normal'); d.setFontSize(9.2); d.setTextColor(...tinta);
+    const dl = d.splitTextToSize(decl, W - 2 * M); txt(dl, M, y); y += dl.length * 4.2 + 15;
+    const fw = 72;
+    [[M + 6, 'Firma del trabajador', t.nombre], [W - M - 6 - fw, 'Prevención de riesgos', datos.emisor || '']].forEach(([x, rol, nom]) => {
+      d.setDrawColor(...tinta); d.setLineWidth(0.3); d.line(x, y, x + fw, y);
+      d.setFont('helvetica', 'bold'); d.setFontSize(9); d.setTextColor(...tinta); txt(nom || ' ', x + fw / 2, y + 5, { align: 'center' });
+      d.setFont('helvetica', 'normal'); d.setFontSize(8.3); d.setTextColor(...gris); txt(rol, x + fw / 2, y + 9.5, { align: 'center' });
+    });
+    d.setFontSize(8.3); d.setTextColor(...gris); txt('Fecha de firma: ____ / ____ / ________', M + 6, y + 17);
+    // Pie de página con numeración propia de este certificado
+    const pagFin = d.getNumberOfPages(), tot = pagFin - pagIni + 1;
+    for (let p = pagIni; p <= pagFin; p++) {
+      d.setPage(p); d.setFont('helvetica', 'normal'); d.setFontSize(7.6); d.setTextColor(...gris);
+      txt('Certificado EPP · ' + (t.nombre || '') + ' · RUT ' + H.formatRut(rut) + ' · emitido ' + hoyTxt, M, HH - 8);
+      txt('Página ' + (p - pagIni + 1) + ' de ' + tot, W - M, HH - 8, { align: 'right' });
+    }
+    d.setPage(pagFin);
+  }
+  function generarCertificados(jsPDF, lista, hoyIso, emisor, horaLocal){
+    const d = new jsPDF({ unit: 'mm', format: 'a4' });
+    lista.forEach((x, i) => { if (i) d.addPage(); dibujarCertificadoEpp(d, { t: x.t, fe: x.fe, hoyIso, emisor, horaLocal }); });
+    return d;
+  }
+  function nombreCertificado(t, hoyIso){
+    const ap = H.normalizar(String(t.nombre || '').split(' ')[0]).replace(/[^A-Z0-9]/g, '') || 'TRABAJADOR';
+    return 'Certificado_EPP_' + ap + '_' + H.limpiarRut(t.rut || t.id).replace(/[^0-9Kk]/g, '') + '_' + hoyIso.replace(/-/g, '') + '.pdf';
+  }
+
+  window.PORTAL = { FILTROS_TRAB, ETQ_ESTADO, cargosDeDotacion, consultaTrabajadores, COLS_CONSULTA, filasExcelConsulta, MAX_FILAS_TRAB, renderConsultaTrabajadores, dibujarCertificadoEpp, generarCertificados, nombreCertificado,
+    ESTADOS_HIST, MAX_FILAS_HIST, ordenarEntregas, filtrarEntregas, validarAnulacion, armarAnulacion, indicadores, COLS_ENTREGAS, filasExcelEntregas, COLS_ESTADO, filasExcelEstado, aCsv, renderFiltrosEntregas, renderHistorial, renderIndicadores,
     ROLES_PORTAL, puedeGestionar, DIAS_ALERTA_FAENA, diasDesde, clasificar, agruparPorCentro, filtrarSol, filtrarRefs, historialEpp,
     aplicarDecision, aplicarDespacho, idDespacho, renderTabs, renderTitulo, renderFiltros, renderRevisar, renderDespachar, renderFaena, renderCerradas };
 })();
@@ -1262,7 +1424,7 @@ const db = initializeFirestore(app, { localCache: persistentLocalCache() });
 const storage = getStorage(app);
 const H = window.HSE, P = window.PORTAL;
 
-const S = { usuario: null, dotacion: [], catalogo: [], solicitudes: [], entregasPorRut: {}, tab: 'revisar', texto: '', centro: '', aviso: '', fichas: {}, hist: { texto: '', centro: '', desde: '', hasta: '', estado: 'todas' }, indCentro: '' };
+const S = { usuario: null, dotacion: [], catalogo: [], solicitudes: [], entregasPorRut: {}, tab: 'revisar', texto: '', centro: '', aviso: '', fichas: {}, trab: { texto: '', centro: '', cargo: '', eppId: '', estado: 'todos' }, hist: { texto: '', centro: '', desde: '', hasta: '', estado: 'todas' }, indCentro: '' };
 const $ = id => document.getElementById(id);
 const hoyIso = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); };
 const ahoraIso = () => { const d = new Date(); return hoyIso() + 'T' + String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'); };
@@ -1331,6 +1493,7 @@ function pintar(){
   $('titulo').innerHTML = P.renderTitulo(S.tab);
   if (S.tab === 'catalogo') return pintarCatalogo();
   if (S.tab === 'entregas') return pintarHistorial();
+  if (S.tab === 'trabajadores') return pintarTrabajadores();
   if (S.tab === 'indicadores') return pintarIndicadores();
   const centros = Array.from(new Set(S.solicitudes.map(s => s.centro).filter(Boolean))).sort();
   let cuerpo;
@@ -1460,6 +1623,40 @@ window.anularEntrega = async function(id){
     aviso('err', /permission/.test(x.code || '') ? 'No tienes permiso para anular (solo Prevención).' : 'No se pudo anular. Revisa la conexión e intenta de nuevo.');
   }
   pintarHistorial();
+};
+
+// ---- Trabajadores: consulta y certificados ----
+function resultadoTrab(){ return P.consultaTrabajadores(S.dotacion, S.catalogo, S.fichas, S.entregasPorRut, hoyIso(), S.trab); }
+function pintarTrabajadores(){
+  const activos = S.dotacion.filter(H.esActivo);
+  $('vista').innerHTML = (S.aviso || '') + P.renderConsultaTrabajadores(resultadoTrab(), S.trab, centrosDe(activos), P.cargosDeDotacion(activos), S.catalogo);
+  S.aviso = '';
+  $('t-texto').oninput = e => { S.trab.texto = e.target.value; const pos = e.target.selectionStart; pintarTrabajadores(); const n = $('t-texto'); n.focus(); n.setSelectionRange(pos, pos); };
+  [['t-centro', 'centro'], ['t-cargo', 'cargo'], ['t-epp', 'eppId'], ['t-estado', 'estado']].forEach(([id, k]) => { $(id).onchange = e => { S.trab[k] = e.target.value; pintarTrabajadores(); }; });
+}
+window.limpiarFiltrosTrab = function(){ S.trab = { texto: '', centro: '', cargo: '', eppId: '', estado: 'todos' }; pintarTrabajadores(); };
+function bajarCertificados(lista, nombre){
+  if (!window.jspdf || !window.jspdf.jsPDF) { aviso('err', 'No cargó el generador de PDF. Revisa la conexión y recarga la página.'); return pintarTrabajadores(); }
+  try {
+    const d = P.generarCertificados(window.jspdf.jsPDF, lista, hoyIso(), S.usuario.nombre || '', ahoraIso().slice(11, 16));
+    descargarBlob(d.output('blob'), nombre);
+  } catch (e) { console.error(e); aviso('err', 'No se pudo generar el certificado.'); pintarTrabajadores(); }
+}
+window.certificadoTrabajador = function(rut){
+  const r = P.consultaTrabajadores(S.dotacion, S.catalogo, S.fichas, S.entregasPorRut, hoyIso(), {}).find(x => (x.t.rut || x.t.id) === rut);
+  if (!r) { aviso('err', 'No se encontró al trabajador.'); return pintarTrabajadores(); }
+  bajarCertificados([r], P.nombreCertificado(r.t, hoyIso()));
+};
+window.certificadosLote = function(){
+  // El certificado siempre lleva TODOS los EPP de la matriz del trabajador, aunque el filtro muestre solo algunos
+  const ruts = new Set(resultadoTrab().map(r => r.t.rut || r.t.id));
+  const lista = P.consultaTrabajadores(S.dotacion, S.catalogo, S.fichas, S.entregasPorRut, hoyIso(), {}).filter(r => ruts.has(r.t.rut || r.t.id) && r.fe.lista.length);
+  if (!lista.length) { aviso('err', 'Ninguno de estos trabajadores tiene EPP en la matriz.'); return pintarTrabajadores(); }
+  if (lista.length > 40 && !confirm('Se generará un PDF con ' + lista.length + ' certificados. Puede tardar unos segundos. ¿Continuar?')) return;
+  bajarCertificados(lista, 'Certificados_EPP_' + (S.trab.centro ? H.normalizar(S.trab.centro).replace(/[^A-Z0-9]/g, '') + '_' : '') + lista.length + '_' + hoyIso().replace(/-/g, '') + '.pdf');
+};
+window.exportarConsulta = function(){
+  exportar('Consulta_EPP', 'Consulta EPP', P.COLS_CONSULTA, P.filasExcelConsulta(resultadoTrab()), [30, 13, 14, 34, 32, 14, 13, 13, 8, 16]);
 };
 
 // ---- Indicadores ----
