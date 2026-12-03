@@ -120,6 +120,15 @@ table.hist .acc button{white-space:nowrap}
 table.hist .rut{white-space:nowrap}
 table.hist tr.tr-trab td{vertical-align:middle}
 .resum{display:flex;gap:6px;flex-wrap:wrap}
+.pp-cols{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:18px;margin-top:10px}
+.pp-form{display:flex;flex-direction:column;gap:10px}
+.pp-lista{border:1px solid var(--border);border-radius:10px;max-height:300px;overflow-y:auto;margin-top:8px;background:#fff}
+.pp-lista.alta{max-height:380px}
+.pp-it{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid #eef1ed;font-size:13.5px;cursor:pointer}
+.pp-it.on{background:var(--green-bg)}
+.pp-it .pp-n{flex:1}
+.pp-q{width:70px;height:32px;padding:4px 8px}
+@media (max-width:900px){ .pp-cols{grid-template-columns:1fr} }
 tr.det td{background:#fafbf9;padding:12px 14px 14px}
 .det-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 18px}
 .det-it{display:flex;gap:8px;align-items:flex-start;font-size:12.5px}
@@ -965,6 +974,7 @@ tr.det td{background:#fafbf9;padding:12px 14px 14px}
     faena: '<rect x="1" y="6" width="14" height="10" rx="1"/><path d="M15 9h4l3 3v4h-7"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>',
     cerradas: '<circle cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6"/>',
     trabajadores: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+    papel: '<path d="M9 2h6a1 1 0 0 1 1 1v2H8V3a1 1 0 0 1 1-1z"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/>',
     entregas: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>',
     indicadores: '<path d="M3 3v18h18"/><path d="M7 15v-4M12 15V7M17 15v-6"/>',
     catalogo: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/>'
@@ -975,6 +985,7 @@ tr.det td{background:#fafbf9;padding:12px 14px 14px}
     ['faena', 'En faena', 'EPP enviados que aún no se entregan al trabajador. Se destacan los que llevan más de ' + DIAS_ALERTA_FAENA + ' días.'],
     ['cerradas', 'Cerradas', 'Solicitudes terminadas: todo entregado o rechazado.'],
     ['trabajadores', 'Trabajadores', 'Estado de EPP por trabajador. Filtra por cargo, EPP o estado (ej. quién tiene vencido el casco) y descarga el certificado EPP para firmar o subir al SAT.'],
+    ['papel', 'Registro en papel', 'Registra entregas que se firmaron en una hoja de papel: eliges el EPP, marcas a los trabajadores y adjuntas la foto o PDF de la hoja firmada.'],
     ['entregas', 'Historial de entregas', 'Todas las entregas firmadas. Busca, descarga comprobantes, exporta a Excel o anula con motivo.'],
     ['indicadores', 'Indicadores', 'Cumplimiento de EPP de la dotación activa según la matriz cargo–EPP.'],
     ['catalogo', 'Catálogo EPP', 'Elementos de protección, su vigencia y a qué cargos corresponden.']
@@ -1149,7 +1160,7 @@ tr.det td{background:#fafbf9;padding:12px 14px 14px}
     ordenarEntregas(lista).forEach(e => (e.items || []).forEach(i => f.push([
       H.fmtFecha(H.parseFecha(e.fecha)), String(e.fechaHoraLocal || '').slice(11, 16), e.codigoVerificacion || '', e.trabajadorNombre || '', H.formatRut(e.rut),
       (e.cargos || []).join(' + '), e.centro || '', e.empresa || '', i.nombre || '', +i.cantidad || 0, i.talla || '', i.motivo || '',
-      e.entregadoPorNombre || '', e.origen === 'directa' ? 'Directa' : 'Por solicitud',
+      e.entregadoPorNombre || '', e.origen === 'directa' ? 'Directa' : e.origen === 'papel' ? 'Hoja en papel (lote ' + (e.loteId || '') + ')' : 'Por solicitud',
       e.gps ? e.gps.lat : '', e.gps ? e.gps.lng : '', e.gps ? e.gps.precision : '',
       e.anulada ? 'ANULADA' : 'Válida', e.motivoAnulacion || '', nombreAnulador(e), e.anulada ? String(e.anuladaEn || '').replace('T', ' ').slice(0, 16) : '', textoCorreo(e.correo), e.id || ''
     ])));
@@ -1203,8 +1214,8 @@ tr.det td{background:#fafbf9;padding:12px 14px 14px}
         '<td><strong>' + esc(e.trabajadorNombre) + '</strong><div class="muted rut">' + esc(H.formatRut(e.rut)) + '</div></td>' +
         '<td>' + esc(e.centro || '') + '</td>' +
         '<td>' + (e.items || []).map(i => esc(i.cantidad + ' × ' + i.nombre) + (i.talla && i.talla !== 'Única' ? ' <span class="muted">(' + esc(i.talla) + ')</span>' : '') + ' <span class="muted">· ' + esc(i.motivo) + '</span>').join('<br>') + '</td>' +
-        '<td>' + esc(e.entregadoPorNombre || '') + (e.origen === 'directa' ? '<div class="muted">directa</div>' : '') + '</td>' +
-        '<td style="white-space:nowrap">' + esc(e.codigoVerificacion || '') + (e.gps ? '' : '<div><span class="chip c-por_vencer">Sin GPS</span></div>') + chipCorreo(e.correo) +
+        '<td>' + esc(e.entregadoPorNombre || '') + (e.origen === 'directa' ? '<div class="muted">directa</div>' : e.origen === 'papel' ? '<div class="muted">registró ' + esc(e.registradoPorNombre || '') + '</div>' : '') + '</td>' +
+        '<td style="white-space:nowrap">' + esc(e.codigoVerificacion || '') + (e.origen === 'papel' ? '<div><span class="chip c-gris" title="' + esc('Lote ' + (e.loteId || '') + (e.observacion ? ' · ' + e.observacion : '')) + '">Hoja en papel</span></div>' : e.gps ? '' : '<div><span class="chip c-por_vencer">Sin GPS</span></div>') + chipCorreo(e.correo) +
           (e.anulada ? '<div><span class="chip c-vencido">Anulada</span></div><div class="muted" style="white-space:normal;max-width:220px">' + esc(e.motivoAnulacion || '') + (nombreAnulador(e) ? ' — ' + esc(nombreAnulador(e)) : '') + '</div>' : '') + '</td>' +
         '<td><div class="acc" style="flex-wrap:nowrap"><button data-id="' + esc(e.id) + '" onclick="verComprobante(this.dataset.id)">⬇ PDF</button>' +
           (anular && !e.anulada ? '<button class="no" data-id="' + esc(e.id) + '" onclick="anularEntrega(this.dataset.id)">Anular</button>' : '') + '</div></td></tr>').join('') +
@@ -1413,7 +1424,97 @@ tr.det td{background:#fafbf9;padding:12px 14px 14px}
     return 'Certificado_EPP_' + ap + '_' + H.limpiarRut(t.rut || t.id).replace(/[^0-9Kk]/g, '') + '_' + hoyIso.replace(/-/g, '') + '.pdf';
   }
 
-  window.PORTAL = { FILTROS_TRAB, ETQ_ESTADO, cargosDeDotacion, consultaTrabajadores, COLS_CONSULTA, filasExcelConsulta, MAX_FILAS_TRAB, renderConsultaTrabajadores, dibujarCertificadoEpp, generarCertificados, nombreCertificado,
+
+  // ================= Registro de entregas hechas en papel =================
+  // Una hoja firmada (foto o PDF) respalda la entrega a varios trabajadores. Se crea una entrega por
+  // trabajador (origen 'papel'), todas apuntando al mismo PDF de respaldo como comprobante.
+  const MAX_IMGS_PAPEL = 10, MAX_PDF_PAPEL = 5 * 1024 * 1024;
+  function validarPapel(x, hoyIso){
+    if (!x.items || !x.items.length) return 'Elige al menos un EPP entregado.';
+    if (x.items.some(i => !(+i.cantidad >= 1))) return 'Cada EPP debe tener cantidad 1 o más.';
+    if (!x.motivo) return 'Elige el motivo de la entrega.';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(x.fecha || '')) return 'Indica la fecha en que se hizo la entrega.';
+    if (x.fecha > hoyIso) return 'La fecha de entrega no puede ser futura.';
+    if (String(x.entregadoPor || '').trim().length < 3) return 'Indica quién hizo la entrega en terreno.';
+    if (!x.ruts || !x.ruts.length) return 'Marca al menos un trabajador que firmó la hoja.';
+    const a = x.archivos || [];
+    if (!a.length) return 'Adjunta la hoja firmada (foto o PDF).';
+    const pdfs = a.filter(f => f.type === 'application/pdf'), imgs = a.filter(f => /^image\//.test(f.type));
+    if (pdfs.length + imgs.length !== a.length) return 'Solo se aceptan fotos (JPG, PNG) o un PDF.';
+    if (pdfs.length && (pdfs.length > 1 || imgs.length)) return 'Adjunta un solo PDF, o bien fotos (hasta ' + MAX_IMGS_PAPEL + ').';
+    if (pdfs.length && pdfs[0].size > MAX_PDF_PAPEL) return 'El PDF pesa más de 5 MB. Escanéalo con menor resolución o súbelo como fotos.';
+    if (imgs.length > MAX_IMGS_PAPEL) return 'Máximo ' + MAX_IMGS_PAPEL + ' fotos por registro.';
+    return null;
+  }
+  function idLotePapel(fechaIso, ahora){
+    const r = Math.random().toString(36).slice(2, 6).toUpperCase();
+    return 'P-' + fechaIso.replace(/-/g, '') + '-' + String(ahora || '').replace(/\D/g, '').slice(-4) + r;
+  }
+  // Datos de cada entrega (sin código: se calcula aparte con SHA-256)
+  function armarEntregasPapel(trabajadores, catalogo, fichas, x, usuario, loteId, rutaPdf, ahoraIso){
+    const cat = {}; catalogo.forEach(e => cat[e.id] = e);
+    return trabajadores.map(t => {
+      const rut = t.rut || t.id, tallas = ((fichas[rut] || {}).tallas) || {};
+      const items = x.items.map(i => { const e = cat[i.eppId] || { nombre: i.eppId, tipoTalla: 'unica' };
+        return { eppId: i.eppId, nombre: e.nombre, cantidad: +i.cantidad, talla: e.tipoTalla === 'unica' ? 'Única' : (tallas[e.tipoTalla] || ''), motivo: x.motivo, solicitudId: null, itemIdx: null }; });
+      return {
+        rut, trabajadorNombre: t.nombre || '', centro: t.centro || '', cargos: H.cargosDe(t), empresa: t.empresa || '', rutEmpresa: t.rutEmpresa || '', correoTrabajador: t.correo || '',
+        fecha: x.fecha, fechaHoraLocal: x.fecha + 'T00:00',
+        entregadoPor: usuario.uid, entregadoPorNombre: String(x.entregadoPor).trim(), registradoPorNombre: usuario.nombre || '', registradoEn: ahoraIso, rolEntrega: usuario.rolHSE,
+        origen: 'papel', loteId, avisarCorreo: !!x.avisar, observacion: String(x.observacion || '').trim().slice(0, 300),
+        items, gps: null, gpsError: 'registro en papel',
+        archivos: { comprobante: rutaPdf },
+        declaracion: 'Entrega registrada según hoja firmada en papel por el trabajador (lote ' + loteId + '). El respaldo escaneado es el comprobante de esta entrega.',
+        anulada: false
+      };
+    });
+  }
+  // Fotos de la hoja → un PDF (una foto por página A4, ajustada al margen)
+  function pdfDesdeImagenes(jsPDF, imgs){
+    const d = new jsPDF({ unit: 'mm', format: 'a4' }), W = 210, HH = 297, M = 8;
+    imgs.forEach((im, i) => {
+      if (i) d.addPage();
+      const r = Math.min((W - 2 * M) / im.w, (HH - 2 * M) / im.h), w = im.w * r, h = im.h * r;
+      d.addImage(im.dataUrl, 'JPEG', (W - w) / 2, (HH - h) / 2, w, h, 'p' + i, 'FAST');
+    });
+    return d;
+  }
+  function renderPapelEpp(catalogo, sel, q){
+    const n = H.normalizar(q || '');
+    const l = catalogo.filter(e => e.activo !== false && (!n || H.normalizar(e.nombre).includes(n))).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+    if (!l.length) return '<div class="muted" style="padding:8px">Ningún EPP coincide. Si no existe (ej. polera), agrégalo primero en Catálogo EPP.</div>';
+    return l.map(e => { const on = sel[e.id] != null;
+      return '<label class="pp-it' + (on ? ' on' : '') + '"><input type="checkbox" data-epp="' + esc(e.id) + '"' + (on ? ' checked' : '') + '><span class="pp-n">' + esc(e.nombre) + '</span>' +
+        (on ? '<input class="input pp-q" type="number" min="1" max="20" data-cant="' + esc(e.id) + '" value="' + esc(sel[e.id]) + '" title="Cantidad">' : '') + '</label>'; }).join('');
+  }
+  function renderPapelTrab(lista, sel){
+    if (!lista.length) return '<div class="muted" style="padding:8px">Ningún trabajador activo con estos filtros.</div>';
+    return lista.map(t => { const rut = t.rut || t.id, on = !!sel[rut];
+      return '<label class="pp-it' + (on ? ' on' : '') + '"><input type="checkbox" data-rut="' + esc(rut) + '"' + (on ? ' checked' : '') + '><span class="pp-n">' + esc(t.nombre) + ' <span class="muted">' + esc(H.formatRut(rut)) + '</span></span><span class="muted">' + esc(t.centro || '') + ' · ' + esc(H.cargosDe(t).join(' + ')) + '</span></label>'; }).join('');
+  }
+  function renderPapel(x, centros, cargos, puede){
+    if (!puede) return '<div class="card" style="padding:18px"><div class="muted">Solo Prevención o gestión de EPP pueden registrar entregas en papel.</div></div>';
+    return '<div class="card" style="padding:18px;margin-bottom:14px"><div class="sec">1 · Qué se entregó</div>' +
+      '<div class="pp-cols"><div><input class="input" id="pp-qepp" placeholder="Buscar EPP" value="' + esc(x.qEpp || '') + '"><div class="pp-lista" id="pp-epp"></div></div>' +
+      '<div class="pp-form"><label class="field">Fecha de la entrega<input class="input" type="date" id="pp-fecha" value="' + esc(x.fecha || '') + '"></label>' +
+      '<label class="field">Motivo<select class="input" id="pp-motivo">' + H.MOTIVOS.map(m => '<option' + (m === x.motivo ? ' selected' : '') + '>' + esc(m) + '</option>').join('') + '</select></label>' +
+      '<label class="field">Quién entregó en terreno<input class="input" id="pp-por" value="' + esc(x.entregadoPor || '') + '" placeholder="Nombre de quien entregó"></label>' +
+      '<label class="field">Observación (opcional)<input class="input" id="pp-obs" maxlength="300" value="' + esc(x.observacion || '') + '" placeholder="Ej: charla de inicio de temporada, entrega de poleras"></label></div></div></div>' +
+      '<div class="card" style="padding:18px;margin-bottom:14px"><div class="sec">2 · Quiénes firmaron la hoja <span class="muted" id="pp-cuenta"></span></div>' +
+      '<div class="filtros" style="grid-template-columns:2fr 1fr 1fr auto auto"><input class="input" id="pp-qt" placeholder="Buscar trabajador o RUT" value="' + esc(x.qTrab || '') + '">' +
+      '<select class="input" id="pp-centro"><option value="">Todos los centros</option>' + centros.map(c => '<option' + (c === x.centro ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select>' +
+      '<select class="input" id="pp-cargo"><option value="">Todos los cargos</option>' + cargos.map(c => '<option' + (c === x.cargo ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select>' +
+      '<button class="btn2" onclick="papelMarcar(true)">Marcar visibles</button><button class="btn2" onclick="papelMarcar(false)">Desmarcar</button></div>' +
+      '<div class="pp-lista alta" id="pp-trab"></div></div>' +
+      '<div class="card" style="padding:18px;margin-bottom:14px"><div class="sec">3 · Hoja firmada</div>' +
+      '<div class="muted" style="margin-bottom:10px">Fotos de la hoja (hasta ' + MAX_IMGS_PAPEL + ', se unen en un PDF) o un PDF escaneado de hasta 5 MB. Queda como comprobante de cada trabajador marcado.</div>' +
+      '<input type="file" id="pp-arch" accept="image/*,application/pdf" multiple><div id="pp-archivos" class="muted" style="margin-top:8px"></div>' +
+      '<label style="display:flex;gap:8px;align-items:center;margin-top:14px;font-size:14px"><input type="checkbox" id="pp-avisar"' + (x.avisar ? ' checked' : '') + '> Avisar por correo a cada trabajador (sin adjuntar la hoja, porque tiene datos de otros)</label></div>' +
+      '<div id="pp-msg"></div><div class="barra"><span class="muted" id="pp-resumen"></span><button class="btn" id="pp-ok" onclick="registrarPapel()">Registrar entregas</button></div>';
+  }
+
+  window.PORTAL = { MAX_IMGS_PAPEL, validarPapel, idLotePapel, armarEntregasPapel, pdfDesdeImagenes, renderPapelEpp, renderPapelTrab, renderPapel,
+    FILTROS_TRAB, ETQ_ESTADO, cargosDeDotacion, consultaTrabajadores, COLS_CONSULTA, filasExcelConsulta, MAX_FILAS_TRAB, renderConsultaTrabajadores, dibujarCertificadoEpp, generarCertificados, nombreCertificado,
     ESTADOS_HIST, MAX_FILAS_HIST, ordenarEntregas, filtrarEntregas, validarAnulacion, armarAnulacion, indicadores, COLS_ENTREGAS, filasExcelEntregas, COLS_ESTADO, filasExcelEstado, aCsv, renderFiltrosEntregas, renderHistorial, renderIndicadores,
     ROLES_PORTAL, puedeGestionar, DIAS_ALERTA_FAENA, diasDesde, clasificar, agruparPorCentro, filtrarSol, filtrarRefs, historialEpp,
     aplicarDecision, aplicarDespacho, idDespacho, renderTabs, renderTitulo, renderFiltros, renderRevisar, renderDespachar, renderFaena, renderCerradas };
@@ -1425,7 +1526,7 @@ tr.det td{background:#fafbf9;padding:12px 14px 14px}
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { initializeFirestore, persistentLocalCache, doc, getDoc, setDoc, updateDoc, collection, getDocs, writeBatch, serverTimestamp, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { getStorage, ref as sRef, getDownloadURL, getBlob } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
+import { getStorage, ref as sRef, getDownloadURL, getBlob, uploadBytes } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBCAK6CdwawIyo4IjsJedNx_KkR_4ROqN4",
@@ -1511,6 +1612,7 @@ function pintar(){
   if (S.tab === 'catalogo') return pintarCatalogo();
   if (S.tab === 'entregas') return pintarHistorial();
   if (S.tab === 'trabajadores') return pintarTrabajadores();
+  if (S.tab === 'papel') return pintarPapel();
   if (S.tab === 'indicadores') return pintarIndicadores();
   const centros = Array.from(new Set(S.solicitudes.map(s => s.centro).filter(Boolean))).sort();
   let cuerpo;
@@ -1682,6 +1784,103 @@ window.certificadosLote = function(){
 window.exportarConsulta = function(){
   exportar('Consulta_EPP', 'Consulta EPP', P.COLS_CONSULTA, P.filasExcelConsulta(resultadoTrab()), [30, 13, 14, 34, 32, 14, 13, 13, 8, 16]);
 };
+
+// ---- Registro en papel ----
+function papelNuevo(){ return { items: {}, ruts: {}, fecha: hoyIso(), motivo: 'Reposición normal', entregadoPor: '', observacion: '', avisar: false, qEpp: '', qTrab: '', centro: '', cargo: '', archivos: [] }; }
+function papelTrabVisibles(){
+  const x = S.papel, q = H.normalizar(x.qTrab), qr = H.limpiarRut(x.qTrab).replace(/-/g, '');
+  return S.dotacion.filter(t => H.esActivo(t) && (!x.centro || t.centro === x.centro) && (!x.cargo || H.cargosDe(t).some(c => H.normalizar(c) === H.normalizar(x.cargo))) &&
+    (!q || H.normalizar(t.nombre).includes(q) || (qr.length >= 3 && H.limpiarRut(t.rut || t.id).replace(/-/g, '').includes(qr))))
+    .sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es'));
+}
+function papelPintarEpp(){ $('pp-epp').innerHTML = P.renderPapelEpp(S.catalogo, S.papel.items, S.papel.qEpp); papelResumen(); }
+function papelPintarTrab(){ $('pp-trab').innerHTML = P.renderPapelTrab(papelTrabVisibles(), S.papel.ruts); papelResumen(); }
+function papelResumen(){
+  const x = S.papel, ni = Object.keys(x.items).length, nt = Object.keys(x.ruts).length;
+  $('pp-cuenta').textContent = nt ? '· ' + nt + ' marcados' : '';
+  $('pp-resumen').textContent = ni && nt ? 'Se crearán ' + nt + (nt === 1 ? ' entrega' : ' entregas') + ' con ' + ni + (ni === 1 ? ' EPP' : ' EPP') + ' cada una.' : '';
+  $('pp-archivos').textContent = x.archivos.length ? x.archivos.map(f => f.name + ' (' + Math.round(f.size / 1024) + ' KB)').join(' · ') : '';
+}
+function pintarPapel(){
+  if (!S.papel) { S.papel = papelNuevo(); S.papel.entregadoPor = S.usuario.nombre || ''; }
+  const activos = S.dotacion.filter(H.esActivo);
+  $('vista').innerHTML = (S.aviso || '') + P.renderPapel(S.papel, centrosDe(activos), P.cargosDeDotacion(activos), P.puedeGestionar(S.usuario.rolHSE));
+  S.aviso = '';
+  if (!$('pp-epp')) return;
+  const x = S.papel;
+  papelPintarEpp(); papelPintarTrab();
+  $('pp-qepp').oninput = e => { x.qEpp = e.target.value; papelPintarEpp(); };
+  $('pp-epp').onchange = e => {
+    const id = e.target.dataset.epp, c = e.target.dataset.cant;
+    if (id) { if (e.target.checked) x.items[id] = 1; else delete x.items[id]; papelPintarEpp(); }
+    else if (c) { x.items[c] = Math.max(1, Math.min(20, parseInt(e.target.value, 10) || 1)); papelResumen(); }
+  };
+  $('pp-trab').onchange = e => { const r = e.target.dataset.rut; if (!r) return; if (e.target.checked) x.ruts[r] = true; else delete x.ruts[r]; e.target.closest('.pp-it').classList.toggle('on', e.target.checked); papelResumen(); };
+  $('pp-qt').oninput = e => { x.qTrab = e.target.value; papelPintarTrab(); };
+  $('pp-centro').onchange = e => { x.centro = e.target.value; papelPintarTrab(); };
+  $('pp-cargo').onchange = e => { x.cargo = e.target.value; papelPintarTrab(); };
+  $('pp-fecha').onchange = e => { x.fecha = e.target.value; };
+  $('pp-motivo').onchange = e => { x.motivo = e.target.value; };
+  $('pp-por').oninput = e => { x.entregadoPor = e.target.value; };
+  $('pp-obs').oninput = e => { x.observacion = e.target.value; };
+  $('pp-avisar').onchange = e => { x.avisar = e.target.checked; };
+  $('pp-arch').onchange = e => { x.archivos = Array.from(e.target.files || []); papelResumen(); };
+}
+window.papelMarcar = function(on){ papelTrabVisibles().forEach(t => { const r = t.rut || t.id; if (on) S.papel.ruts[r] = true; else delete S.papel.ruts[r]; }); papelPintarTrab(); };
+function imagenComprimida(file){
+  return new Promise((ok, mal) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const r = Math.min(1, 1800 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      c.width = Math.round(img.width * r); c.height = Math.round(img.height * r);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      ok({ dataUrl: c.toDataURL('image/jpeg', 0.75), w: c.width, h: c.height });
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); mal(new Error('No se pudo leer la foto ' + file.name)); };
+    img.src = url;
+  });
+}
+async function papelPdf(archivos){
+  if (archivos[0].type === 'application/pdf') return archivos[0];
+  if (!window.jspdf || !window.jspdf.jsPDF) throw new Error('No cargó el generador de PDF. Revisa la conexión y recarga.');
+  const imgs = []; for (const f of archivos) imgs.push(await imagenComprimida(f));
+  const b = P.pdfDesdeImagenes(window.jspdf.jsPDF, imgs).output('blob');
+  if (b.size > 5 * 1024 * 1024) throw new Error('Las fotos juntas pesan más de 5 MB. Sube menos fotos o con menor resolución.');
+  return b;
+}
+window.registrarPapel = async function(){
+  const x = S.papel, msg = m => { $('pp-msg').innerHTML = m ? '<div class="msg err">' + H.esc(m) + '</div>' : ''; };
+  const datos = { items: Object.entries(x.items).map(([eppId, cantidad]) => ({ eppId, cantidad })), motivo: x.motivo, fecha: x.fecha, entregadoPor: x.entregadoPor, ruts: Object.keys(x.ruts), archivos: x.archivos, avisar: x.avisar, observacion: x.observacion };
+  const err = P.validarPapel(datos, hoyIso()); if (err) return msg(err);
+  const trab = S.dotacion.filter(t => x.ruts[t.rut || t.id]);
+  if (!confirm('Se registrarán ' + trab.length + (trab.length === 1 ? ' entrega' : ' entregas') + ' con fecha ' + H.fmtFecha(H.parseFecha(x.fecha)) + '.\n\nQuedan como entregas firmadas (con la hoja como respaldo) y no se pueden borrar, solo anular. ¿Continuar?')) return;
+  const btn = $('pp-ok'); btn.disabled = true; btn.textContent = 'Registrando…'; msg('');
+  try {
+    const lote = P.idLotePapel(x.fecha, ahoraIso());
+    const ruta = 'hse/entregas/' + lote + '/respaldo.pdf';
+    const pdf = await papelPdf(x.archivos);
+    await uploadBytes(sRef(storage, ruta), pdf, { contentType: 'application/pdf' });
+    const lista = P.armarEntregasPapel(trab, S.catalogo, S.fichas, datos, S.usuario, lote, ruta, ahoraIso());
+    for (let i = 0; i < lista.length; i += 400) {
+      const b = writeBatch(db);
+      for (const d of lista.slice(i, i + 400)) {
+        const id = lote + '-' + H.limpiarRut(d.rut).replace(/[^0-9Kk]/g, '');
+        d.codigoVerificacion = H.formatoCodigo(await sha256Txt(JSON.stringify(d) + id));
+        b.set(doc(db, 'hse_entregas', id), { ...d, creadaEn: serverTimestamp() });
+        S.entregas[id] = { id, ...d }; (S.entregasPorRut[d.rut] = S.entregasPorRut[d.rut] || []).push(S.entregas[id]);
+      }
+      await b.commit();
+    }
+    S.papel = null;
+    aviso('ok', lista.length + (lista.length === 1 ? ' entrega registrada' : ' entregas registradas') + ' desde la hoja en papel (lote ' + lote + '). Las ves en Historial de entregas.');
+    pintarPapel();
+  } catch(e) {
+    console.error(e);
+    btn.disabled = false; btn.textContent = 'Registrar entregas';
+    msg(/permission/.test(e.code || '') ? 'No tienes permiso para registrar entregas.' : (e.message && !/^Firebase/.test(e.message) ? e.message : 'No se pudo registrar. Revisa la conexión e intenta de nuevo.'));
+  }
+};
+async function sha256Txt(t){ const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)); return Array.from(new Uint8Array(h)).map(b => b.toString(16).padStart(2, '0')).join(''); }
 
 // ---- Indicadores ----
 function dotacionActiva(centro){ return S.dotacion.filter(t => H.esActivo(t) && (!centro || t.centro === centro)); }
