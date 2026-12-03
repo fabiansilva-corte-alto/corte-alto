@@ -1460,7 +1460,7 @@ tr.det td{background:#fafbf9;padding:12px 14px 14px}
       return {
         rut, trabajadorNombre: t.nombre || '', centro: t.centro || '', cargos: H.cargosDe(t), empresa: t.empresa || '', rutEmpresa: t.rutEmpresa || '', correoTrabajador: t.correo || '',
         fecha: x.fecha, fechaHoraLocal: x.fecha + 'T00:00',
-        entregadoPor: usuario.uid, entregadoPorNombre: String(x.entregadoPor).trim(), registradoPorNombre: usuario.nombre || '', registradoEn: ahoraIso, rolEntrega: usuario.rolHSE,
+        entregadoPor: usuario.uid, entregadoPorNombre: mayusSinTildes(String(x.entregadoPor).trim()).replace(/\s+/g, ' '), registradoPorNombre: usuario.nombre || '', registradoEn: ahoraIso, rolEntrega: usuario.rolHSE,
         origen: 'papel', loteId, avisarCorreo: !!x.avisar, observacion: String(x.observacion || '').trim().slice(0, 300),
         items, gps: null, gpsError: 'registro en papel',
         archivos: { comprobante: rutaPdf },
@@ -1492,13 +1492,21 @@ tr.det td{background:#fafbf9;padding:12px 14px 14px}
     return lista.map(t => { const rut = t.rut || t.id, on = !!sel[rut];
       return '<label class="pp-it' + (on ? ' on' : '') + '"><input type="checkbox" data-rut="' + esc(rut) + '"' + (on ? ' checked' : '') + '><span class="pp-n">' + esc(t.nombre) + ' <span class="muted">' + esc(H.formatRut(rut)) + '</span></span><span class="muted">' + esc(t.centro || '') + ' · ' + esc(H.cargosDe(t).join(' + ')) + '</span></label>'; }).join('');
   }
+  // Mayúsculas y sin tildes (conserva la Ñ), mientras se escribe (no recorta espacios para no molestar al tipear)
+  const mayusSinTildes = v => Array.from(String(v || '').normalize('NFC')).map(c => (c === 'ñ' || c === 'Ñ') ? 'Ñ' : c.normalize('NFD').replace(/[\u0300-\u036f]/g, '')).join('').toUpperCase();
+  function opcionesJefes(jefes, actual){
+    const otro = !!actual && !jefes.includes(actual);
+    return '<option value="">Selecciona…</option>' + jefes.map(j => '<option' + (j === actual ? ' selected' : '') + '>' + esc(j) + '</option>').join('') +
+      '<option value="__otro"' + (otro ? ' selected' : '') + '>Otro (escribir)</option>';
+  }
   function renderPapel(x, centros, cargos, puede){
     if (!puede) return '<div class="card" style="padding:18px"><div class="muted">Solo Prevención o gestión de EPP pueden registrar entregas en papel.</div></div>';
     return '<div class="card" style="padding:18px;margin-bottom:14px"><div class="sec">1 · Qué se entregó</div>' +
       '<div class="pp-cols"><div><input class="input" id="pp-qepp" placeholder="Buscar EPP" value="' + esc(x.qEpp || '') + '"><div class="pp-lista" id="pp-epp"></div></div>' +
       '<div class="pp-form"><label class="field">Fecha de la entrega<input class="input" type="date" id="pp-fecha" value="' + esc(x.fecha || '') + '"></label>' +
       '<label class="field">Motivo<select class="input" id="pp-motivo">' + H.MOTIVOS.map(m => '<option' + (m === x.motivo ? ' selected' : '') + '>' + esc(m) + '</option>').join('') + '</select></label>' +
-      '<label class="field">Quién entregó en terreno<input class="input" id="pp-por" value="' + esc(x.entregadoPor || '') + '" placeholder="Nombre de quien entregó"></label>' +
+      '<label class="field">Quién entregó en terreno<select class="input" id="pp-por-sel">' + opcionesJefes(x.jefes || [], x.entregadoPor || '') + '</select></label>' +
+      '<input class="input' + (x.entregadoPor && !(x.jefes || []).includes(x.entregadoPor) ? '' : ' hidden') + '" id="pp-por" value="' + esc(x.entregadoPor || '') + '" placeholder="NOMBRE DE QUIEN ENTREGÓ" style="margin-top:-4px">' +
       '<label class="field">Observación (opcional)<input class="input" id="pp-obs" maxlength="300" value="' + esc(x.observacion || '') + '" placeholder="Ej: charla de inicio de temporada, entrega de poleras"></label></div></div></div>' +
       '<div class="card" style="padding:18px;margin-bottom:14px"><div class="sec">2 · Quiénes firmaron la hoja <span class="muted" id="pp-cuenta"></span></div>' +
       '<div class="filtros" style="grid-template-columns:2fr 1fr 1fr auto auto"><input class="input" id="pp-qt" placeholder="Buscar trabajador o RUT" value="' + esc(x.qTrab || '') + '">' +
@@ -1513,7 +1521,7 @@ tr.det td{background:#fafbf9;padding:12px 14px 14px}
       '<div id="pp-msg"></div><div class="barra"><span class="muted" id="pp-resumen"></span><button class="btn" id="pp-ok" onclick="registrarPapel()">Registrar entregas</button></div>';
   }
 
-  window.PORTAL = { MAX_IMGS_PAPEL, validarPapel, idLotePapel, armarEntregasPapel, pdfDesdeImagenes, renderPapelEpp, renderPapelTrab, renderPapel,
+  window.PORTAL = { mayusSinTildes, opcionesJefes, MAX_IMGS_PAPEL, validarPapel, idLotePapel, armarEntregasPapel, pdfDesdeImagenes, renderPapelEpp, renderPapelTrab, renderPapel,
     FILTROS_TRAB, ETQ_ESTADO, cargosDeDotacion, consultaTrabajadores, COLS_CONSULTA, filasExcelConsulta, MAX_FILAS_TRAB, renderConsultaTrabajadores, dibujarCertificadoEpp, generarCertificados, nombreCertificado,
     ESTADOS_HIST, MAX_FILAS_HIST, ordenarEntregas, filtrarEntregas, validarAnulacion, armarAnulacion, indicadores, COLS_ENTREGAS, filasExcelEntregas, COLS_ESTADO, filasExcelEstado, aCsv, renderFiltrosEntregas, renderHistorial, renderIndicadores,
     ROLES_PORTAL, puedeGestionar, DIAS_ALERTA_FAENA, diasDesde, clasificar, agruparPorCentro, filtrarSol, filtrarRefs, historialEpp,
@@ -1586,14 +1594,17 @@ onAuthStateChanged(auth, async user => {
 
 async function cargarTodo(){
   const vacio = () => ({ forEach(){} });
-  const [dot, cat, ent, sol, fic, cor] = await Promise.all([
+  const [dot, cat, ent, sol, fic, cor, jfa] = await Promise.all([
     getDocs(collection(db, 'dotacion')),
     getDocs(collection(db, 'hse_epp')),
     getDocs(collection(db, 'hse_entregas')).catch(vacio),
     getDocs(collection(db, 'hse_solicitudes')),
     getDocs(collection(db, 'hse_fichas')).catch(vacio),
-    getDocs(collection(db, 'hse_correos')).catch(vacio)
+    getDocs(collection(db, 'hse_correos')).catch(vacio),
+    getDocs(collection(db, 'config_jefes_faena')).catch(vacio)
   ]);
+  const jf = new Set(); jfa.forEach(d => { const n = P.mayusSinTildes(String(d.data().nombre || '').trim()).replace(/\s+/g, ' '); if (n) jf.add(n); });
+  S.jefes = Array.from(jf).sort((a, b) => a.localeCompare(b, 'es'));
   S.correos = {}; cor.forEach(d => { S.correos[d.id] = d.data(); });
   S.fichas = {}; fic.forEach(d => { S.fichas[d.id] = d.data(); });
   S.dotacion = []; dot.forEach(d => S.dotacion.push({ id: d.id, ...d.data() }));
@@ -1802,7 +1813,8 @@ function papelResumen(){
   $('pp-archivos').textContent = x.archivos.length ? x.archivos.map(f => f.name + ' (' + Math.round(f.size / 1024) + ' KB)').join(' · ') : '';
 }
 function pintarPapel(){
-  if (!S.papel) { S.papel = papelNuevo(); S.papel.entregadoPor = S.usuario.nombre || ''; }
+  if (!S.papel) S.papel = papelNuevo();
+  S.papel.jefes = S.jefes || [];
   const activos = S.dotacion.filter(H.esActivo);
   $('vista').innerHTML = (S.aviso || '') + P.renderPapel(S.papel, centrosDe(activos), P.cargosDeDotacion(activos), P.puedeGestionar(S.usuario.rolHSE));
   S.aviso = '';
@@ -1821,7 +1833,16 @@ function pintarPapel(){
   $('pp-cargo').onchange = e => { x.cargo = e.target.value; papelPintarTrab(); };
   $('pp-fecha').onchange = e => { x.fecha = e.target.value; };
   $('pp-motivo').onchange = e => { x.motivo = e.target.value; };
-  $('pp-por').oninput = e => { x.entregadoPor = e.target.value; };
+  $('pp-por-sel').onchange = e => {
+    const v = e.target.value, inp = $('pp-por');
+    if (v === '__otro') { inp.classList.remove('hidden'); inp.value = ''; x.entregadoPor = ''; inp.focus(); }
+    else { inp.classList.add('hidden'); x.entregadoPor = v; }
+  };
+  $('pp-por').oninput = e => {
+    const pos = e.target.selectionStart, v = P.mayusSinTildes(e.target.value);
+    if (v !== e.target.value) { e.target.value = v; try { e.target.setSelectionRange(pos, pos); } catch (z) {} }
+    x.entregadoPor = v.trim().replace(/\s+/g, ' ');
+  };
   $('pp-obs').oninput = e => { x.observacion = e.target.value; };
   $('pp-avisar').onchange = e => { x.avisar = e.target.checked; };
   $('pp-arch').onchange = e => { x.archivos = Array.from(e.target.files || []); papelResumen(); };
