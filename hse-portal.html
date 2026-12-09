@@ -1017,7 +1017,7 @@ tr.det td{background:#fafbf9;padding:12px 14px 14px}
       docsRRHH: pl ? (x.docs || []).filter(d => pl.docs.includes(d)) : [],
       relator: { nombre: mayusSinTildes(String(rel.nombre || '').trim()).replace(/\s+/g, ' '), rut: rel.rut ? formatRut(limpiarRut(rel.rut)) : '', cargo: mayusSinTildes(String(rel.cargo || '').trim()), registro: String(rel.registro || '').trim().toUpperCase() },
       declaracion: textoDeclaracionCap(x, t),
-      origen: 'digital', sesionId, cuadrilla: x.cuadrillaId || '', observacion: String(x.observacion || '').trim().slice(0, 300),
+      origen: 'digital', sesionId, cuadrilla: x.cuadrillaId || '', opsId: x.opsId || '', observacion: String(x.observacion || '').trim().slice(0, 300),
       registradoPor: usuario.uid, registradoPorNombre: usuario.nombre || '', rolRegistro: usuario.rolHSE,
       gps: gps || null, gpsError: gps ? null : (gpsError || 'sin ubicación'), archivos, codigoVerificacion: codigo, hashSha256: hash,
       avisarCorreo: false, anulada: false
@@ -1174,7 +1174,140 @@ tr.det td{background:#fafbf9;padding:12px 14px 14px}
     return d;
   }
 
-  window.HSE = { tipoVigencia, venceTemporada, textoVigenciaCap, mayusSinTildes, EMPRESA_LEGAL, SEED_CAP, DOCS_RRHH, PLANTILLAS_CAP, capAplica, ultimasCap, estadoCap, fichaCap, horasEntre, jefeCoincide, opcionesCuadrilla, cuandoTxt, textoDeclaracionCap, validarCapDigital, tituloCap, armarRegistroCap, renderCapApp, renderCapAsistentes, renderCapFirma, renderCapCierre, generarPdfCapacitacion,
+
+  // ================= OPS: observaciones preventivas (compartido app + portal) =================
+  // hse_ops/{id}: { tipo 'positiva'|'negativa', categoria, descripcion, centro, lugar, trabajadores [{rut,nombre,cargos}],
+  //   fecha, hora, requiereCierre, tipoCierre ('medida_control'|'reforzamiento'|'capacitacion'|''), accion, plazo,
+  //   estado 'abierta'|'cerrada'|'sin_cierre', cierre {...} | null, archivos {foto}, gps, anulada }
+  const CATEGORIAS_OPS = ['Uso de EPP', 'Conducta / procedimiento', 'Máquinas y herramientas', 'Orden y aseo', 'Medio ambiente', 'Otro'];
+  const TIPOS_CIERRE = { medida_control: 'Medida de control', reforzamiento: 'Reforzamiento', capacitacion: 'Capacitación' };
+  const AYUDA_CIERRE = { medida_control: 'Se cierra con una foto de que se corrigió (ej. bidón rotulado o retirado).', reforzamiento: 'Se cierra con un comentario de la conversación o charla con el trabajador.', capacitacion: 'Se cierra registrando una capacitación a los trabajadores observados.' };
+  PUEDE.ops = r => ['prevencionista', 'gestor_epp', 'jefe_faena'].includes(r);
+  function opsNueva(usuario, hoy, hora){
+    return { tipo: '', categoria: '', descripcion: '', centro: usuario.centro || '', lugar: '', trabajadores: [], buscar: '', requiereCierre: null, tipoCierre: '', accion: '', plazo: '', fecha: hoy, hora: hora || '' };
+  }
+  function validarOps(x, hoyIso){
+    const e = [];
+    if (!['positiva', 'negativa'].includes(x.tipo)) e.push('Indica si la observación es positiva o negativa.');
+    if (!x.categoria) e.push('Elige una categoría.');
+    if (String(x.descripcion || '').trim().length < 10) e.push('Describe lo observado (al menos 10 caracteres).');
+    if (!x.centro && String(x.lugar || '').trim().length < 2) e.push('Indica el centro o el lugar.');
+    if (x.tipo === 'negativa') {
+      if (x.requiereCierre !== true && x.requiereCierre !== false) e.push('Indica si la observación negativa requiere cierre.');
+      if (x.requiereCierre === true && !TIPOS_CIERRE[x.tipoCierre]) e.push('Elige cómo se cerrará (medida de control, reforzamiento o capacitación).');
+      if (x.requiereCierre === true && x.tipoCierre === 'capacitacion' && !(x.trabajadores || []).length) e.push('Para cerrar con capacitación, marca a los trabajadores observados.');
+      if (x.plazo && x.plazo < hoyIso) e.push('El plazo no puede ser anterior a hoy.');
+    }
+    return e;
+  }
+  function armarOps(x, usuario, dotacionPorId, gps, gpsError, rutaFoto, ahoraIso){
+    const neg = x.tipo === 'negativa', req = neg && x.requiereCierre === true;
+    return {
+      tipo: x.tipo, categoria: x.categoria, descripcion: String(x.descripcion).trim().slice(0, 1500), centro: x.centro || '', lugar: mayusSinTildes(String(x.lugar || '').trim()).slice(0, 80),
+      trabajadores: (x.trabajadores || []).map(id => { const t = dotacionPorId[id] || { id }; return { rut: t.rut || t.id, nombre: t.nombre || '', cargos: cargosDe(t) }; }),
+      fecha: x.fecha, hora: x.hora || '', fechaHoraLocal: x.fecha + 'T' + (x.hora || '00:00'),
+      requiereCierre: req, tipoCierre: req ? x.tipoCierre : '', accion: req ? String(x.accion || '').trim().slice(0, 500) : '', plazo: req ? (x.plazo || '') : '',
+      estado: req ? 'abierta' : 'sin_cierre', cierre: null,
+      registradoPor: usuario.uid, registradoPorNombre: usuario.nombre || '', rolRegistro: usuario.rolHSE, registradoEn: ahoraIso,
+      gps: gps || null, gpsError: gps ? null : (gpsError || 'sin ubicación'), archivos: { foto: rutaFoto || null }, anulada: false
+    };
+  }
+  function validarCierreOps(o, x){
+    if (!o || o.estado !== 'abierta' || o.anulada) return 'Esta observación no está abierta.';
+    if (o.tipoCierre === 'medida_control' && !x.foto) return 'Toma una foto de la medida de control aplicada.';
+    if (o.tipoCierre === 'reforzamiento' && String(x.comentario || '').trim().length < 10) return 'Describe el reforzamiento realizado (al menos 10 caracteres).';
+    if (o.tipoCierre === 'capacitacion' && !x.capSesionId) return 'Esta observación se cierra registrando la capacitación.';
+    return null;
+  }
+  function armarCierreOps(o, x, usuario, rutaFoto, ahoraIso){
+    return { estado: 'cerrada', cierre: { tipo: o.tipoCierre, fecha: ahoraIso.slice(0, 10), fechaHoraLocal: ahoraIso, por: usuario.uid, porNombre: usuario.nombre || '',
+      comentario: String(x.comentario || '').trim().slice(0, 800), foto: rutaFoto || null, capSesionId: x.capSesionId || null, capTitulo: x.capTitulo || '' } };
+  }
+  // Qué OPS ve cada uno como "abiertas por cerrar": jefe de faena las de su centro y las suyas; el resto, todas
+  function opsAbiertasPara(lista, usuario){
+    return (lista || []).filter(o => o.estado === 'abierta' && !o.anulada && (usuario.rolHSE !== 'jefe_faena' || o.centro === usuario.centro || o.centro === 'ROTATIVO' || o.registradoPor === usuario.uid))
+      .sort((a, b) => String(a.plazo || '9999').localeCompare(String(b.plazo || '9999')) || String(a.fechaHoraLocal).localeCompare(String(b.fechaHoraLocal)));
+  }
+  function plazoOps(o, hoyIso){
+    if (o.estado !== 'abierta' || !o.plazo) return null;
+    const d = diasEntre(parseFecha(hoyIso), parseFecha(o.plazo));
+    return { dias: d, vencido: d < 0, texto: d < 0 ? 'plazo vencido hace ' + plural(-d, 'día') : d === 0 ? 'vence hoy' : 'plazo en ' + plural(d, 'día') };
+  }
+  const chipTipoOps = o => '<span class="chip ' + (o.tipo === 'positiva' ? 'c-vigente">＋ Positiva' : 'c-vencido">− Negativa') + '</span>';
+  function chipEstadoOps(o, hoyIso){
+    if (o.anulada) return '<span class="chip c-vencido">Anulada</span>';
+    if (o.estado === 'cerrada') return '<span class="chip c-vigente">Cerrada</span>';
+    if (o.estado === 'sin_cierre') return '<span class="chip c-gris">Sin cierre</span>';
+    const p = plazoOps(o, hoyIso);
+    return '<span class="chip ' + (p && p.vencido ? 'c-vencido' : 'c-por_vencer') + '">Abierta · ' + esc(TIPOS_CIERRE[o.tipoCierre] || '') + '</span>';
+  }
+
+  // ---- pantallas de la app ----
+  function renderOpsInicio(abiertas, mias, hoyIso){
+    let h = '<button class="btn full" onclick="opsNuevaPantalla()" style="margin-bottom:14px">＋ Nueva observación (OPS)</button>';
+    h += '<div class="sec">Abiertas por cerrar (' + abiertas.length + ')</div>';
+    h += abiertas.length ? '<div class="card">' + abiertas.map(o => { const p = plazoOps(o, hoyIso);
+      return '<div class="row" style="cursor:pointer" data-ops="' + esc(o.id) + '" onclick="opsAbrir(this.dataset.ops)"><span class="main"><span class="n" style="font-size:14px">' + esc(String(o.descripcion).slice(0, 90)) + (String(o.descripcion).length > 90 ? '…' : '') + '</span>' +
+        '<span class="d">' + esc(o.categoria + ' · ' + (o.centro || o.lugar) + ' · ' + fmtFecha(parseFecha(o.fecha))) + (p ? ' · <b style="color:' + (p.vencido ? 'var(--red)' : 'var(--amber)') + '">' + esc(p.texto) + '</b>' : '') + '</span></span>' +
+        '<span class="chip c-por_vencer">' + esc(TIPOS_CIERRE[o.tipoCierre] || '') + '</span></div>'; }).join('') + '</div>'
+      : '<div class="card" style="padding:14px"><div class="muted">No hay observaciones abiertas.</div></div>';
+    h += '<div class="sec">Mis últimas observaciones</div>';
+    h += mias.length ? '<div class="card">' + mias.slice(0, 15).map(o => '<div class="row" style="cursor:pointer" data-ops="' + esc(o.id) + '" onclick="opsAbrir(this.dataset.ops)"><span class="main"><span class="n" style="font-size:14px">' + esc(String(o.descripcion).slice(0, 70)) + (String(o.descripcion).length > 70 ? '…' : '') + '</span>' +
+      '<span class="d">' + esc(fmtFecha(parseFecha(o.fecha)) + ' · ' + o.categoria) + (o.pendienteEnvio ? ' · <b>en el teléfono</b>' : '') + '</span></span><span style="display:flex;flex-direction:column;gap:4px;align-items:flex-end">' + chipTipoOps(o) + chipEstadoOps(o, hoyIso) + '</span></div>').join('') + '</div>'
+      : '<div class="card" style="padding:14px"><div class="muted">Aún no registras observaciones.</div></div>';
+    return h;
+  }
+  function renderOpsTrabajadores(x, dotacion){
+    const sel = new Set(x.trabajadores), q = normalizar(x.buscar || ''), qr = limpiarRut(x.buscar || '').replace(/-/g, '');
+    const porId = {}; (dotacion || []).forEach(t => porId[t.id] = t);
+    const res = q.length >= 2 ? (dotacion || []).filter(t => esActivo(t) && !sel.has(t.id) && (normalizar(t.nombre).includes(q) || (qr.length >= 3 && limpiarRut(t.rut || t.id).replace(/-/g, '').includes(qr)))).slice(0, 10) : [];
+    return x.trabajadores.map(id => porId[id]).filter(Boolean).map(t => '<label class="row" style="cursor:pointer"><input type="checkbox" checked style="width:22px;height:22px;flex:none" data-trab="' + esc(t.id) + '"><span class="main"><span class="n" style="font-size:14px">' + esc(t.nombre) + '</span><span class="d">' + esc(cargosDe(t).join(' + ')) + '</span></span></label>').join('') +
+      res.map(t => '<label class="row" style="cursor:pointer"><input type="checkbox" style="width:22px;height:22px;flex:none" data-trab="' + esc(t.id) + '"><span class="main"><span class="n" style="font-size:14px">' + esc(t.nombre) + '</span><span class="d">' + esc(formatRut(t.rut || t.id) + ' · ' + cargosDe(t).join(' + ')) + '</span></span></label>').join('');
+  }
+  function renderOpsForm(x, ctx){
+    const b = (on, extra) => 'style="flex:1;height:52px;border-radius:12px;font-size:15.5px;font-weight:700;cursor:pointer;border:2px solid ' + extra + ';' + (on ? '' : 'opacity:.55;') + '"';
+    let h = (ctx.errores || []).length ? '<div class="msg err">' + ctx.errores.map(esc).join('<br>') + '</div>' : '';
+    h += '<div style="display:flex;gap:10px;margin-bottom:12px"><button ' + b(x.tipo === 'positiva', '#2e7d32;background:' + (x.tipo === 'positiva' ? '#e8f5e9' : '#fff') + ';color:#1b5e20') + ' onclick="opsTipo(\'positiva\')">＋ Positiva</button>' +
+      '<button ' + b(x.tipo === 'negativa', '#c62828;background:' + (x.tipo === 'negativa' ? '#fdecea' : '#fff') + ';color:#b71c1c') + ' onclick="opsTipo(\'negativa\')">− Negativa</button></div>';
+    h += '<div class="card" style="padding:14px"><label class="field">Categoría<select class="input" id="op-cat"><option value="">Elige…</option>' + (ctx.categorias || CATEGORIAS_OPS).map(c => '<option' + (c === x.categoria ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select></label>' +
+      '<label class="field">Qué se observó<textarea class="input" id="op-desc" style="height:110px;padding:10px 12px" maxlength="1500" placeholder="' + (x.tipo === 'positiva' ? 'Ej: el estrobero revisó el cable antes de enganchar y usó todo su EPP' : 'Ej: bidón de combustible sin rotular junto al skidder') + '">' + esc(x.descripcion) + '</textarea></label>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><label class="field" style="margin:0;min-width:0">Centro<select class="input" id="op-centro"><option value="">—</option>' + (ctx.centros || []).map(c => '<option' + (c === x.centro ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select></label>' +
+      '<label class="field" style="margin:0;min-width:0">Lugar / fundo<input class="input" id="op-lugar" value="' + esc(x.lugar) + '" placeholder="Opcional"></label></div></div>';
+    h += '<div class="sec">Trabajadores observados (opcional)</div><div class="card" style="padding:14px"><input class="input" id="op-buscar" placeholder="Buscar por nombre o RUT" value="' + esc(x.buscar || '') + '" style="margin-bottom:6px"><div id="op-trab">' + renderOpsTrabajadores(x, ctx.dotacion) + '</div></div>';
+    h += '<div class="sec">Foto (opcional)</div><div class="card" style="padding:14px"><label class="btn2 full" style="display:flex;align-items:center;justify-content:center;height:46px;cursor:pointer">📷 ' + (ctx.tieneFoto ? 'Cambiar foto' : 'Tomar foto') + '<input type="file" accept="image/*" capture="environment" id="op-foto" style="display:none"></label><img id="op-foto-prev" alt="" style="display:' + (ctx.fotoUrl ? 'block' : 'none') + ';width:100%;margin-top:10px;border-radius:10px"' + (ctx.fotoUrl ? ' src="' + esc(ctx.fotoUrl) + '"' : '') + '></div>';
+    if (x.tipo === 'negativa') {
+      h += '<div class="sec">¿Requiere cierre?</div><div class="card" style="padding:6px 14px">' +
+        [['no', 'No requiere', 'Queda solo registrada.'], ...Object.keys(TIPOS_CIERRE).map(k => [k, TIPOS_CIERRE[k], AYUDA_CIERRE[k]])].map(([k, l, ay]) => {
+          const on = k === 'no' ? x.requiereCierre === false : (x.requiereCierre === true && x.tipoCierre === k);
+          return '<label class="row" style="cursor:pointer;align-items:flex-start"><input type="radio" name="op-cierre" value="' + k + '"' + (on ? ' checked' : '') + ' style="width:22px;height:22px;flex:none;margin-top:2px"><span class="main"><span class="n" style="font-size:14.5px">' + l + '</span><span class="d">' + esc(ay) + '</span></span></label>'; }).join('') + '</div>';
+      if (x.requiereCierre === true) h += '<div class="card" style="padding:14px;margin-top:10px"><label class="field">Qué se debe hacer (opcional)<input class="input" id="op-accion" value="' + esc(x.accion) + '" maxlength="500" placeholder="Ej: rotular o retirar el bidón"></label>' +
+        '<label class="field" style="margin:0">Plazo (opcional)<input class="input" type="date" id="op-plazo" min="' + esc(ctx.hoy) + '" value="' + esc(x.plazo) + '"></label></div>';
+    }
+    h += '<button class="btn full" id="op-guardar" style="margin-top:14px" onclick="opsGuardar()"' + (x.tipo ? '' : ' disabled') + '>Guardar observación</button><button class="btn2 full" style="margin-top:10px" onclick="mostrarTab(\'ops\')">Cancelar</button>';
+    return h;
+  }
+  function renderOpsDetalle(o, hoyIso, puedeCerrar){
+    const p = plazoOps(o, hoyIso);
+    let h = '<div class="card" style="padding:14px;margin-bottom:12px"><div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">' + chipTipoOps(o) + chipEstadoOps(o, hoyIso) + '<span class="chip c-gris">' + esc(o.categoria) + '</span></div>' +
+      '<div style="font-size:15px;line-height:1.45;white-space:pre-wrap">' + esc(o.descripcion) + '</div>' +
+      '<div class="muted" style="margin-top:8px">' + esc(fmtFecha(parseFecha(o.fecha)) + (o.hora ? ' ' + o.hora : '') + ' · ' + [o.centro, o.lugar].filter(Boolean).join(' · ') + ' · registró ' + (o.registradoPorNombre || '')) + '</div>' +
+      ((o.trabajadores || []).length ? '<div style="margin-top:8px;font-size:13.5px"><b>Observados:</b> ' + o.trabajadores.map(t => esc(t.nombre)).join(', ') + '</div>' : '') +
+      (o.accion ? '<div style="margin-top:8px;font-size:13.5px"><b>Qué hacer:</b> ' + esc(o.accion) + '</div>' : '') +
+      (p ? '<div style="margin-top:6px;font-size:13.5px;color:' + (p.vencido ? 'var(--red)' : 'var(--amber)') + '"><b>' + esc(p.texto) + '</b> (' + esc(fmtFecha(parseFecha(o.plazo))) + ')</div>' : '') + '</div>';
+    if (o.cierre) h += '<div class="card" style="padding:14px;margin-bottom:12px"><div class="sec" style="margin:0 0 6px">Cierre</div><div style="font-size:13.5px">' + esc(TIPOS_CIERRE[o.cierre.tipo] || '') + ' · ' + esc(fmtFecha(parseFecha(o.cierre.fecha))) + ' · ' + esc(o.cierre.porNombre || '') + '</div>' +
+      (o.cierre.capTitulo ? '<div style="font-size:13.5px;margin-top:4px">Capacitación: ' + esc(o.cierre.capTitulo) + '</div>' : '') + (o.cierre.comentario ? '<div style="font-size:13.5px;margin-top:4px;white-space:pre-wrap">' + esc(o.cierre.comentario) + '</div>' : '') + '</div>';
+    if (o.estado === 'abierta' && !o.anulada && puedeCerrar) {
+      if (o.tipoCierre === 'capacitacion') h += '<button class="btn full" onclick="opsIrCapacitar(\'' + esc(o.id) + '\')">Cerrar con capacitación ›</button><div class="muted" style="margin-top:6px;text-align:center">Se abre Capacitar con los trabajadores observados ya marcados.</div>';
+      else h += '<div class="sec">Cerrar observación · ' + esc(TIPOS_CIERRE[o.tipoCierre]) + '</div><div class="card" style="padding:14px"><div class="muted" style="margin-bottom:8px">' + esc(AYUDA_CIERRE[o.tipoCierre]) + '</div>' +
+        '<label class="btn2 full" style="display:flex;align-items:center;justify-content:center;height:46px;cursor:pointer">📷 Foto' + (o.tipoCierre === 'medida_control' ? ' (obligatoria)' : ' (opcional)') + '<input type="file" accept="image/*" capture="environment" id="opc-foto" style="display:none"></label><img id="opc-foto-prev" alt="" style="display:none;width:100%;margin-top:10px;border-radius:10px">' +
+        '<label class="field" style="margin-top:10px">Comentario' + (o.tipoCierre === 'reforzamiento' ? '' : ' (opcional)') + '<textarea class="input" id="opc-com" style="height:80px;padding:10px 12px" maxlength="800"></textarea></label>' +
+        '<div id="opc-err"></div><button class="btn full" id="opc-ok" onclick="opsCerrar(\'' + esc(o.id) + '\')">Cerrar observación</button></div>';
+    }
+    return h + '<button class="btn2 full" style="margin-top:12px" onclick="mostrarTab(\'ops\')">‹ Volver</button>';
+  }
+
+  window.HSE = { CATEGORIAS_OPS, TIPOS_CIERRE, AYUDA_CIERRE, opsNueva, validarOps, armarOps, validarCierreOps, armarCierreOps, opsAbiertasPara, plazoOps, chipTipoOps, chipEstadoOps, renderOpsInicio, renderOpsTrabajadores, renderOpsForm, renderOpsDetalle,
+    tipoVigencia, venceTemporada, textoVigenciaCap, mayusSinTildes, EMPRESA_LEGAL, SEED_CAP, DOCS_RRHH, PLANTILLAS_CAP, capAplica, ultimasCap, estadoCap, fichaCap, horasEntre, jefeCoincide, opcionesCuadrilla, cuandoTxt, textoDeclaracionCap, validarCapDigital, tituloCap, armarRegistroCap, renderCapApp, renderCapAsistentes, renderCapFirma, renderCapCierre, generarPdfCapacitacion,
     ROLES, PUEDE, TALLAS, DIAS_POR_VENCER, MOTIVOS, MOTIVOS_ANTICIPADOS, ESTADO_ITEM, normalizar, esc, limpiarRut, formatRut, cargosDe, esActivo,
     generarPdfEntrega, renderEntregasFicha, renderComprobanteHtml, nombreArchivoComprobante, filtrarEppFicha, renderTallasYAdicionales, porEntregar, aplicarRecepcion, aplicarEntregaEnSolicitud, filasEntregaDesdeRefs, textoDeclaracion, validarEntrega, armarEntrega, formatoCodigo, renderPorEntregar, renderEntrega,
     motivoSugerido, itemsEnCurso, filasSolicitud, validarSolicitud, armarSolicitud, estadoSolicitud, renderFormSolicitud, renderMisSolicitudes,
@@ -1282,6 +1415,7 @@ tr.det td{background:#fafbf9;padding:12px 14px 14px}
     capacitaciones: '<path d="M22 10 12 5 2 10l10 5 10-5z"/><path d="M6 12v5c3 2 9 2 12 0v-5"/>',
     entregas: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>',
     indicadores: '<path d="M3 3v18h18"/><path d="M7 15v-4M12 15V7M17 15v-6"/>',
+ops: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
     catalogo: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/>'
   };
   const SECCIONES = [
@@ -1294,6 +1428,7 @@ tr.det td{background:#fafbf9;padding:12px 14px 14px}
     ['capacitaciones', 'Capacitaciones', 'Registro de capacitaciones (inducción PR-IND 02 y otras), su catálogo con vigencia y la matriz de quién debe tenerlas.'],
     ['entregas', 'Historial de entregas', 'Todas las entregas firmadas. Busca, descarga comprobantes, exporta a Excel o anula con motivo.'],
     ['indicadores', 'Indicadores', 'Cumplimiento de EPP y capacitaciones de la dotación activa según la matriz por cargo.'],
+    ['ops', 'Observaciones (OPS)', 'Observaciones preventivas positivas y negativas registradas en terreno, su seguimiento y cierre.'],
     ['catalogo', 'Catálogo EPP', 'Elementos de protección, su vigencia y a qué cargos corresponden.']
   ];
   function renderTabs(tab, cuenta){
@@ -2085,7 +2220,121 @@ tr.det td{background:#fafbf9;padding:12px 14px 14px}
     return '<div class="subtabs">' + CAP_TABS.map(([k, l]) => '<button class="' + (k === tab ? 'on' : '') + '" onclick="capTab(\'' + k + '\')">' + l + '</button>').join('') + '</div>';
   }
 
-  window.PORTAL = { indicadoresCap, renderIndicadoresCap, COLS_CONSULTA_CAP, ETQ_CAP, filasExcelConsultaCap, SEED_CAP, DOCS_RRHH, PLANTILLAS_CAP, capAplica, ultimasCap, estadoCap, fichaCap, registrosPorRut, validarTipoCap, idTipoCap, renderCatalogoCap, renderEditorCap, validarCapPapel, horasEntre, armarRegistrosCap, renderCapTemas, renderCapPapel, filtrarRegistrosCap, renderFiltrosCap, renderHistorialCap, COLS_CAP, filasExcelCap, renderCapTabs,
+
+  // ================= OPS en el portal =================
+  const OPS_TABS = [['listado', 'Listado'], ['indicadores', 'Indicadores'], ['categorias', 'Categorías']];
+  const ESTADOS_OPS = [['todas', 'Todos los estados'], ['abiertas', 'Abiertas'], ['vencidas', 'Abiertas con plazo vencido'], ['cerradas', 'Cerradas'], ['sin_cierre', 'Sin cierre'], ['anuladas', 'Anuladas']];
+  function filtrarOps(lista, f, hoyIso){
+    f = f || {};
+    const q = H.normalizar(f.texto || '');
+    return (lista || []).slice().sort((a, b) => String(b.fechaHoraLocal || b.fecha).localeCompare(String(a.fechaHoraLocal || a.fecha))).filter(o => {
+      if (f.tipo && o.tipo !== f.tipo) return false;
+      if (f.centro && o.centro !== f.centro) return false;
+      if (f.categoria && o.categoria !== f.categoria) return false;
+      if (f.desde && o.fecha < f.desde) return false;
+      if (f.hasta && o.fecha > f.hasta) return false;
+      const e = f.estado || 'todas';
+      if (e === 'anuladas') { if (!o.anulada) return false; } else if (e !== 'todas' && o.anulada) return false;
+      if (e === 'abiertas' && o.estado !== 'abierta') return false;
+      if (e === 'vencidas' && !(o.estado === 'abierta' && (H.plazoOps(o, hoyIso) || {}).vencido)) return false;
+      if (e === 'cerradas' && o.estado !== 'cerrada') return false;
+      if (e === 'sin_cierre' && o.estado !== 'sin_cierre') return false;
+      if (!q) return true;
+      return H.normalizar(o.descripcion).includes(q) || H.normalizar(o.registradoPorNombre).includes(q) || H.normalizar(o.lugar).includes(q) || (o.trabajadores || []).some(t => H.normalizar(t.nombre).includes(q));
+    });
+  }
+  function renderOpsTabs(tab){ return '<div class="subtabs">' + OPS_TABS.map(([k, l]) => '<button class="' + (k === tab ? 'on' : '') + '" onclick="opsTabP(\'' + k + '\')">' + l + '</button>').join('') + '</div>'; }
+  function renderFiltrosOps(f, centros, categorias, total){
+    return '<div class="filtros f5"><input class="input" id="o-texto" placeholder="Buscar en la observación, trabajador, lugar o quién registró" value="' + esc(f.texto || '') + '">' +
+      '<select class="input" id="o-tipo"><option value="">Positivas y negativas</option><option value="positiva"' + (f.tipo === 'positiva' ? ' selected' : '') + '>Positivas</option><option value="negativa"' + (f.tipo === 'negativa' ? ' selected' : '') + '>Negativas</option></select>' +
+      '<select class="input" id="o-estado">' + ESTADOS_OPS.map(([k, l]) => '<option value="' + k + '"' + ((f.estado || 'todas') === k ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>' +
+      '<select class="input" id="o-centro"><option value="">Todos los centros</option>' + centros.map(c => '<option' + (c === f.centro ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select>' +
+      '<select class="input" id="o-cat"><option value="">Todas las categorías</option>' + categorias.map(c => '<option' + (c === f.categoria ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select></div>' +
+      '<div class="barra"><span class="muted">' + total + (total === 1 ? ' observación' : ' observaciones') + '</span>' +
+      '<input class="input" type="date" id="o-desde" value="' + esc(f.desde || '') + '" title="Desde" style="width:auto"><input class="input" type="date" id="o-hasta" value="' + esc(f.hasta || '') + '" title="Hasta" style="width:auto">' +
+      '<button class="btn2" onclick="limpiarFiltrosOps()">Limpiar filtros</button><button class="btn2" onclick="exportarOps()"' + (total ? '' : ' disabled') + '>⬇ Excel</button></div>';
+  }
+  function renderListaOps(lista, rol, hoyIso, abiertos){
+    if (!lista.length) return '<div class="card" style="padding:18px"><div class="muted">No hay observaciones con estos filtros.</div></div>';
+    const anular = rol === 'prevencionista', cierra = ['prevencionista', 'gestor_epp', 'jefe_faena'].includes(rol);
+    return '<div class="card scroll"><table class="hist"><thead><tr><th>Fecha</th><th>Tipo / estado</th><th>Observación</th><th>Centro</th><th>Registró</th><th></th></tr></thead><tbody>' +
+      lista.slice(0, MAX_FILAS_HIST).map(o => { const ab = !!(abiertos && abiertos[o.id]), p = H.plazoOps(o, hoyIso);
+        return '<tr class="tr-trab' + (o.anulada ? ' anul' : '') + '"><td style="white-space:nowrap">' + esc(H.fmtFecha(H.parseFecha(o.fecha))) + '<div class="muted">' + esc(o.hora || '') + '</div></td>' +
+          '<td><div style="display:flex;flex-direction:column;gap:4px;align-items:flex-start">' + H.chipTipoOps(o) + H.chipEstadoOps(o, hoyIso) + '</div></td>' +
+          '<td><div><strong>' + esc(o.categoria) + '</strong></div><div>' + esc(String(o.descripcion).slice(0, 140)) + (String(o.descripcion).length > 140 ? '…' : '') + '</div>' +
+            ((o.trabajadores || []).length ? '<div class="muted">Observados: ' + o.trabajadores.map(t => esc(t.nombre)).join(', ') + '</div>' : '') + (p ? '<div style="font-size:12.5px;font-weight:700;color:' + (p.vencido ? 'var(--red)' : 'var(--amber)') + '">' + esc(p.texto) + '</div>' : '') + '</td>' +
+          '<td>' + esc(o.centro || '') + (o.lugar ? '<div class="muted">' + esc(o.lugar) + '</div>' : '') + '</td><td>' + esc(o.registradoPorNombre || '') + '</td>' +
+          '<td><div class="acc" style="flex-wrap:nowrap;justify-content:flex-end"><button class="btn-det" data-id="' + esc(o.id) + '" onclick="verOpsP(this.dataset.id)">' + (ab ? 'Ocultar ▴' : 'Ver ▾') + '</button>' +
+            (anular && !o.anulada ? '<button class="no" data-id="' + esc(o.id) + '" onclick="anularOps(this.dataset.id)">Anular</button>' : '') + '</div></td></tr>' +
+          '<tr class="det' + (ab ? '' : ' hidden') + '" data-det="' + esc(o.id) + '"><td colspan="6">' + renderDetalleOpsP(o, cierra) + '</td></tr>'; }).join('') + '</tbody></table></div>';
+  }
+  function renderDetalleOpsP(o, cierra){
+    const a = o.archivos || {};
+    let h = '<div style="display:grid;grid-template-columns:1.4fr 1fr;gap:18px"><div><div style="white-space:pre-wrap;font-size:14px">' + esc(o.descripcion) + '</div>' +
+      (o.accion ? '<div style="margin-top:8px"><b>Qué hacer:</b> ' + esc(o.accion) + '</div>' : '') + (o.plazo ? '<div><b>Plazo:</b> ' + esc(H.fmtFecha(H.parseFecha(o.plazo))) + '</div>' : '') +
+      (o.tipoCierre ? '<div><b>Cierre previsto:</b> ' + esc(H.TIPOS_CIERRE[o.tipoCierre] || '') + '</div>' : '') +
+      '<div class="muted" style="margin-top:8px">' + (o.gps ? 'GPS ' + o.gps.lat + ', ' + o.gps.lng + ' (± ' + o.gps.precision + ' m)' : 'Sin GPS') + '</div>' +
+      (o.anulada ? '<div class="msg err" style="margin-top:8px">Anulada: ' + esc(o.motivoAnulacion || '') + '</div>' : '') + '</div><div>' +
+      (a.foto ? '<button class="btn2" data-ruta="' + esc(a.foto) + '" onclick="fotoOps(this.dataset.ruta)">⬇ Foto de la observación</button>' : '<div class="muted">Sin foto</div>');
+    if (o.cierre) h += '<div class="sec" style="margin-top:12px">Cierre</div><div>' + esc(H.TIPOS_CIERRE[o.cierre.tipo] || '') + ' · ' + esc(H.fmtFecha(H.parseFecha(o.cierre.fecha))) + ' · ' + esc(o.cierre.porNombre || '') + '</div>' +
+      (o.cierre.capTitulo ? '<div>Capacitación: ' + esc(o.cierre.capTitulo) + '</div>' : '') + (o.cierre.comentario ? '<div style="white-space:pre-wrap">' + esc(o.cierre.comentario) + '</div>' : '') +
+      (o.cierre.foto ? '<button class="btn2" style="margin-top:6px" data-ruta="' + esc(o.cierre.foto) + '" onclick="fotoOps(this.dataset.ruta)">⬇ Foto del cierre</button>' : '');
+    else if (o.estado === 'abierta' && !o.anulada && cierra) {
+      h += o.tipoCierre === 'capacitacion' ? '<div class="muted" style="margin-top:12px">Se cierra registrando la capacitación desde la app (pestaña OPS → Cerrar con capacitación).</div>'
+        : '<div class="sec" style="margin-top:12px">Cerrar (' + esc(H.TIPOS_CIERRE[o.tipoCierre]) + ')</div><input type="file" accept="image/*" id="oc-foto-' + esc(o.id) + '"><textarea class="input" id="oc-com-' + esc(o.id) + '" style="height:70px;margin-top:8px" placeholder="Comentario' + (o.tipoCierre === 'reforzamiento' ? '' : ' (opcional)') + '"></textarea>' +
+          '<div id="oc-err-' + esc(o.id) + '"></div><button class="btn" style="margin-top:8px" data-id="' + esc(o.id) + '" onclick="cerrarOpsP(this.dataset.id)">Cerrar observación</button>';
+    }
+    return h + '</div></div>';
+  }
+  function indicadoresOps(lista, hoyIso){
+    const v = (lista || []).filter(o => !o.anulada);
+    const tot = { total: v.length, positivas: 0, negativas: 0, abiertas: 0, vencidas: 0, cerradas: 0 }, porCentro = {}, porCat = {}, meses = {};
+    for (let i = 5; i >= 0; i--) { const m = H.isoFecha(H.sumarMeses(hoyIso.slice(0, 8) + '01', -i)).slice(0, 7); meses[m] = { mes: m, positivas: 0, negativas: 0 }; }
+    const suma = (o, k) => o[k] = o[k] || { nombre: k, positivas: 0, negativas: 0, abiertas: 0, vencidas: 0 };
+    v.forEach(o => {
+      const pos = o.tipo === 'positiva', ven = o.estado === 'abierta' && (H.plazoOps(o, hoyIso) || {}).vencido;
+      tot[pos ? 'positivas' : 'negativas']++; if (o.estado === 'abierta') tot.abiertas++; if (ven) tot.vencidas++; if (o.estado === 'cerrada') tot.cerradas++;
+      [suma(porCentro, o.centro || o.lugar || 'Sin centro'), suma(porCat, o.categoria || 'Sin categoría')].forEach(x => { x[pos ? 'positivas' : 'negativas']++; if (o.estado === 'abierta') x.abiertas++; if (ven) x.vencidas++; });
+      const m = String(o.fecha).slice(0, 7); if (meses[m]) meses[m][pos ? 'positivas' : 'negativas']++;
+    });
+    const orden = o => Object.values(o).sort((a, b) => (b.positivas + b.negativas) - (a.positivas + a.negativas) || a.nombre.localeCompare(b.nombre, 'es'));
+    return { total: tot, porCentro: orden(porCentro), porCategoria: orden(porCat), porMes: Object.values(meses) };
+  }
+  function renderIndicadoresOps(ind){
+    const t = ind.total, pctPos = t.total ? Math.round(t.positivas / t.total * 100) + '%' : '—';
+    const tabla = (tit, filas, et) => filas.length ? '<div class="card scroll" style="margin-bottom:14px"><div class="sec" style="margin:12px 14px 4px">' + tit + '</div><table class="hist"><thead><tr><th>' + et + '</th><th class="num">Positivas</th><th class="num">Negativas</th><th class="num">Abiertas</th><th class="num">Plazo vencido</th><th class="num">% positivas</th></tr></thead><tbody>' +
+      filas.map(x => '<tr><td><strong>' + esc(x.nombre) + '</strong></td><td class="num">' + x.positivas + '</td><td class="num">' + x.negativas + '</td><td class="num">' + x.abiertas + '</td><td class="num"' + (x.vencidas ? ' style="color:var(--red);font-weight:700"' : '') + '>' + x.vencidas + '</td><td class="num">' + Math.round(x.positivas / Math.max(1, x.positivas + x.negativas) * 100) + '%</td></tr>').join('') + '</tbody></table></div>' : '';
+    return '<div class="kpis"><div class="card kpi"><div class="l">Observaciones</div><div class="v">' + t.total + '</div><div class="muted">' + pctPos + ' positivas</div></div>' +
+      '<div class="card kpi"><div class="l">Positivas</div><div class="v" style="color:var(--green)">' + t.positivas + '</div><div class="muted">negativas: ' + t.negativas + '</div></div>' +
+      '<div class="card kpi"><div class="l">Abiertas</div><div class="v" style="color:var(--amber)">' + t.abiertas + '</div><div class="muted">cerradas: ' + t.cerradas + '</div></div>' +
+      '<div class="card kpi"><div class="l">Plazo vencido</div><div class="v" style="color:var(--red)">' + t.vencidas + '</div><div class="muted">negativas abiertas fuera de plazo</div></div></div>' +
+      '<div class="card scroll" style="margin-bottom:14px"><div class="sec" style="margin:12px 14px 4px">Por mes</div><table class="hist"><thead><tr><th>Mes</th><th class="num">Positivas</th><th class="num">Negativas</th></tr></thead><tbody>' +
+      ind.porMes.map(m => '<tr><td>' + NOMBRE_MES[+m.mes.slice(5, 7) - 1] + ' ' + m.mes.slice(0, 4) + '</td><td class="num">' + m.positivas + '</td><td class="num">' + m.negativas + '</td></tr>').join('') + '</tbody></table></div>' +
+      tabla('Por centro', ind.porCentro, 'Centro') + tabla('Por categoría', ind.porCategoria, 'Categoría');
+  }
+  function renderCategoriasOps(cats, rol){
+    const edita = rol === 'prevencionista';
+    return '<div class="card" style="padding:18px;max-width:640px"><div class="muted" style="margin-bottom:10px">Categorías para clasificar las observaciones. Cambiar el nombre no modifica las observaciones ya registradas.</div>' +
+      '<div id="cat-ops">' + cats.map((c, i) => '<div style="display:flex;gap:8px;margin-bottom:8px"><input class="input" data-cat="' + i + '" value="' + esc(c) + '"' + (edita ? '' : ' disabled') + '>' + (edita ? '<button class="btn2" onclick="quitarCatOps(' + i + ')">Quitar</button>' : '') + '</div>').join('') + '</div>' +
+      (edita ? '<div class="barra"><span class="muted"></span><button class="btn2" onclick="agregarCatOps()">＋ Agregar</button><button class="btn" onclick="guardarCatOps()">Guardar categorías</button></div>' : '') + '<div id="cat-err"></div></div>';
+  }
+  function validarCategoriasOps(l){
+    const c = l.map(x => String(x || '').trim()).filter(Boolean);
+    if (!c.length) return 'Debe haber al menos una categoría.';
+    if (new Set(c.map(H.normalizar)).size !== c.length) return 'Hay categorías repetidas.';
+    if (c.some(x => x.length > 60)) return 'Cada categoría debe tener máximo 60 caracteres.';
+    return null;
+  }
+  const COLS_OPS = ['Fecha', 'Hora', 'Tipo', 'Categoría', 'Observación', 'Centro', 'Lugar', 'Trabajadores observados', 'Registró', 'Requiere cierre', 'Tipo de cierre', 'Qué hacer', 'Plazo', 'Estado', 'Fecha cierre', 'Cerró', 'Comentario cierre', 'Capacitación de cierre', 'Latitud', 'Longitud', 'Anulada', 'ID'];
+  function filasExcelOps(lista){
+    return lista.map(o => [H.fmtFecha(H.parseFecha(o.fecha)), o.hora || '', o.tipo === 'positiva' ? 'Positiva' : 'Negativa', o.categoria || '', o.descripcion || '', o.centro || '', o.lugar || '',
+      (o.trabajadores || []).map(t => t.nombre).join('; '), o.registradoPorNombre || '', o.requiereCierre ? 'Sí' : 'No', H.TIPOS_CIERRE[o.tipoCierre] || '', o.accion || '', o.plazo ? H.fmtFecha(H.parseFecha(o.plazo)) : '',
+      o.anulada ? 'Anulada' : { abierta: 'Abierta', cerrada: 'Cerrada', sin_cierre: 'Sin cierre' }[o.estado] || '', o.cierre ? H.fmtFecha(H.parseFecha(o.cierre.fecha)) : '', o.cierre ? o.cierre.porNombre || '' : '',
+      o.cierre ? o.cierre.comentario || '' : '', o.cierre ? o.cierre.capTitulo || '' : '', o.gps ? o.gps.lat : '', o.gps ? o.gps.lng : '', o.anulada ? (o.motivoAnulacion || 'Sí') : '', o.id || '']);
+  }
+
+  window.PORTAL = { OPS_TABS, ESTADOS_OPS, filtrarOps, renderOpsTabs, renderFiltrosOps, renderListaOps, renderDetalleOpsP, indicadoresOps, renderIndicadoresOps, renderCategoriasOps, validarCategoriasOps, COLS_OPS, filasExcelOps,
+    indicadoresCap, renderIndicadoresCap, COLS_CONSULTA_CAP, ETQ_CAP, filasExcelConsultaCap, SEED_CAP, DOCS_RRHH, PLANTILLAS_CAP, capAplica, ultimasCap, estadoCap, fichaCap, registrosPorRut, validarTipoCap, idTipoCap, renderCatalogoCap, renderEditorCap, validarCapPapel, horasEntre, armarRegistrosCap, renderCapTemas, renderCapPapel, filtrarRegistrosCap, renderFiltrosCap, renderHistorialCap, COLS_CAP, filasExcelCap, renderCapTabs,
     mayusSinTildes, opcionesJefes, MAX_IMGS_PAPEL, validarPapel, idLotePapel, armarEntregasPapel, pdfDesdeImagenes, renderPapelEpp, renderPapelTrab, renderPapel,
     FILTROS_TRAB, ETQ_ESTADO, cargosDeDotacion, consultaTrabajadores, COLS_CONSULTA, filasExcelConsulta, MAX_FILAS_TRAB, renderConsultaTrabajadores, dibujarCertificadoEpp, generarCertificados, nombreCertificado,
     ESTADOS_HIST, MAX_FILAS_HIST, ordenarEntregas, filtrarEntregas, validarAnulacion, armarAnulacion, indicadores, COLS_ENTREGAS, filasExcelEntregas, COLS_ESTADO, filasExcelEstado, aCsv, renderFiltrosEntregas, renderHistorial, renderIndicadores,
@@ -2115,7 +2364,7 @@ const db = initializeFirestore(app, { localCache: persistentLocalCache() });
 const storage = getStorage(app);
 const H = window.HSE, P = window.PORTAL;
 
-const S = { usuario: null, dotacion: [], catalogo: [], solicitudes: [], entregasPorRut: {}, tab: 'revisar', texto: '', centro: '', aviso: '', fichas: {}, capTipos: [], capRegistros: [], capSub: 'historial', capHist: { texto: '', centro: '', tema: '', desde: '', hasta: '', estado: 'todas' }, trabAbiertos: {}, trab: { texto: '', centro: '', cargo: '', eppId: '', estado: 'todos' }, hist: { texto: '', centro: '', desde: '', hasta: '', estado: 'todas' }, indCentro: '' };
+const S = { usuario: null, dotacion: [], catalogo: [], solicitudes: [], entregasPorRut: {}, tab: 'revisar', texto: '', centro: '', aviso: '', fichas: {}, ops: [], opsCategorias: [], opsSub: 'listado', opsAbiertos: {}, opsF: { texto: '', tipo: '', estado: 'todas', centro: '', categoria: '', desde: '', hasta: '' }, capTipos: [], capRegistros: [], capSub: 'historial', capHist: { texto: '', centro: '', tema: '', desde: '', hasta: '', estado: 'todas' }, trabAbiertos: {}, trab: { texto: '', centro: '', cargo: '', eppId: '', estado: 'todos' }, hist: { texto: '', centro: '', desde: '', hasta: '', estado: 'todas' }, indCentro: '' };
 const $ = id => document.getElementById(id);
 const hoyIso = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); };
 const ahoraIso = () => { const d = new Date(); return hoyIso() + 'T' + String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'); };
@@ -2159,7 +2408,7 @@ onAuthStateChanged(auth, async user => {
 
 async function cargarTodo(){
   const vacio = () => ({ forEach(){} });
-  const [dot, cat, ent, sol, fic, cor, jfa, ctp, crg] = await Promise.all([
+  const [dot, cat, ent, sol, fic, cor, jfa, ctp, crg, ops, cfg] = await Promise.all([
     getDocs(collection(db, 'dotacion')),
     getDocs(collection(db, 'hse_epp')),
     getDocs(collection(db, 'hse_entregas')).catch(vacio),
@@ -2168,10 +2417,14 @@ async function cargarTodo(){
     getDocs(collection(db, 'hse_correos')).catch(vacio),
     getDocs(collection(db, 'config_jefes_faena')).catch(vacio),
     getDocs(collection(db, 'hse_cap_tipos')).catch(vacio),
-    getDocs(collection(db, 'hse_cap_registros')).catch(vacio)
+    getDocs(collection(db, 'hse_cap_registros')).catch(vacio),
+    getDocs(collection(db, 'hse_ops')).catch(vacio),
+    getDoc(doc(db, 'hse_config', 'ops')).catch(() => null)
   ]);
   S.capTipos = []; ctp.forEach(d => S.capTipos.push({ id: d.id, ...d.data() }));
   S.capRegistros = []; crg.forEach(d => S.capRegistros.push({ id: d.id, ...d.data() }));
+  S.ops = []; ops.forEach(d => S.ops.push({ id: d.id, ...d.data() }));
+  S.opsCategorias = (cfg && cfg.exists && cfg.exists() && (cfg.data().categorias || []).length) ? cfg.data().categorias : H.CATEGORIAS_OPS;
   const jf = new Set(); jfa.forEach(d => { const n = P.mayusSinTildes(String(d.data().nombre || '').trim()).replace(/\s+/g, ' '); if (n) jf.add(n); });
   S.jefes = Array.from(jf).sort((a, b) => a.localeCompare(b, 'es'));
   S.correos = {}; cor.forEach(d => { S.correos[d.id] = d.data(); });
@@ -2187,13 +2440,14 @@ async function cargarTodo(){
 function ctx(){ return { hoy: hoyIso(), entregasPorRut: S.entregasPorRut, entregas: S.entregas, solicitudes: S.solicitudes, puede: P.puedeGestionar(S.usuario.rolHSE) }; }
 function pintar(){
   const c = P.clasificar(S.solicitudes);
-  $('tabs').innerHTML = P.renderTabs(S.tab, { revisar: c.revisar.length, despachar: c.despachar.length, faena: c.faena.length });
+  $('tabs').innerHTML = P.renderTabs(S.tab, { revisar: c.revisar.length, despachar: c.despachar.length, faena: c.faena.length, ops: S.ops.filter(o => o.estado === 'abierta' && !o.anulada).length });
   $('titulo').innerHTML = P.renderTitulo(S.tab);
   if (S.tab === 'catalogo') return pintarCatalogo();
   if (S.tab === 'entregas') return pintarHistorial();
   if (S.tab === 'trabajadores') return pintarTrabajadores();
   if (S.tab === 'papel') return pintarPapel();
   if (S.tab === 'capacitaciones') return pintarCapacitaciones();
+  if (S.tab === 'ops') return pintarOpsP();
   if (S.tab === 'indicadores') return pintarIndicadores();
   const centros = Array.from(new Set(S.solicitudes.map(s => s.centro).filter(Boolean))).sort();
   let cuerpo;
@@ -2486,6 +2740,75 @@ window.registrarPapel = async function(){
   }
 };
 async function sha256Txt(t){ const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)); return Array.from(new Uint8Array(h)).map(b => b.toString(16).padStart(2, '0')).join(''); }
+
+// ---- OPS (observaciones preventivas) ----
+function pintarOpsP(){
+  const sub = S.opsSub || 'listado';
+  let h = (S.aviso || '') + P.renderOpsTabs(sub); S.aviso = '';
+  if (sub === 'indicadores') { $('vista').innerHTML = h + P.renderIndicadoresOps(P.indicadoresOps(S.ops, hoyIso())); return; }
+  if (sub === 'categorias') { $('vista').innerHTML = h + P.renderCategoriasOps(S.opsCatEdit || S.opsCategorias, S.usuario.rolHSE); return; }
+  const lista = P.filtrarOps(S.ops, S.opsF, hoyIso());
+  $('vista').innerHTML = h + P.renderFiltrosOps(S.opsF, centrosDe(S.ops), S.opsCategorias, lista.length) + P.renderListaOps(lista, S.usuario.rolHSE, hoyIso(), S.opsAbiertos);
+  $('o-texto').oninput = e => { S.opsF.texto = e.target.value; const pos = e.target.selectionStart; pintarOpsP(); const n = $('o-texto'); n.focus(); n.setSelectionRange(pos, pos); };
+  [['o-tipo', 'tipo'], ['o-estado', 'estado'], ['o-centro', 'centro'], ['o-cat', 'categoria'], ['o-desde', 'desde'], ['o-hasta', 'hasta']].forEach(([id, k]) => { $(id).onchange = e => { S.opsF[k] = e.target.value; pintarOpsP(); }; });
+}
+window.opsTabP = k => { S.opsSub = k; S.opsCatEdit = null; pintarOpsP(); };
+window.limpiarFiltrosOps = () => { S.opsF = { texto: '', tipo: '', estado: 'todas', centro: '', categoria: '', desde: '', hasta: '' }; pintarOpsP(); };
+window.verOpsP = function(id){
+  S.opsAbiertos[id] = !S.opsAbiertos[id];
+  const f = document.querySelector('tr[data-det="' + String(id).replace(/"/g, '') + '"]'), b = document.querySelector('.btn-det[data-id="' + String(id).replace(/"/g, '') + '"]');
+  if (f) f.classList.toggle('hidden', !S.opsAbiertos[id]); if (b) b.textContent = S.opsAbiertos[id] ? 'Ocultar ▴' : 'Ver ▾';
+};
+window.fotoOps = async function(ruta){
+  try { const b = await getBlob(sRef(storage, ruta)); descargarBlob(b, ruta.split('/').slice(-2).join('_')); }
+  catch(e) { console.error(e); aviso('err', 'No se pudo descargar la foto. Revisa la conexión.'); pintarOpsP(); }
+};
+window.exportarOps = () => exportar('OPS', 'Observaciones', P.COLS_OPS, P.filasExcelOps(P.filtrarOps(S.ops, S.opsF, hoyIso())), [11, 7, 10, 22, 60, 14, 16, 34, 22, 9, 18, 30, 11, 11, 11, 22, 40, 30, 11, 11, 14, 22]);
+window.anularOps = async function(id){
+  const o = S.ops.find(x => x.id === id);
+  let err = P.validarAnulacion(o, 'xxxxxxxxxx', S.usuario.rolHSE);
+  if (err) { aviso('err', err.replace('entrega', 'observación')); return pintarOpsP(); }
+  const motivo = prompt('Anular la observación del ' + H.fmtFecha(H.parseFecha(o.fecha)) + '.\n\nNo se borra: queda en el listado como anulada y no cuenta en los indicadores.\n\nMotivo de la anulación:', '');
+  if (motivo === null) return;
+  err = P.validarAnulacion(o, motivo, S.usuario.rolHSE);
+  if (err) { aviso('err', err); return pintarOpsP(); }
+  if (!confirm('¿Confirmas la anulación? No se puede deshacer.')) return;
+  const datos = P.armarAnulacion(S.usuario, motivo, ahoraIso());
+  try { await updateDoc(doc(db, 'hse_ops', id), datos); Object.assign(o, datos); aviso('ok', 'Observación anulada.'); }
+  catch(x) { console.error(x); aviso('err', /permission/.test(x.code || '') ? 'No tienes permiso para anular (solo Prevención).' : 'No se pudo anular. Revisa la conexión.'); }
+  pintarOpsP();
+};
+function fotoComprimidaBlob(file){
+  return new Promise((ok, mal) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => { const r = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * r); c.height = Math.round(img.height * r);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); c.toBlob(b => b ? ok(b) : mal(new Error('foto')), 'image/jpeg', 0.75); };
+    img.onerror = () => { URL.revokeObjectURL(url); mal(new Error('No se pudo leer la foto.')); };
+    img.src = url;
+  });
+}
+window.cerrarOpsP = async function(id){
+  const o = S.ops.find(x => x.id === id), fi = $('oc-foto-' + id), f = fi && fi.files && fi.files[0];
+  const x = { comentario: $('oc-com-' + id).value, foto: f || null }, msg = m => { $('oc-err-' + id).innerHTML = m ? '<div class="msg err">' + H.esc(m) + '</div>' : ''; };
+  const err = H.validarCierreOps(o, x); if (err) return msg(err);
+  try {
+    let ruta = null;
+    if (f) { const b = await fotoComprimidaBlob(f); ruta = 'hse/entregas/' + o.id + '/foto_cierre.jpg'; await uploadBytes(sRef(storage, ruta), b, { contentType: 'image/jpeg' }); }
+    const cambios = H.armarCierreOps(o, x, S.usuario, ruta, ahoraIso());
+    await updateDoc(doc(db, 'hse_ops', id), cambios); Object.assign(o, cambios);
+    aviso('ok', 'Observación cerrada.'); pintarOpsP();
+  } catch(e) { console.error(e); msg(/permission/.test(e.code || '') ? 'No tienes permiso para cerrar observaciones.' : (e.message && !/^Firebase/.test(e.message) ? e.message : 'No se pudo cerrar. Revisa la conexión.')); }
+};
+function leerCatOps(){ return Array.from(document.querySelectorAll('#cat-ops input[data-cat]')).map(i => i.value); }
+window.agregarCatOps = () => { S.opsCatEdit = leerCatOps().concat(['']); pintarOpsP(); };
+window.quitarCatOps = i => { const l = leerCatOps(); l.splice(i, 1); S.opsCatEdit = l; pintarOpsP(); };
+window.guardarCatOps = async function(){
+  const l = leerCatOps(), err = P.validarCategoriasOps(l);
+  if (err) { $('cat-err').innerHTML = '<div class="msg err">' + H.esc(err) + '</div>'; return; }
+  const cats = l.map(x => x.trim().replace(/\s+/g, ' ')).filter(Boolean);
+  try { await setDoc(doc(db, 'hse_config', 'ops'), { categorias: cats, actualizadoPor: S.usuario.uid, actualizadoEn: serverTimestamp() }, { merge: true }); S.opsCategorias = cats; S.opsCatEdit = null; aviso('ok', 'Categorías guardadas.'); pintarOpsP(); }
+  catch(e) { console.error(e); $('cat-err').innerHTML = '<div class="msg err">' + (/permission/.test(e.code || '') ? 'Solo Prevención puede editar las categorías.' : 'No se pudo guardar. Revisa la conexión.') + '</div>'; }
+};
 
 // ---- Capacitaciones ----
 function capNuevo(){ return { plantilla: '', temas: {}, docs: [], q: '', fecha: hoyIso(), horaInicio: '', horaTermino: '', horas: '', relator: { nombre: '', rut: '', cargo: '', registro: '' }, ruts: {}, qTrab: '', centro: '', cargo: '', archivos: [], observacion: '' }; }
