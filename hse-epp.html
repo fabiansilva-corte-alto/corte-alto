@@ -1350,7 +1350,8 @@ onAuthStateChanged(auth, async user => {
       (S.entregasPorRut[p.datos.rut] = S.entregasPorRut[p.datos.rut] || []).push({ ...p.datos, id: p.id });
       Object.keys(p.porSol || {}).forEach(sid => { const s = S.solicitudes.find(x => x.id === sid); if (s) { try { s.items = H.aplicarEntregaEnSolicitud(s.items, p.porSol[sid], p.id, p.datos.fechaHoraLocal); } catch(e) {} } });
     });
-    pintarTabs(); mostrarTab('inicio'); pintarAvisoCola();
+    history.replaceState({ hse: 0 }, ''); nivelHist = 0;
+    pintarTabs(); mostrarTab('inicio', true); pintarAvisoCola();
     if (navigator.onLine && (S.cola || []).length) procesarCola(false);
   } catch(e) {
     console.error(e); mostrar('pantalla-app');
@@ -1429,8 +1430,41 @@ window.abrirAcciones = function(){
     '<button class="btn2 full" style="margin-top:12px" onclick="document.getElementById(\'hoja-acciones\').classList.add(\'hidden\')">Cancelar</button>';
   $('hoja-acciones').classList.remove('hidden');
 };
-window.mostrarTab = function(k){
-  S.tab = k; S.fichaRut = null; S.ent = null; if (k === 'capacitar') S.cap = null;
+
+// ===== Botón "atrás" del teléfono: navega dentro de la app (no vuelve al índice de Corte Alto) =====
+// Niveles en el historial: 0 Inicio · 1 módulo · 2 detalle (ficha, OPS, firmas) · 3 más adentro (solicitud, entrega, cierre)
+let nivelHist = 0;
+function irNivel(n){ if (nivelHist < n) { history.pushState({ hse: n }, ''); nivelHist = n; } }
+function volverAModulo(pintar){ if (nivelHist > 1) history.go(1 - nivelHist); else pintar(); }
+function hayTrabajoSinGuardar(soloModulo){
+  if (S.ent && (Object.keys(S.ent.firmaImg || {}).length || !S.ent.firmaVacia.trab || !S.ent.firmaVacia.ent || S.ent.foto)) return 'la entrega (firmas y foto)';
+  if (soloModulo && S.cap && (S.cap.paso === 'firmas' || S.cap.paso === 'cierre') && Object.keys(S.cap.firmas || {}).length) return 'la capacitación (firmas)';
+  if (S.opsForm && String(S.opsForm.descripcion || '').trim()) return 'la observación';
+  return null;
+}
+window.addEventListener('popstate', e => {
+  if (!S.usuario) return;
+  const lvl = e.state && typeof e.state.hse === 'number' ? e.state.hse : 0, antes = nivelHist;
+  const perdida = lvl < antes ? hayTrabajoSinGuardar(lvl === 0) : null;
+  if (perdida && !confirm('¿Salir? Se perderá ' + perdida + ' que no has confirmado.')) { history.pushState({ hse: antes }, ''); return; }
+  nivelHist = lvl;
+  if (lvl === 0) { S.ent = null; S.form = null; S.opsForm = null; return mostrarTab('inicio', true); }
+  if (lvl === 1 && S.tab === 'capacitar' && S.cap) { S.cap.paso = 'form'; return pintarCapacitar(); }
+  if (lvl === 1) { S.ent = null; S.form = null; S.opsForm = null; S.fichaRut = null; return mostrarTab(S.tab, true); }
+  if (lvl === 2) {
+    if (S.tab === 'trabajadores' && S.fichaRut) { S.ent = null; S.form = null; return pintarFicha(); }
+    if (S.tab === 'capacitar' && S.cap && S.cap.paso === 'cierre') { S.cap.paso = 'firmas'; S.cap.idx = Math.max(0, S.cap.asistentes.length - 1); return pintarCapacitar(); }
+  }
+  // Sin pantalla intermedia que restaurar: se vuelve a la lista del módulo
+  S.ent = null; S.form = null; S.opsForm = null; S.fichaRut = null; mostrarTab(S.tab, true);
+});
+window.mostrarTab = function(k, desdeHist){
+  if (!desdeHist) {
+    if (k === 'inicio' && nivelHist > 0) { history.go(-nivelHist); return; }
+    if (k === S.tab && nivelHist > 1) { history.go(1 - nivelHist); return; }
+    if (k !== 'inicio') irNivel(1);
+  }
+  S.tab = k; S.fichaRut = null; S.ent = null; S.opsForm = null; if (k === 'capacitar') S.cap = null;
   pintarTabs();
   k === 'inicio' ? pintarInicio() : k === 'perfil' ? ($('vista').innerHTML = H.renderPerfil(S.usuario, H.ROLES[S.usuario.rolHSE] || '', (S.cola || []).length)) :
   k === 'catalogo' ? pintarCatalogo() : k === 'solicitudes' ? pintarSolicitudes() : k === 'entregas' ? pintarEntregas() : k === 'capacitar' ? pintarCapacitar() : k === 'ops' ? pintarOps() : pintarLista();
@@ -1462,14 +1496,14 @@ function refrescarLista(){
 
 window.abrirFicha = async function(rut){
   if (S.fichaRut !== rut) { S.fichaTab = 'epp'; S.fichaFiltro = 'todos'; }
-  S.fichaRut = rut;
+  S.fichaRut = rut; irNivel(2);
   if (!(rut in S.fichas)) {
     try { const s = await getDoc(doc(db, 'hse_fichas', rut)); S.fichas[rut] = s.exists() ? s.data() : null; }
     catch(e) { S.fichas[rut] = null; }
   }
   pintarFicha(); window.scrollTo(0, 0);
 };
-window.volverLista = () => { S.fichaRut = null; pintarLista(); };
+window.volverLista = () => { if (nivelHist >= 2) return history.go(1 - nivelHist); S.fichaRut = null; pintarLista(); };
 function pintarFicha(){
   const t = S.dotacion.find(x => x.id === S.fichaRut); if (!t) return pintarLista();
   const ficha = S.fichas[t.id];
@@ -1484,7 +1518,7 @@ function trabajadorActual(){ return S.dotacion.find(x => x.id === S.fichaRut); }
 window.abrirSolicitud = function(){
   const t = trabajadorActual(); if (!t || !H.PUEDE.solicitar(S.usuario.rolHSE)) return;
   const fe = H.fichaEpp(t, S.catalogo, S.fichas[t.id], S.entregasPorRut[t.id], hoyIso());
-  S.form = { filas: H.filasSolicitud(fe, H.itemsEnCurso(S.solicitudes, t.id)), errores: [], obs: '' };
+  S.form = { filas: H.filasSolicitud(fe, H.itemsEnCurso(S.solicitudes, t.id)), errores: [], obs: '' }; irNivel(3);
   pintarForm(); window.scrollTo(0, 0);
 };
 function pintarForm(){
@@ -1568,6 +1602,7 @@ window.abrirEntrega = async function(rut){
   const pe = H.porEntregar(S.solicitudes, S.usuario);
   const x = pe.trabajadores.find(t => t.rut === rut); if (!x) return;
   S.fichaRut = rut;
+  irNivel(2);
   S.ent = { rut, origen: 'solicitud', filas: H.filasEntregaDesdeRefs(x.refs), errores: [], foto: null, fotoUrl: null, firmaImg: {}, firmaVacia: { trab: true, ent: true } };
   pintarEntrega(); window.scrollTo(0, 0);
 };
@@ -1575,10 +1610,11 @@ window.abrirEntregaDirecta = function(){
   const t = trabajadorActual(); if (!t || !H.PUEDE.entregaDirecta(S.usuario.rolHSE)) return;
   const fe = H.fichaEpp(t, S.catalogo, S.fichas[t.id], S.entregasPorRut[t.id], hoyIso());
   const filas = H.filasSolicitud(fe, {}).map(f => ({ ...f, fija: false }));
+  irNivel(3);
   S.ent = { rut: t.id, origen: 'directa', filas, errores: [], foto: null, fotoUrl: null, firmaImg: {}, firmaVacia: { trab: true, ent: true } };
   pintarEntrega(); window.scrollTo(0, 0);
 };
-window.cancelarEntrega = function(){ const o = S.ent && S.ent.origen; S.ent = null; o === 'directa' ? pintarFicha() : pintarEntregas(); };
+window.cancelarEntrega = function(){ const o = S.ent && S.ent.origen; S.ent = null; if (nivelHist >= 2) { history.go((o === 'directa' ? 2 : 1) - nivelHist); return; } o === 'directa' ? pintarFicha() : pintarEntregas(); };
 function guardarFirmasEnEstado(){
   ['trab', 'ent'].forEach(k => { const c = $('firma-' + k); if (c && !S.ent.firmaVacia[k]) S.ent.firmaImg[k] = c.toDataURL('image/png'); });
 }
@@ -1906,9 +1942,9 @@ window.capIrFirmas = function(){
   const x = S.cap, err = H.validarCapDigital(x, hoyIso());
   if (err.length) { x.errores = err; pintarCapacitar(); window.scrollTo(0, 0); return; }
   try { localStorage.setItem('hse-relator-' + S.usuario.uid, JSON.stringify(x.relator)); } catch(e) {}
-  x.tituloSesion = H.tituloCap(x, S.capTipos); x.paso = 'firmas'; x.idx = 0; pintarCapacitar(); window.scrollTo(0, 0);
+  x.tituloSesion = H.tituloCap(x, S.capTipos); x.paso = 'firmas'; x.idx = 0; irNivel(2); pintarCapacitar(); window.scrollTo(0, 0);
 };
-window.capVolverForm = function(){ S.cap.paso = 'form'; pintarCapacitar(); };
+window.capVolverForm = function(){ S.cap.paso = 'form'; if (nivelHist >= 2) { history.go(1 - nivelHist); return; } pintarCapacitar(); };
 // Firma con el dedo (pad simple, guarda dataURL)
 function padFirma(id, previa){
   const c = $(id), dpr = window.devicePixelRatio || 1, r = c.getBoundingClientRect();
@@ -1936,7 +1972,7 @@ window.capSiguienteFirma = function(){
   if (S.capPad.vacia) return pintarCapFirma('Falta la firma de este trabajador. Si no asistió, toca "No asistió".');
   x.firmas[id] = $('firma-cap').toDataURL('image/png');
   x.idx++;
-  if (x.idx >= x.asistentes.length) { x.paso = 'cierre'; pintarCapacitar(); } else pintarCapFirma();
+  if (x.idx >= x.asistentes.length) { x.paso = 'cierre'; irNivel(3); pintarCapacitar(); } else pintarCapFirma();
   window.scrollTo(0, 0);
 };
 window.capFirmaAnterior = function(){ const x = S.cap; if (!S.capPad.vacia) x.firmas[x.asistentes[x.idx]] = $('firma-cap').toDataURL('image/png'); x.idx = Math.max(0, x.idx - 1); pintarCapFirma(); };
@@ -1960,7 +1996,7 @@ function pintarCapCierre(){
   };
 }
 window.capBorrarFirmaRel = () => { S.capPadRel.borrar && S.capPadRel.borrar(); S.cap.firmaRel = null; };
-window.capVolverFirmas = function(){ const x = S.cap; if (!S.capPadRel.vacia) x.firmaRel = $('firma-rel').toDataURL('image/png'); x.paso = 'firmas'; x.idx = x.asistentes.length - 1; pintarCapacitar(); };
+window.capVolverFirmas = function(){ const x = S.cap; if (!S.capPadRel.vacia) x.firmaRel = $('firma-rel').toDataURL('image/png'); if (nivelHist >= 3) { history.go(2 - nivelHist); return; } x.paso = 'firmas'; x.idx = x.asistentes.length - 1; pintarCapacitar(); };
 const dataUrlABlob = async u => { const [cab, b64] = String(u).split(','); const bin = atob(b64 || ''); const a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new Blob([a], { type: (/data:([^;]+)/.exec(cab) || [])[1] || 'image/png' }); };
 window.capConfirmar = async function(){
   const x = S.cap, act = activosPorId();
@@ -2040,7 +2076,7 @@ function pintarOps(){
   const mias = S.ops.filter(o => o.registradoPor === S.usuario.uid && !o.anulada).sort((a, b) => String(b.fechaHoraLocal).localeCompare(String(a.fechaHoraLocal)));
   $('vista').innerHTML = (S.opsAviso || '') + H.renderOpsInicio(H.opsAbiertasPara(S.ops, S.usuario), mias, hoyIso()); S.opsAviso = '';
 }
-window.opsNuevaPantalla = function(){ S.opsForm = H.opsNueva(S.usuario, hoyIso(), ahoraHora()); S.opsFoto = null; S.opsErr = []; pintarOpsForm(); };
+window.opsNuevaPantalla = function(){ irNivel(2); S.opsForm = H.opsNueva(S.usuario, hoyIso(), ahoraHora()); S.opsFoto = null; S.opsErr = []; pintarOpsForm(); };
 function centrosActivos(){ return Array.from(new Set(S.dotacion.filter(H.esActivo).map(t => t.centro).filter(Boolean))).sort(); }
 function pintarOpsForm(){
   const x = S.opsForm;
@@ -2075,11 +2111,11 @@ window.opsGuardar = async function(){
     S.ops.push({ id, ...datos, pendienteEnvio: !enviada }); S.opsForm = null; S.opsFoto = null;
     await refrescarCola();
     S.opsAviso = '<div class="msg ' + (enviada ? 'ok">Observación registrada.' : 'warn">Sin señal: la observación quedó guardada en el teléfono y se enviará sola.') + '</div>';
-    pintarOps(); window.scrollTo(0, 0);
+    volverAModulo(pintarOps); window.scrollTo(0, 0);
   } catch(e) { console.error(e); S.opsErr = ['No se pudo guardar (' + (e.code || e.message || e) + ').']; pintarOpsForm(); }
 };
 window.opsAbrir = function(id){
-  const o = opsPorId(id); if (!o) return;
+  const o = opsPorId(id); if (!o) return; irNivel(2);
   S.opsCierreFoto = null;
   $('vista').innerHTML = H.renderOpsDetalle(o, hoyIso(), H.PUEDE.ops(S.usuario.rolHSE));
   if ($('opc-foto')) $('opc-foto').onchange = async e => { const f = e.target.files && e.target.files[0]; if (!f) return; try { S.opsCierreFoto = await comprimirFoto(f); const im = $('opc-foto-prev'); im.src = URL.createObjectURL(S.opsCierreFoto); im.style.display = 'block'; } catch(err) { alert('No se pudo leer la foto.'); } };
@@ -2104,7 +2140,7 @@ window.opsCerrar = async function(id){
   try {
     const enviada = await guardarCierreOps(o, x, S.opsCierreFoto);
     S.opsAviso = '<div class="msg ' + (enviada ? 'ok">Observación cerrada.' : 'warn">Sin señal: el cierre quedó guardado en el teléfono y se enviará solo.') + '</div>';
-    pintarOps(); window.scrollTo(0, 0);
+    volverAModulo(pintarOps); window.scrollTo(0, 0);
   } catch(e) { console.error(e); $('opc-ok').disabled = false; $('opc-ok').textContent = 'Cerrar observación'; $('opc-err').innerHTML = '<div class="msg err">No se pudo cerrar (' + H.esc(e.code || e.message || e) + ').</div>'; }
 };
 // Cierre con capacitación: abre Capacitar con los observados marcados; al confirmar la capacitación se cierra la OPS
