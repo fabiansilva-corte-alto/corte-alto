@@ -47,6 +47,8 @@ header.top .who button{margin-top:4px;background:transparent;border:1px solid #8
 .sec-ic .ic{font-size:18px}
 .ayuda{font-size:12.8px;line-height:1.45;border-radius:10px;padding:9px 12px;margin-bottom:10px}
 .ayuda.azul{background:#eaf2ff;color:#18407f}.ayuda.verde{background:#e9f5ea;color:#1f5223}
+.seg-pe button.on.verde{color:var(--green)} .seg-pe button.on.azul{color:#1546a0} .seg-pe button.apagado{opacity:.5}
+.aviso-azul{display:block;width:100%;text-align:left;background:#eaf2ff;border:1px solid #cfe0fb;color:#18407f;border-radius:10px;padding:9px 12px;font-size:13px;margin-bottom:8px;cursor:pointer;font-family:inherit}
 .card.env{background:#f4f8ff;border:1px solid #cfe0fb;border-left:5px solid #2f6fd6;padding:12px 14px;margin-bottom:10px}
 .card.env .mini{font-size:12.5px;color:var(--text2);margin:8px 0 2px}
 .card.env .codigo{font-size:11px;color:#8a97a8;margin-bottom:10px}
@@ -662,27 +664,35 @@ table.cat td{padding:8px 10px;border-bottom:1px solid #eef1ed;vertical-align:top
   }
   function formatoCodigo(hex){ return hex.slice(0, 12).toUpperCase().replace(/(.{4})(?=.)/g, '$1-'); }
 
-  function renderPorEntregar(pe, rol){
+  // opts = { vista: 'entregar' | 'confirmar', buscar }
+  function renderPorEntregar(pe, rol, opts){
+    opts = opts || {};
     const fh = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})T?(\d{2}:\d{2})?/.exec(iso || ''); return m ? m[3] + '-' + m[2] + (m[4] ? ' · ' + m[4] : '') : ''; };
     const corto = n => String(n || '').split(' ').filter(Boolean).slice(-2).join(' ');
-    let h = '';
-    if (pe.despachos.length) {
-      h += '<div class="sec-ic azul"><span class="ic">📦</span><span>Envíos por confirmar llegada</span></div>' +
-        '<div class="ayuda azul"><b>¿Llegó la caja pero no la vas a entregar hoy?</b> Confirma que llegó para que la oficina sepa que ya está en faena.</div>' +
-        pe.despachos.map(g => { const nt = new Set(g.refs.map(r => r.sol.rut)).size;
-          return '<div class="card env"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start">' +
+    const nD = pe.despachos.length, nT = pe.trabajadores.length, vista = opts.vista === 'confirmar' ? 'confirmar' : 'entregar';
+    let h = '<div class="seg seg-pe"><button class="' + (vista === 'entregar' ? 'on verde' : '') + '" onclick="peVista(\'entregar\')">✍️ Por entregar <span>' + nT + '</span></button>' +
+      '<button class="' + (vista === 'confirmar' ? 'on azul' : '') + (nD ? '' : ' apagado') + '" onclick="peVista(\'confirmar\')">📦 Por confirmar <span>' + nD + '</span></button></div>';
+    if (vista === 'confirmar') {
+      h += '<div class="ayuda azul"><b>¿Llegó la caja pero no la vas a entregar hoy?</b> Confirma que llegó para que la oficina sepa que ya está en faena. Si vas a entregar ahora, no hace falta: al entregar se confirma solo.</div>';
+      if (!nD) return h + '<div class="card" style="padding:18px"><div class="muted">No hay envíos por confirmar.</div></div>';
+      if (nD > 1) h += '<button class="btn-azul" style="margin-bottom:10px;background:#2f6fd6;color:#fff" onclick="confirmarTodo()">✓ Confirmar que llegó todo (' + nD + ')</button>';
+      return h + pe.despachos.map(g => { const nt = new Set(g.refs.map(r => r.sol.rut)).size;
+        return '<div class="card env"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start">' +
           '<span><span style="font-weight:700;font-size:15.5px">Envío del ' + esc(fh(g.fecha)) + '</span><br><span class="muted">' + g.refs.length + (g.refs.length === 1 ? ' ítem' : ' ítems') + ' para ' + nt + (nt === 1 ? ' trabajador' : ' trabajadores') + ' · envió ' + esc(g.por || '—') + '</span></span>' +
           '<span class="chip c-info">En camino</span></div>' +
           '<div class="mini">' + esc(g.refs.map(r => r.it.nombre + ' · ' + corto(r.sol.trabajadorNombre)).join('  •  ')) + '</div>' +
           '<div class="codigo">' + esc(g.despachoId) + '</div>' +
           '<button class="btn-azul" data-desp="' + esc(g.despachoId) + '" onclick="confirmarRecepcion(this.dataset.desp)">✓ Confirmar que llegó</button></div>'; }).join('');
     }
-    h += '<div class="sec-ic verde"><span class="ic">✍️</span><span>Entregar a trabajadores</span></div>' +
-      '<div class="ayuda verde"><b>¿Vas a entregar ahora?</b> Entrega directo: lo que estaba en camino se marca como recibido al firmar el trabajador.</div>';
-    if (!pe.trabajadores.length) return h + '<div class="card" style="padding:18px"><div class="muted">No hay EPP esperando entrega.</div></div>';
+    if (nD) h += '<button class="aviso-azul" onclick="peVista(\'confirmar\')">📦 Tienes ' + nD + (nD === 1 ? ' envío' : ' envíos') + ' sin confirmar llegada · <b>Ver</b></button>';
+    h += '<div class="ayuda verde"><b>¿Vas a entregar ahora?</b> Entrega directo: lo que estaba en camino se marca como recibido al firmar el trabajador.</div>';
+    if (!nT) return h + '<div class="card" style="padding:18px"><div class="muted">No hay EPP esperando entrega.</div></div>';
+    if (nT > 6) h += '<input class="input" style="margin-bottom:10px" placeholder="Buscar trabajador por nombre o RUT" value="' + esc(opts.buscar || '') + '" oninput="peBuscar(this.value)">';
+    const q = normalizar(opts.buscar || '');
     return h + pe.trabajadores.map(x => {
       const enCamino = x.refs.filter(r => r.it.estado === 'despachado').length;
-      return '<button class="card ent" data-rut="' + esc(x.rut) + '" onclick="abrirEntrega(this.dataset.rut)"><span class="main"><span class="n">' + esc(x.nombre) + '</span>' +
+      const clave = normalizar(x.nombre) + ' ' + limpiarRut(x.rut).replace(/-/g, '');
+      return '<button class="card ent" data-rut="' + esc(x.rut) + '" data-busca="' + esc(clave) + '"' + (q && !clave.includes(q) ? ' style="display:none"' : '') + ' onclick="abrirEntrega(this.dataset.rut)"><span class="main"><span class="n">' + esc(x.nombre) + '</span>' +
         '<span class="d">' + esc(x.refs.map(r => r.it.nombre).join(' · ')) + '</span>' +
         (enCamino ? '<span class="tag-azul">📦 Sin confirmar llegada — se confirma al entregar</span>' : '<span class="tag-verde">✓ Ya está en faena</span>') + '</span>' +
         '<span class="btn-ent">Entregar ›</span></button>';
@@ -1643,9 +1653,20 @@ async function actualizarItemsSol(solId, transformar){
   const s = S.solicitudes.find(x => x.id === solId); if (s) s.items = nuevos;
 }
 function pintarEntregas(){
-  $('vista').innerHTML = (S.aviso || '') + H.renderPorEntregar(H.porEntregar(S.solicitudes, S.usuario), S.usuario.rolHSE);
+  $('vista').innerHTML = (S.aviso || '') + H.renderPorEntregar(H.porEntregar(S.solicitudes, S.usuario), S.usuario.rolHSE, { vista: S.peVista, buscar: S.peBuscar });
   S.aviso = '';
 }
+window.peVista = k => { S.peVista = k; pintarEntregas(); window.scrollTo(0, 0); };
+window.peBuscar = q => { S.peBuscar = q; const n = H.normalizar(q || '').replace(/\./g, '');
+  document.querySelectorAll('.card.ent').forEach(b => { b.style.display = !n || b.dataset.busca.includes(n) ? '' : 'none'; }); };
+window.confirmarTodo = async function(){
+  const pe = H.porEntregar(S.solicitudes, S.usuario); if (!pe.despachos.length) return;
+  if (!confirm('¿Confirmar que llegaron los ' + pe.despachos.length + ' envíos?')) return;
+  const porSol = {}; pe.despachos.forEach(g => g.refs.forEach(r => (porSol[r.sol.id] = porSol[r.sol.id] || []).push(r.idx)));
+  try { for (const id of Object.keys(porSol)) await actualizarItemsSol(id, items => H.aplicarRecepcion(items, porSol[id], S.usuario, hoyIso() + 'T' + ahoraHora())); S.aviso = '<div class="msg ok">Llegada confirmada de ' + pe.despachos.length + ' envíos.</div>'; S.peVista = 'entregar'; }
+  catch(e) { S.aviso = '<div class="msg err">No se pudo confirmar: ' + H.esc(e.message || e) + '</div>'; }
+  pintarTabs(); pintarEntregas();
+};
 window.confirmarRecepcion = async function(despId){
   const pe = H.porEntregar(S.solicitudes, S.usuario);
   const g = pe.despachos.find(x => x.despachoId === despId); if (!g) return;
