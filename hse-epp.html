@@ -42,6 +42,21 @@ header.top .who button{margin-top:4px;background:transparent;border:1px solid #8
 .caja span{font-size:11.5px;font-weight:600}
 .caja.rojo{color:var(--red)} .caja.ambar{color:var(--amber)} .caja.verde{color:var(--green)} .caja.gris{color:var(--text3)}
 .caja.on.rojo{background:var(--red-bg);border-color:var(--red)} .caja.on.ambar{background:var(--amber-bg);border-color:var(--amber)} .caja.on.verde{background:var(--green-bg);border-color:var(--green)} .caja.on.gris{background:#eef1ed;border-color:var(--text3)}
+.sec-ic{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:800;margin:14px 0 6px}
+.sec-ic.azul{color:#1546a0}.sec-ic.verde{color:var(--green)}
+.sec-ic .ic{font-size:18px}
+.ayuda{font-size:12.8px;line-height:1.45;border-radius:10px;padding:9px 12px;margin-bottom:10px}
+.ayuda.azul{background:#eaf2ff;color:#18407f}.ayuda.verde{background:#e9f5ea;color:#1f5223}
+.card.env{background:#f4f8ff;border:1px solid #cfe0fb;border-left:5px solid #2f6fd6;padding:12px 14px;margin-bottom:10px}
+.card.env .mini{font-size:12.5px;color:var(--text2);margin:8px 0 2px}
+.card.env .codigo{font-size:11px;color:#8a97a8;margin-bottom:10px}
+.btn-azul{width:100%;height:44px;border-radius:10px;border:1.5px solid #2f6fd6;background:#fff;color:#1546a0;font-weight:700;font-size:15px;cursor:pointer;font-family:inherit}
+.card.ent{display:flex;align-items:center;gap:10px;width:100%;border:1px solid var(--border);border-left:5px solid var(--green2);padding:12px 14px;margin-bottom:8px;font-family:inherit;cursor:pointer;text-align:left}
+.card.ent .main{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.card.ent .n{font-size:15.5px;font-weight:600;color:var(--text)}
+.card.ent .d{font-size:13px;color:var(--text3)}
+.tag-azul{font-size:12px;color:#1546a0;font-weight:600}.tag-verde{font-size:12px;color:var(--green);font-weight:600}
+.btn-ent{background:var(--green);color:#fff;font-weight:700;border-radius:10px;padding:9px 12px;white-space:nowrap;font-size:14px}
 .inicio-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .tile{position:relative;background:#fff;border:none;border-radius:14px;box-shadow:0 1px 4px rgba(0,0,0,.08);aspect-ratio:1/0.92;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;cursor:pointer;padding:10px}
 .tile:active{transform:scale(.98)}
@@ -648,23 +663,30 @@ table.cat td{padding:8px 10px;border-bottom:1px solid #eef1ed;vertical-align:top
   function formatoCodigo(hex){ return hex.slice(0, 12).toUpperCase().replace(/(.{4})(?=.)/g, '$1-'); }
 
   function renderPorEntregar(pe, rol){
+    const fh = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})T?(\d{2}:\d{2})?/.exec(iso || ''); return m ? m[3] + '-' + m[2] + (m[4] ? ' · ' + m[4] : '') : ''; };
+    const corto = n => String(n || '').split(' ').filter(Boolean).slice(-2).join(' ');
     let h = '';
     if (pe.despachos.length) {
-      h += '<div class="sec">Despachos por recibir</div>' + pe.despachos.map(g =>
-        '<div class="card" style="padding:14px;margin-bottom:10px"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center">' +
-        '<span style="font-weight:700">' + esc(g.despachoId) + '</span><span class="chip c-info">En camino</span></div>' +
-        '<div class="muted" style="margin:4px 0 10px">' + esc(g.centro) + ' · ' + g.refs.length + (g.refs.length === 1 ? ' ítem' : ' ítems') + ' · despachó ' + esc(g.por || '—') + '</div>' +
-        '<button class="btn full" data-desp="' + esc(g.despachoId) + '" onclick="confirmarRecepcion(this.dataset.desp)">Confirmar que lo recibí</button></div>').join('');
+      h += '<div class="sec-ic azul"><span class="ic">📦</span><span>Envíos por confirmar llegada</span></div>' +
+        '<div class="ayuda azul"><b>¿Llegó la caja pero no la vas a entregar hoy?</b> Confirma que llegó para que la oficina sepa que ya está en faena.</div>' +
+        pe.despachos.map(g => { const nt = new Set(g.refs.map(r => r.sol.rut)).size;
+          return '<div class="card env"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start">' +
+          '<span><span style="font-weight:700;font-size:15.5px">Envío del ' + esc(fh(g.fecha)) + '</span><br><span class="muted">' + g.refs.length + (g.refs.length === 1 ? ' ítem' : ' ítems') + ' para ' + nt + (nt === 1 ? ' trabajador' : ' trabajadores') + ' · envió ' + esc(g.por || '—') + '</span></span>' +
+          '<span class="chip c-info">En camino</span></div>' +
+          '<div class="mini">' + esc(g.refs.map(r => r.it.nombre + ' · ' + corto(r.sol.trabajadorNombre)).join('  •  ')) + '</div>' +
+          '<div class="codigo">' + esc(g.despachoId) + '</div>' +
+          '<button class="btn-azul" data-desp="' + esc(g.despachoId) + '" onclick="confirmarRecepcion(this.dataset.desp)">✓ Confirmar que llegó</button></div>'; }).join('');
     }
-    h += '<div class="sec">Por entregar a trabajadores</div>';
+    h += '<div class="sec-ic verde"><span class="ic">✍️</span><span>Entregar a trabajadores</span></div>' +
+      '<div class="ayuda verde"><b>¿Vas a entregar ahora?</b> Entrega directo: lo que estaba en camino se marca como recibido al firmar el trabajador.</div>';
     if (!pe.trabajadores.length) return h + '<div class="card" style="padding:18px"><div class="muted">No hay EPP esperando entrega.</div></div>';
-    return h + '<div class="card">' + pe.trabajadores.map(x => {
+    return h + pe.trabajadores.map(x => {
       const enCamino = x.refs.filter(r => r.it.estado === 'despachado').length;
-      return '<button class="row" data-rut="' + esc(x.rut) + '" onclick="abrirEntrega(this.dataset.rut)"><span class="main"><span class="n">' + esc(x.nombre) + '</span>' +
+      return '<button class="card ent" data-rut="' + esc(x.rut) + '" onclick="abrirEntrega(this.dataset.rut)"><span class="main"><span class="n">' + esc(x.nombre) + '</span>' +
         '<span class="d">' + esc(x.refs.map(r => r.it.nombre).join(' · ')) + '</span>' +
-        (enCamino ? '<span class="d" style="color:#1546a0">' + enCamino + ' aún en camino (se marcarán como recibidos al entregar)</span>' : '') + '</span>' +
-        '<span style="font-weight:700;color:var(--green)">Entregar ›</span></button>';
-    }).join('') + '</div>';
+        (enCamino ? '<span class="tag-azul">📦 Sin confirmar llegada — se confirma al entregar</span>' : '<span class="tag-verde">✓ Ya está en faena</span>') + '</span>' +
+        '<span class="btn-ent">Entregar ›</span></button>';
+    }).join('');
   }
   function renderEntrega(t, filas, origen, errores, gpsTxt, entregaNombre, buscar){
     const sel = filas.filter(f => f.sel);

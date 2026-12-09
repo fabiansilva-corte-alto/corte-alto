@@ -696,23 +696,30 @@ tr.det td{background:#fafbf9;padding:12px 14px 14px}
   function formatoCodigo(hex){ return hex.slice(0, 12).toUpperCase().replace(/(.{4})(?=.)/g, '$1-'); }
 
   function renderPorEntregar(pe, rol){
+    const fh = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})T?(\d{2}:\d{2})?/.exec(iso || ''); return m ? m[3] + '-' + m[2] + (m[4] ? ' · ' + m[4] : '') : ''; };
+    const corto = n => String(n || '').split(' ').filter(Boolean).slice(-2).join(' ');
     let h = '';
     if (pe.despachos.length) {
-      h += '<div class="sec">Despachos por recibir</div>' + pe.despachos.map(g =>
-        '<div class="card" style="padding:14px;margin-bottom:10px"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center">' +
-        '<span style="font-weight:700">' + esc(g.despachoId) + '</span><span class="chip c-info">En camino</span></div>' +
-        '<div class="muted" style="margin:4px 0 10px">' + esc(g.centro) + ' · ' + g.refs.length + (g.refs.length === 1 ? ' ítem' : ' ítems') + ' · despachó ' + esc(g.por || '—') + '</div>' +
-        '<button class="btn full" data-desp="' + esc(g.despachoId) + '" onclick="confirmarRecepcion(this.dataset.desp)">Confirmar que lo recibí</button></div>').join('');
+      h += '<div class="sec-ic azul"><span class="ic">📦</span><span>Envíos por confirmar llegada</span></div>' +
+        '<div class="ayuda azul"><b>¿Llegó la caja pero no la vas a entregar hoy?</b> Confirma que llegó para que la oficina sepa que ya está en faena.</div>' +
+        pe.despachos.map(g => { const nt = new Set(g.refs.map(r => r.sol.rut)).size;
+          return '<div class="card env"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start">' +
+          '<span><span style="font-weight:700;font-size:15.5px">Envío del ' + esc(fh(g.fecha)) + '</span><br><span class="muted">' + g.refs.length + (g.refs.length === 1 ? ' ítem' : ' ítems') + ' para ' + nt + (nt === 1 ? ' trabajador' : ' trabajadores') + ' · envió ' + esc(g.por || '—') + '</span></span>' +
+          '<span class="chip c-info">En camino</span></div>' +
+          '<div class="mini">' + esc(g.refs.map(r => r.it.nombre + ' · ' + corto(r.sol.trabajadorNombre)).join('  •  ')) + '</div>' +
+          '<div class="codigo">' + esc(g.despachoId) + '</div>' +
+          '<button class="btn-azul" data-desp="' + esc(g.despachoId) + '" onclick="confirmarRecepcion(this.dataset.desp)">✓ Confirmar que llegó</button></div>'; }).join('');
     }
-    h += '<div class="sec">Por entregar a trabajadores</div>';
+    h += '<div class="sec-ic verde"><span class="ic">✍️</span><span>Entregar a trabajadores</span></div>' +
+      '<div class="ayuda verde"><b>¿Vas a entregar ahora?</b> Entrega directo: lo que estaba en camino se marca como recibido al firmar el trabajador.</div>';
     if (!pe.trabajadores.length) return h + '<div class="card" style="padding:18px"><div class="muted">No hay EPP esperando entrega.</div></div>';
-    return h + '<div class="card">' + pe.trabajadores.map(x => {
+    return h + pe.trabajadores.map(x => {
       const enCamino = x.refs.filter(r => r.it.estado === 'despachado').length;
-      return '<button class="row" data-rut="' + esc(x.rut) + '" onclick="abrirEntrega(this.dataset.rut)"><span class="main"><span class="n">' + esc(x.nombre) + '</span>' +
+      return '<button class="card ent" data-rut="' + esc(x.rut) + '" onclick="abrirEntrega(this.dataset.rut)"><span class="main"><span class="n">' + esc(x.nombre) + '</span>' +
         '<span class="d">' + esc(x.refs.map(r => r.it.nombre).join(' · ')) + '</span>' +
-        (enCamino ? '<span class="d" style="color:#1546a0">' + enCamino + ' aún en camino (se marcarán como recibidos al entregar)</span>' : '') + '</span>' +
-        '<span style="font-weight:700;color:var(--green)">Entregar ›</span></button>';
-    }).join('') + '</div>';
+        (enCamino ? '<span class="tag-azul">📦 Sin confirmar llegada — se confirma al entregar</span>' : '<span class="tag-verde">✓ Ya está en faena</span>') + '</span>' +
+        '<span class="btn-ent">Entregar ›</span></button>';
+    }).join('');
   }
   function renderEntrega(t, filas, origen, errores, gpsTxt, entregaNombre, buscar){
     const sel = filas.filter(f => f.sel);
