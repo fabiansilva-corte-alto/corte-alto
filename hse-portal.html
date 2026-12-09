@@ -556,7 +556,15 @@ tr.det td{background:#fafbf9;padding:12px 14px 14px}
   }
   const ESTADO_SOL = { pendiente: ['Por revisar', 'c-gris'], en_proceso: ['En proceso', 'c-info'], entregado: ['Cerrada', 'c-vigente'], rechazado: ['Rechazada', 'c-vencido'] };
 
-  function renderFormSolicitud(t, filas, errores){
+  // Barra sobre listas largas de EPP: marcar/desmarcar todos y buscador (el buscador solo oculta filas, no redibuja)
+  function barraSeleccion(filas, tipo, buscar){
+    const elegibles = filas.filter(f => !f.yaPedido), todas = elegibles.length && elegibles.every(f => f.sel);
+    return '<div class="card" style="padding:10px 12px;margin-bottom:8px;display:flex;gap:10px;align-items:center">' +
+      '<label style="display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px;white-space:nowrap;cursor:pointer"><input type="checkbox" style="width:22px;height:22px" onchange="marcarTodos(\'' + tipo + '\', this.checked)"' + (todas ? ' checked' : '') + '>Todos (' + elegibles.length + ')</label>' +
+      '<input class="input" style="height:40px;flex:1;min-width:0" placeholder="Buscar EPP" value="' + esc(buscar || '') + '" oninput="buscarFilas(this.value)"></div>';
+  }
+  const filaVisible = (f, buscar) => !buscar || normalizar(f.nombre).includes(normalizar(buscar));
+  function renderFormSolicitud(t, filas, errores, buscar){
     const errIds = new Set((errores || []).map(e => e.eppId));
     const marcadas = filas.filter(f => f.sel).length;
     let h = '<button class="btn2" onclick="cancelarSolicitud()" style="margin-bottom:12px">‹ Volver a la ficha</button>';
@@ -565,9 +573,10 @@ tr.det td{background:#fafbf9;padding:12px 14px 14px}
       '<div class="muted">' + esc(cargosDe(t).join(' + ')) + ' · ' + esc(t.centro || '') + '</div></div>';
     if ((errores || []).length) h += '<div class="msg err">' + errores.map(e => esc(e.msg)).join('<br>') + '</div>';
     h += '<div class="muted" style="margin-bottom:8px">Ya vienen marcados los que faltan, vencieron o vencen pronto. Revisa talla y motivo.</div>';
+    h += barraSeleccion(filas, 'sol', buscar);
     h += '<div class="card">' + filas.map((f, i) => {
       const borde = errIds.has(f.eppId) ? 'background:#fff5f5;' : (f.sel ? 'background:#f6fbf6;' : '');
-      let fila = '<div class="row" style="flex-direction:column;align-items:stretch;gap:8px;' + borde + '">' +
+      let fila = '<div class="row fila-epp" data-nom="' + esc(normalizar(f.nombre)) + '" style="flex-direction:column;align-items:stretch;gap:8px;' + borde + (filaVisible(f, buscar) ? '' : 'display:none;') + '">' +
         '<label style="display:flex;align-items:center;gap:12px;cursor:pointer">' +
           '<input type="checkbox" style="width:22px;height:22px;flex:none" data-i="' + i + '" onchange="marcarFila(this)"' + (f.sel ? ' checked' : '') + (f.yaPedido ? ' disabled' : '') + '>' +
           '<span class="main"><span class="n">' + esc(f.nombre) + '</span><span class="d">' + esc(f.plazo) + '</span></span>' +
@@ -705,14 +714,14 @@ tr.det td{background:#fafbf9;padding:12px 14px 14px}
         '<span style="font-weight:700;color:var(--green)">Entregar ›</span></button>';
     }).join('') + '</div>';
   }
-  function renderEntrega(t, filas, origen, errores, gpsTxt, entregaNombre){
+  function renderEntrega(t, filas, origen, errores, gpsTxt, entregaNombre, buscar){
     const sel = filas.filter(f => f.sel);
     let h = '<button class="btn2" onclick="cancelarEntrega()" style="margin-bottom:12px">‹ Volver</button>';
     h += '<div class="card" style="padding:14px;margin-bottom:12px"><div class="muted">' + (origen === 'directa' ? 'Entrega directa a' : 'Entrega a') + '</div>' +
       '<div style="font-size:18px;font-weight:700">' + esc(t.nombre) + '</div><div class="muted">RUT ' + esc(formatRut(t.rut || t.id)) + ' · ' + esc(cargosDe(t).join(' + ')) + ' · ' + esc(t.centro || '') + '</div></div>';
     if ((errores || []).length) h += '<div class="msg err">' + errores.map(esc).join('<br>') + '</div>';
-    h += '<div class="sec">1 · Lo que recibe</div><div class="card">' + filas.map((f, i) =>
-      '<div class="row" style="flex-direction:column;align-items:stretch;gap:8px">' +
+    h += '<div class="sec">1 · Lo que recibe' + (origen === 'directa' ? ' <span class="muted" style="font-weight:400">— marca solo lo que entregas</span>' : '') + '</div>' + (filas.length > 3 ? barraSeleccion(filas, 'ent', buscar) : '') + '<div class="card">' + filas.map((f, i) =>
+      '<div class="row fila-epp" data-nom="' + esc(normalizar(f.nombre)) + '" style="flex-direction:column;align-items:stretch;gap:8px;' + (f.sel ? 'background:#f6fbf6;' : '') + (filaVisible(f, buscar) ? '' : 'display:none;') + '">' +
       '<label style="display:flex;align-items:center;gap:12px;cursor:pointer"><input type="checkbox" style="width:22px;height:22px;flex:none" data-i="' + i + '" onchange="marcarEntrega(this)"' + (f.sel ? ' checked' : '') + '>' +
       '<span class="main"><span class="n">' + esc(f.nombre) + '</span><span class="d">' + (f.fija ? f.cantidad + ' · Talla ' + esc(f.talla) + ' · ' + esc(f.motivo) : esc(f.plazo || '')) + '</span></span>' +
       (f.fija ? '' : '<span class="chip c-' + f.estadoActual + '">' + esc(ETIQ_ESTADO_ACT[f.estadoActual] || '') + '</span>') + '</label>' +
@@ -1516,8 +1525,9 @@ ops: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12
     }).join('') + '</div>').join('');
   }
   function renderDespachar(grupos, ctx){
-    if (!grupos.length) return '<div class="card" style="padding:18px"><div class="muted">No hay EPP aprobados esperando despacho.</div></div>';
-    return grupos.map(g => '<div class="card sol"><div class="sol-h"><span class="main" style="flex:1"><span style="font-size:16px;font-weight:700">' + esc(g.centro) + '</span>' +
+    const btnMasivo = ctx.puede ? '<div class="barra"><span class="muted">¿Hay que mandar algo a todos sin que lo pidan (ej. bloqueador)?</span><button class="btn2" onclick="abrirMasivo()">＋ Envío masivo a faena</button></div>' : '';
+    if (!grupos.length) return btnMasivo + '<div class="card" style="padding:18px"><div class="muted">No hay EPP aprobados esperando despacho.</div></div>';
+    return btnMasivo + grupos.map(g => '<div class="card sol"><div class="sol-h"><span class="main" style="flex:1"><span style="font-size:16px;font-weight:700">' + esc(g.centro) + '</span>' +
       '<span class="muted">' + g.refs.length + (g.refs.length === 1 ? ' ítem' : ' ítems') + ' para ' + g.trabajadores + (g.trabajadores === 1 ? ' trabajador' : ' trabajadores') + '</span></span>' +
       (ctx.puede ? '<button class="btn" data-centro="' + esc(g.centro) + '" onclick="despachar(this.dataset.centro)">Marcar despachado</button>' : '') + '</div>' +
       g.refs.map(r => '<div class="it"><span class="main"><span class="n" style="font-size:14px">' + esc(r.it.nombre) + ' · ' + esc(r.sol.trabajadorNombre) + '</span>' +
@@ -2370,7 +2380,60 @@ ops: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12
       o.cierre ? o.cierre.comentario || '' : '', o.cierre ? o.cierre.capTitulo || '' : '', o.gps ? o.gps.lat : '', o.gps ? o.gps.lng : '', o.anulada ? (o.motivoAnulacion || 'Sí') : '', o.id || '']);
   }
 
-  window.PORTAL = { OPS_TABS, ESTADOS_OPS, filtrarOps, renderOpsTabs, renderFiltrosOps, renderListaOps, renderDetalleOpsP, indicadoresOps, renderIndicadoresOps, renderCategoriasOps, validarCategoriasOps, COLS_OPS, filasExcelOps,
+
+  // ================= Envío masivo a faena (sin solicitud previa) =================
+  // La oficina elige EPP y trabajadores; se crea una solicitud por trabajador YA aprobada y despachada,
+  // y al jefe de faena le aparece en "Por entregar" para recibirla y entregarla con firma.
+  function tallasMasivo(trabajadores, catalogo, fichas, entregasPorRut, eppIds, hoyIso){
+    const cat = {}; catalogo.forEach(e => cat[e.id] = e);
+    const porRut = {}, faltan = [];
+    trabajadores.forEach(t => {
+      const rut = t.rut || t.id, fe = H.fichaEpp(t, catalogo, fichas[rut], entregasPorRut[rut] || [], hoyIso), m = porRut[rut] = {};
+      const tallaFicha = ((fichas[rut] || {}).tallas) || {};
+      eppIds.forEach(id => {
+        const e = cat[id]; if (!e) return;
+        if (e.tipoTalla === 'unica') { m[id] = 'Única'; return; }
+        const it = fe.lista.find(x => x.id === id);
+        m[id] = (it && it.talla) || tallaFicha[e.tipoTalla] || '';
+        if (!m[id]) faltan.push({ rut, nombre: t.nombre, epp: e.nombre });
+      });
+    });
+    return { porRut, faltan };
+  }
+  function validarMasivo(x){
+    if (!x.items.length) return 'Elige al menos un EPP.';
+    if (x.items.some(i => !(+i.cantidad >= 1 && +i.cantidad <= 10))) return 'La cantidad de cada EPP debe ser entre 1 y 10.';
+    if (!H.MOTIVOS.includes(x.motivo)) return 'Elige el motivo.';
+    if (!x.ruts.length) return 'Marca al menos un trabajador.';
+    return null;
+  }
+  function armarSolicitudesMasivo(trabajadores, catalogo, x, tallas, usuario, ahoraIso){
+    const cat = {}; catalogo.forEach(e => cat[e.id] = e);
+    return trabajadores.map(t => {
+      const rut = t.rut || t.id, despachoId = idDespacho(t.centro || 'SIN-CENTRO', ahoraIso);
+      const items = x.items.map(i => ({ eppId: i.eppId, nombre: (cat[i.eppId] || {}).nombre || i.eppId, cantidad: +i.cantidad, talla: tallas.porRut[rut][i.eppId] || '', motivo: x.motivo,
+        anticipada: false, estadoAlSolicitar: '', estado: 'despachado',
+        decididoPor: usuario.uid, decididoPorNombre: usuario.nombre || '', decididoEn: ahoraIso,
+        despachoId, despachadoPor: usuario.uid, despachadoPorNombre: usuario.nombre || '', despachadoEn: ahoraIso }));
+      return { ...H.armarSolicitud(t, usuario, items, x.observacion || 'Envío masivo desde oficina', ahoraIso.slice(0, 10)), origen: 'envio_masivo' };
+    });
+  }
+  function renderMasivo(x, centros, cargos, faltan){
+    return '<div class="barra" style="margin-bottom:6px"><button class="btn2" onclick="cerrarMasivo()">‹ Volver a Por despachar</button><span class="muted"></span></div>' +
+      '<div class="msg info">Para EPP que se envían a todos sin que nadie los pida (ej. bloqueador). Se crea una solicitud ya aprobada y despachada por trabajador; al jefe de faena le aparece en <b>Por entregar</b> para recibirla y entregarla con firma.</div>' +
+      '<div class="card" style="padding:18px;margin-bottom:14px"><div class="sec">1 · Qué se envía</div><div class="pp-cols"><div><input class="input" id="ms-qepp" placeholder="Buscar EPP" value="' + esc(x.qEpp || '') + '"><div class="pp-lista" id="ms-epp"></div></div>' +
+      '<div class="pp-form"><label class="field">Motivo<select class="input" id="ms-motivo">' + H.MOTIVOS.map(m => '<option' + (m === x.motivo ? ' selected' : '') + '>' + esc(m) + '</option>').join('') + '</select></label>' +
+      '<label class="field">Observación (opcional)<input class="input" id="ms-obs" maxlength="300" value="' + esc(x.observacion || '') + '" placeholder="Ej: bloqueador temporada de verano"></label></div></div></div>' +
+      '<div class="card" style="padding:18px;margin-bottom:14px"><div class="sec">2 · A quiénes <span class="muted" id="ms-cuenta"></span></div>' +
+      '<div class="filtros" style="grid-template-columns:2fr 1fr 1fr auto auto"><input class="input" id="ms-qt" placeholder="Buscar trabajador o RUT" value="' + esc(x.qTrab || '') + '">' +
+      '<select class="input" id="ms-centro"><option value="">Todos los centros</option>' + centros.map(c => '<option' + (c === x.centro ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select>' +
+      '<select class="input" id="ms-cargo"><option value="">Todos los cargos</option>' + cargos.map(c => '<option' + (c === x.cargo ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select>' +
+      '<button class="btn2" onclick="masivoMarcar(true)">Marcar visibles</button><button class="btn2" onclick="masivoMarcar(false)">Desmarcar</button></div><div class="pp-lista alta" id="ms-trab"></div></div>' +
+      (faltan && faltan.length ? '<div class="msg err">Falta la talla de ' + faltan.length + (faltan.length === 1 ? ' caso' : ' casos') + ': ' + faltan.slice(0, 8).map(f => esc(f.nombre + ' (' + f.epp + ')')).join(', ') + (faltan.length > 8 ? '…' : '') + '. Define la talla en su ficha o envíaselo con una solicitud normal.</div>' : '') +
+      '<div id="ms-msg"></div><div class="barra"><span class="muted" id="ms-resumen"></span><button class="btn" id="ms-ok" onclick="enviarMasivo()">Enviar a faena</button></div>';
+  }
+
+  window.PORTAL = { tallasMasivo, validarMasivo, armarSolicitudesMasivo, renderMasivo, OPS_TABS, ESTADOS_OPS, filtrarOps, renderOpsTabs, renderFiltrosOps, renderListaOps, renderDetalleOpsP, indicadoresOps, renderIndicadoresOps, renderCategoriasOps, validarCategoriasOps, COLS_OPS, filasExcelOps,
     indicadoresCap, renderIndicadoresCap, COLS_CONSULTA_CAP, ETQ_CAP, filasExcelConsultaCap, SEED_CAP, DOCS_RRHH, PLANTILLAS_CAP, capAplica, ultimasCap, estadoCap, fichaCap, registrosPorRut, validarTipoCap, idTipoCap, renderCatalogoCap, renderEditorCap, validarCapPapel, horasEntre, armarRegistrosCap, renderCapTemas, renderCapPapel, filtrarRegistrosCap, renderFiltrosCap, renderHistorialCap, COLS_CAP, filasExcelCap, renderCapTabs,
     mayusSinTildes, opcionesJefes, MAX_IMGS_PAPEL, validarPapel, idLotePapel, armarEntregasPapel, pdfDesdeImagenes, renderPapelEpp, renderPapelTrab, renderPapel,
     FILTROS_TRAB, ETQ_ESTADO, cargosDeDotacion, consultaTrabajadores, COLS_CONSULTA, filasExcelConsulta, MAX_FILAS_TRAB, renderConsultaTrabajadores, dibujarCertificadoEpp, generarCertificados, nombreCertificado,
@@ -2489,6 +2552,7 @@ function pintar(){
   const centros = Array.from(new Set(S.solicitudes.map(s => s.centro).filter(Boolean))).sort();
   let cuerpo;
   if (S.tab === 'revisar') cuerpo = P.renderRevisar(P.filtrarSol(c.revisar, S.texto, S.centro), ctx());
+  else if (S.tab === 'despachar' && S.masivo) return pintarMasivo();
   else if (S.tab === 'despachar') cuerpo = P.renderDespachar(P.agruparPorCentro(P.filtrarRefs(c.despachar, S.texto, S.centro)), ctx());
   else if (S.tab === 'faena') cuerpo = P.renderFaena(P.filtrarRefs(c.faena, S.texto, S.centro), ctx());
   else cuerpo = P.renderCerradas(P.filtrarSol(c.cerradas, S.texto, S.centro).reverse(), ctx());
@@ -2777,6 +2841,58 @@ window.registrarPapel = async function(){
   }
 };
 async function sha256Txt(t){ const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)); return Array.from(new Uint8Array(h)).map(b => b.toString(16).padStart(2, '0')).join(''); }
+
+// ---- Envío masivo a faena ----
+window.abrirMasivo = () => { S.masivo = { items: {}, ruts: {}, motivo: 'Reposición normal', observacion: '', qEpp: '', qTrab: '', centro: '', cargo: '' }; pintar(); window.scrollTo(0, 0); };
+window.cerrarMasivo = () => { S.masivo = null; pintar(); };
+function masivoVisibles(){
+  const x = S.masivo, q = H.normalizar(x.qTrab), qr = H.limpiarRut(x.qTrab).replace(/-/g, '');
+  return S.dotacion.filter(t => H.esActivo(t) && (!x.centro || t.centro === x.centro) && (!x.cargo || H.cargosDe(t).some(c => H.normalizar(c) === H.normalizar(x.cargo))) &&
+    (!q || H.normalizar(t.nombre).includes(q) || (qr.length >= 3 && H.limpiarRut(t.rut || t.id).replace(/-/g, '').includes(qr)))).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es'));
+}
+function masivoResumen(){
+  const x = S.masivo, ni = Object.keys(x.items).length, nt = Object.keys(x.ruts).length;
+  $('ms-cuenta').textContent = nt ? '· ' + nt + ' marcados' : '';
+  $('ms-resumen').textContent = ni && nt ? 'Se enviarán ' + ni + (ni === 1 ? ' EPP' : ' EPP') + ' a ' + nt + (nt === 1 ? ' trabajador.' : ' trabajadores.') : '';
+}
+function pintarMasivo(faltan){
+  const x = S.masivo, activos = S.dotacion.filter(H.esActivo);
+  $('vista').innerHTML = (S.aviso || '') + P.renderMasivo(x, centrosDe(activos), P.cargosDeDotacion(activos), faltan); S.aviso = '';
+  const pEpp = () => { $('ms-epp').innerHTML = P.renderPapelEpp(S.catalogo, x.items, x.qEpp); masivoResumen(); };
+  const pTrab = () => { $('ms-trab').innerHTML = P.renderPapelTrab(masivoVisibles(), x.ruts); masivoResumen(); };
+  pEpp(); pTrab();
+  $('ms-qepp').oninput = e => { x.qEpp = e.target.value; pEpp(); };
+  $('ms-epp').onchange = e => { const id = e.target.dataset.epp, c = e.target.dataset.cant;
+    if (id) { if (e.target.checked) x.items[id] = 1; else delete x.items[id]; pEpp(); } else if (c) { x.items[c] = Math.max(1, Math.min(10, parseInt(e.target.value, 10) || 1)); masivoResumen(); } };
+  $('ms-trab').onchange = e => { const r = e.target.dataset.rut; if (!r) return; if (e.target.checked) x.ruts[r] = true; else delete x.ruts[r]; e.target.closest('.pp-it').classList.toggle('on', e.target.checked); masivoResumen(); };
+  $('ms-qt').oninput = e => { x.qTrab = e.target.value; pTrab(); };
+  $('ms-centro').onchange = e => { x.centro = e.target.value; pTrab(); };
+  $('ms-cargo').onchange = e => { x.cargo = e.target.value; pTrab(); };
+  $('ms-motivo').onchange = e => { x.motivo = e.target.value; };
+  $('ms-obs').oninput = e => { x.observacion = e.target.value; };
+}
+window.masivoMarcar = function(on){ masivoVisibles().forEach(t => { const r = t.rut || t.id; if (on) S.masivo.ruts[r] = true; else delete S.masivo.ruts[r]; }); $('ms-trab').innerHTML = P.renderPapelTrab(masivoVisibles(), S.masivo.ruts); masivoResumen(); };
+window.enviarMasivo = async function(){
+  const x = S.masivo, msg = m => { $('ms-msg').innerHTML = m ? '<div class="msg err">' + H.esc(m) + '</div>' : ''; };
+  const datos = { items: Object.entries(x.items).map(([eppId, cantidad]) => ({ eppId, cantidad })), motivo: x.motivo, ruts: Object.keys(x.ruts), observacion: x.observacion };
+  const err = P.validarMasivo(datos); if (err) return msg(err);
+  const trab = S.dotacion.filter(t => x.ruts[t.rut || t.id]);
+  const tallas = P.tallasMasivo(trab, S.catalogo, S.fichas, S.entregasPorRut, datos.items.map(i => i.eppId), hoyIso());
+  if (tallas.faltan.length) return pintarMasivo(tallas.faltan);
+  if (!confirm('Se enviarán ' + datos.items.length + ' EPP a ' + trab.length + (trab.length === 1 ? ' trabajador' : ' trabajadores') + ' como despachados a faena.\n\nAl jefe de faena le aparecerán en "Por entregar". ¿Continuar?')) return;
+  const btn = $('ms-ok'); btn.disabled = true; btn.textContent = 'Enviando…'; msg('');
+  try {
+    const docs = P.armarSolicitudesMasivo(trab, S.catalogo, datos, tallas, S.usuario, ahoraIso());
+    for (let i = 0; i < docs.length; i += 400) {
+      const b = writeBatch(db);
+      docs.slice(i, i + 400).forEach(d => { const ref = doc(collection(db, 'hse_solicitudes')); b.set(ref, { ...d, creadoEn: serverTimestamp() }); S.solicitudes.push({ id: ref.id, ...d }); });
+      await b.commit();
+    }
+    S.masivo = null; S.tab = 'faena';
+    aviso('ok', 'Envío masivo listo: ' + docs.length + (docs.length === 1 ? ' trabajador' : ' trabajadores') + '. Ya aparece en "En faena" y en la app del jefe de faena (Por entregar).');
+    pintar(); window.scrollTo(0, 0);
+  } catch(e) { console.error(e); btn.disabled = false; btn.textContent = 'Enviar a faena'; msg(/permission/.test(e.code || '') ? 'No tienes permiso para enviar EPP.' : 'No se pudo enviar. Revisa la conexión e intenta de nuevo.'); }
+};
 
 // ---- OPS (observaciones preventivas) ----
 function pintarOpsP(){

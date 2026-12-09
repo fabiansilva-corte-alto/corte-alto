@@ -508,7 +508,15 @@ table.cat td{padding:8px 10px;border-bottom:1px solid #eef1ed;vertical-align:top
   }
   const ESTADO_SOL = { pendiente: ['Por revisar', 'c-gris'], en_proceso: ['En proceso', 'c-info'], entregado: ['Cerrada', 'c-vigente'], rechazado: ['Rechazada', 'c-vencido'] };
 
-  function renderFormSolicitud(t, filas, errores){
+  // Barra sobre listas largas de EPP: marcar/desmarcar todos y buscador (el buscador solo oculta filas, no redibuja)
+  function barraSeleccion(filas, tipo, buscar){
+    const elegibles = filas.filter(f => !f.yaPedido), todas = elegibles.length && elegibles.every(f => f.sel);
+    return '<div class="card" style="padding:10px 12px;margin-bottom:8px;display:flex;gap:10px;align-items:center">' +
+      '<label style="display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px;white-space:nowrap;cursor:pointer"><input type="checkbox" style="width:22px;height:22px" onchange="marcarTodos(\'' + tipo + '\', this.checked)"' + (todas ? ' checked' : '') + '>Todos (' + elegibles.length + ')</label>' +
+      '<input class="input" style="height:40px;flex:1;min-width:0" placeholder="Buscar EPP" value="' + esc(buscar || '') + '" oninput="buscarFilas(this.value)"></div>';
+  }
+  const filaVisible = (f, buscar) => !buscar || normalizar(f.nombre).includes(normalizar(buscar));
+  function renderFormSolicitud(t, filas, errores, buscar){
     const errIds = new Set((errores || []).map(e => e.eppId));
     const marcadas = filas.filter(f => f.sel).length;
     let h = '<button class="btn2" onclick="cancelarSolicitud()" style="margin-bottom:12px">‹ Volver a la ficha</button>';
@@ -517,9 +525,10 @@ table.cat td{padding:8px 10px;border-bottom:1px solid #eef1ed;vertical-align:top
       '<div class="muted">' + esc(cargosDe(t).join(' + ')) + ' · ' + esc(t.centro || '') + '</div></div>';
     if ((errores || []).length) h += '<div class="msg err">' + errores.map(e => esc(e.msg)).join('<br>') + '</div>';
     h += '<div class="muted" style="margin-bottom:8px">Ya vienen marcados los que faltan, vencieron o vencen pronto. Revisa talla y motivo.</div>';
+    h += barraSeleccion(filas, 'sol', buscar);
     h += '<div class="card">' + filas.map((f, i) => {
       const borde = errIds.has(f.eppId) ? 'background:#fff5f5;' : (f.sel ? 'background:#f6fbf6;' : '');
-      let fila = '<div class="row" style="flex-direction:column;align-items:stretch;gap:8px;' + borde + '">' +
+      let fila = '<div class="row fila-epp" data-nom="' + esc(normalizar(f.nombre)) + '" style="flex-direction:column;align-items:stretch;gap:8px;' + borde + (filaVisible(f, buscar) ? '' : 'display:none;') + '">' +
         '<label style="display:flex;align-items:center;gap:12px;cursor:pointer">' +
           '<input type="checkbox" style="width:22px;height:22px;flex:none" data-i="' + i + '" onchange="marcarFila(this)"' + (f.sel ? ' checked' : '') + (f.yaPedido ? ' disabled' : '') + '>' +
           '<span class="main"><span class="n">' + esc(f.nombre) + '</span><span class="d">' + esc(f.plazo) + '</span></span>' +
@@ -657,14 +666,14 @@ table.cat td{padding:8px 10px;border-bottom:1px solid #eef1ed;vertical-align:top
         '<span style="font-weight:700;color:var(--green)">Entregar ›</span></button>';
     }).join('') + '</div>';
   }
-  function renderEntrega(t, filas, origen, errores, gpsTxt, entregaNombre){
+  function renderEntrega(t, filas, origen, errores, gpsTxt, entregaNombre, buscar){
     const sel = filas.filter(f => f.sel);
     let h = '<button class="btn2" onclick="cancelarEntrega()" style="margin-bottom:12px">‹ Volver</button>';
     h += '<div class="card" style="padding:14px;margin-bottom:12px"><div class="muted">' + (origen === 'directa' ? 'Entrega directa a' : 'Entrega a') + '</div>' +
       '<div style="font-size:18px;font-weight:700">' + esc(t.nombre) + '</div><div class="muted">RUT ' + esc(formatRut(t.rut || t.id)) + ' · ' + esc(cargosDe(t).join(' + ')) + ' · ' + esc(t.centro || '') + '</div></div>';
     if ((errores || []).length) h += '<div class="msg err">' + errores.map(esc).join('<br>') + '</div>';
-    h += '<div class="sec">1 · Lo que recibe</div><div class="card">' + filas.map((f, i) =>
-      '<div class="row" style="flex-direction:column;align-items:stretch;gap:8px">' +
+    h += '<div class="sec">1 · Lo que recibe' + (origen === 'directa' ? ' <span class="muted" style="font-weight:400">— marca solo lo que entregas</span>' : '') + '</div>' + (filas.length > 3 ? barraSeleccion(filas, 'ent', buscar) : '') + '<div class="card">' + filas.map((f, i) =>
+      '<div class="row fila-epp" data-nom="' + esc(normalizar(f.nombre)) + '" style="flex-direction:column;align-items:stretch;gap:8px;' + (f.sel ? 'background:#f6fbf6;' : '') + (filaVisible(f, buscar) ? '' : 'display:none;') + '">' +
       '<label style="display:flex;align-items:center;gap:12px;cursor:pointer"><input type="checkbox" style="width:22px;height:22px;flex:none" data-i="' + i + '" onchange="marcarEntrega(this)"' + (f.sel ? ' checked' : '') + '>' +
       '<span class="main"><span class="n">' + esc(f.nombre) + '</span><span class="d">' + (f.fija ? f.cantidad + ' · Talla ' + esc(f.talla) + ' · ' + esc(f.motivo) : esc(f.plazo || '')) + '</span></span>' +
       (f.fija ? '' : '<span class="chip c-' + f.estadoActual + '">' + esc(ETIQ_ESTADO_ACT[f.estadoActual] || '') + '</span>') + '</label>' +
@@ -1539,7 +1548,7 @@ window.abrirSolicitud = function(){
 };
 function pintarForm(){
   const obs = $('sol-obs'); if (obs) S.form.obs = obs.value;
-  $('vista').innerHTML = H.renderFormSolicitud(trabajadorActual(), S.form.filas, S.form.errores);
+  $('vista').innerHTML = H.renderFormSolicitud(trabajadorActual(), S.form.filas, S.form.errores, S.form.buscar);
   $('sol-obs').value = S.form.obs || '';
 }
 window.marcarFila = function(el){
@@ -1551,7 +1560,17 @@ window.marcarFila = function(el){
 window.cambiarFila = function(el){
   S.form.filas[+el.dataset.i][el.dataset.k] = el.value;
 };
-window.cancelarSolicitud = function(){ S.form = null; pintarFicha(); };
+window.cancelarSolicitud = function(){ S.form = null; if (nivelHist >= 3) { history.go(2 - nivelHist); return; } pintarFicha(); };
+window.buscarFilas = function(q){
+  const est = S.ent || S.form; if (est) est.buscar = q;
+  const n = H.normalizar(q || '');
+  document.querySelectorAll('.fila-epp').forEach(r => { r.style.display = !n || r.dataset.nom.includes(n) ? '' : 'none'; });
+};
+window.marcarTodos = function(tipo, on){
+  const est = tipo === 'ent' ? S.ent : S.form; if (!est) return;
+  est.filas.forEach(f => { if (f.yaPedido) return; f.sel = on; if (on && !f.fija && !f.motivo) f.motivo = H.motivoSugerido(f.estadoActual); });
+  if (tipo === 'ent') { guardarFirmasEnEstado(); pintarEntrega(); } else { S.form.errores = []; pintarForm(); }
+};
 window.enviarSolicitud = async function(){
   const t = trabajadorActual();
   S.form.obs = $('sol-obs').value;
@@ -1625,7 +1644,8 @@ window.abrirEntrega = async function(rut){
 window.abrirEntregaDirecta = function(){
   const t = trabajadorActual(); if (!t || !H.PUEDE.entregaDirecta(S.usuario.rolHSE)) return;
   const fe = H.fichaEpp(t, S.catalogo, S.fichas[t.id], S.entregasPorRut[t.id], hoyIso());
-  const filas = H.filasSolicitud(fe, {}).map(f => ({ ...f, fija: false }));
+  // Entrega directa: parte sin nada marcado (normalmente se entrega una o dos cosas)
+  const filas = H.filasSolicitud(fe, {}).map(f => ({ ...f, fija: false, sel: false, motivo: '' }));
   irNivel(3);
   S.ent = { rut: t.id, origen: 'directa', filas, errores: [], foto: null, fotoUrl: null, firmaImg: {}, firmaVacia: { trab: true, ent: true } };
   pintarEntrega(); window.scrollTo(0, 0);
@@ -1637,7 +1657,7 @@ function guardarFirmasEnEstado(){
 function pintarEntrega(){
   const t = S.dotacion.find(x => x.id === S.ent.rut);
   if (!t) { $('vista').innerHTML = '<div class="msg err">El trabajador ya no está en la dotación activa.</div>'; return; }
-  $('vista').innerHTML = H.renderEntrega(t, S.ent.filas, S.ent.origen, S.ent.errores, S.ent.gpsTxt, S.usuario.nombre);
+  $('vista').innerHTML = H.renderEntrega(t, S.ent.filas, S.ent.origen, S.ent.errores, S.ent.gpsTxt, S.usuario.nombre, S.ent.buscar);
   prepararPad('trab'); prepararPad('ent');
   if (S.ent.fotoUrl) { const im = $('foto-prev'); im.src = S.ent.fotoUrl; im.style.display = 'block'; }
   $('in-foto').onchange = async e => {
