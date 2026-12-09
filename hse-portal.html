@@ -572,7 +572,7 @@ tr.det td{background:#fafbf9;padding:12px 14px 14px}
       '<div style="font-size:17px;font-weight:700">' + esc(t.nombre) + '</div>' +
       '<div class="muted">' + esc(cargosDe(t).join(' + ')) + ' · ' + esc(t.centro || '') + '</div></div>';
     if ((errores || []).length) h += '<div class="msg err">' + errores.map(e => esc(e.msg)).join('<br>') + '</div>';
-    h += '<div class="muted" style="margin-bottom:8px">Ya vienen marcados los que faltan, vencieron o vencen pronto. Revisa talla y motivo.</div>';
+    h += '<div class="muted" style="margin-bottom:8px">Marca lo que necesitas pedir (o "Todos") y revisa talla y motivo.</div>';
     h += barraSeleccion(filas, 'sol', buscar);
     h += '<div class="card">' + filas.map((f, i) => {
       const borde = errIds.has(f.eppId) ? 'background:#fff5f5;' : (f.sel ? 'background:#f6fbf6;' : '');

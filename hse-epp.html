@@ -524,7 +524,7 @@ table.cat td{padding:8px 10px;border-bottom:1px solid #eef1ed;vertical-align:top
       '<div style="font-size:17px;font-weight:700">' + esc(t.nombre) + '</div>' +
       '<div class="muted">' + esc(cargosDe(t).join(' + ')) + ' · ' + esc(t.centro || '') + '</div></div>';
     if ((errores || []).length) h += '<div class="msg err">' + errores.map(e => esc(e.msg)).join('<br>') + '</div>';
-    h += '<div class="muted" style="margin-bottom:8px">Ya vienen marcados los que faltan, vencieron o vencen pronto. Revisa talla y motivo.</div>';
+    h += '<div class="muted" style="margin-bottom:8px">Marca lo que necesitas pedir (o "Todos") y revisa talla y motivo.</div>';
     h += barraSeleccion(filas, 'sol', buscar);
     h += '<div class="card">' + filas.map((f, i) => {
       const borde = errIds.has(f.eppId) ? 'background:#fff5f5;' : (f.sel ? 'background:#f6fbf6;' : '');
@@ -1543,7 +1543,8 @@ function trabajadorActual(){ return S.dotacion.find(x => x.id === S.fichaRut); }
 window.abrirSolicitud = function(){
   const t = trabajadorActual(); if (!t || !H.PUEDE.solicitar(S.usuario.rolHSE)) return;
   const fe = H.fichaEpp(t, S.catalogo, S.fichas[t.id], S.entregasPorRut[t.id], hoyIso());
-  S.form = { filas: H.filasSolicitud(fe, H.itemsEnCurso(S.solicitudes, t.id)), errores: [], obs: '' }; irNivel(3);
+  // Parte sin nada marcado, igual que la entrega directa (se marca solo lo que se pide, o "Todos")
+  S.form = { filas: H.filasSolicitud(fe, H.itemsEnCurso(S.solicitudes, t.id)).map(f => ({ ...f, sel: false, motivo: '' })), errores: [], obs: '' }; irNivel(3);
   pintarForm(); window.scrollTo(0, 0);
 };
 function pintarForm(){
