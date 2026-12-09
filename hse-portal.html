@@ -321,7 +321,9 @@ tr.det td{background:#fafbf9;padding:12px 14px 14px}
     const lista = eppDeTrabajador(t, catalogo, ficha).map(e => {
       const u = ult[e.id];
       const st = estadoEpp(u && u.fecha, e.vigenciaMeses, hoyIso);
-      const talla = e.tipoTalla === 'unica' ? 'Única' : (tallas[e.tipoTalla] || (u && u.talla) || '');
+      // Primero la talla con que se entregó ESE elemento la última vez (ej. botas de una marca que calza distinto);
+      // si nunca se le entregó, la talla general de su ficha.
+      const talla = e.tipoTalla === 'unica' ? 'Única' : ((u && u.talla) || tallas[e.tipoTalla] || '');
       return { ...e, st, talla, ultima: u ? u.fecha : null, codigoUltima: u ? u.codigo : '' };
     });
     lista.sort((a, b) => (ORDEN_ESTADO[a.st.estado] - ORDEN_ESTADO[b.st.estado]) || (a.st.dias ?? -1e9) - (b.st.dias ?? -1e9) || a.nombre.localeCompare(b.nombre, 'es'));
@@ -391,15 +393,13 @@ tr.det td{background:#fafbf9;padding:12px 14px 14px}
     const r = fe.resumen;
     const tallas = (ficha && ficha.tallas) || {};
     const puede = PUEDE.editarFicha(rol);
-    let h = '<button class="btn2" onclick="volverLista()" style="margin-bottom:12px">‹ Volver</button>';
-    h += '<div class="card" style="padding:14px;margin-bottom:12px">' +
+    let h = '<div class="card" style="padding:14px;margin-bottom:12px">' +
       '<div style="font-size:18px;font-weight:700">' + esc(t.nombre) + '</div>' +
       '<div class="muted" style="margin:2px 0 10px">RUT ' + esc(formatRut(t.rut || t.id)) + '</div>' +
       '<div class="kv"><span>Cargo</span><span><strong>' + esc(cargosDe(t).join(' + ') || '—') + '</strong></span></div>' +
       '<div class="kv"><span>Centro</span><span><strong>' + esc(t.centro || '—') + '</strong></span></div>' +
       '<div class="kv"><span>Empresa</span><span>' + esc(t.empresa || '—') + '</span></div>' +
       '<div class="kv"><span>Correo</span><span>' + esc(t.correo || 'sin correo') + '</span></div>' +
-      '<div class="chips" style="margin-top:10px">' + chipsResumen(r) + '</div>' +
       (PUEDE.solicitar(rol) && fe.lista.length ? '<button class="btn full" style="margin-top:12px" onclick="abrirSolicitud()">Solicitar EPP</button>' : '') +
       (PUEDE.entregaDirecta(rol) && fe.lista.length ? '<button class="btn2 full" style="margin-top:8px" onclick="abrirEntregaDirecta()">Entregar directo (sin solicitud)</button>' : '') +
       '</div>';
@@ -407,17 +407,19 @@ tr.det td{background:#fafbf9;padding:12px 14px 14px}
     if (sinMatriz.length) h += '<div class="msg info">El cargo ' + esc(sinMatriz.join(', ')) + ' no tiene EPP definidos en el catálogo.</div>';
 
     const nEnt = (entregas || []).length;
-    h += '<div class="tabs" style="margin-top:4px">' + [['epp', 'EPP (' + fe.lista.length + ')'], ['entregas', 'Entregas (' + nEnt + ')'], ['tallas', 'Tallas']].map(([k, l]) =>
-      '<button class="tab' + (tabF === k ? ' on' : '') + '" onclick="fichaTab(\'' + k + '\')">' + l + '</button>').join('') + '</div>';
+    h += '<div class="seg">' + [['epp', 'EPP', fe.lista.length], ['entregas', 'Entregadas', nEnt], ['tallas', 'Tallas', null]].map(([k, l, n]) =>
+      '<button class="' + (tabF === k ? 'on' : '') + '" onclick="fichaTab(\'' + k + '\')">' + l + (n != null ? ' <span>' + n + '</span>' : '') + '</button>').join('') + '</div>';
     if (tabF === 'entregas') {
       return h + (nEnt ? renderEntregasFicha(entregas, pendientesIds) : '<div class="card" style="padding:18px"><div class="muted">Todavía no tiene entregas registradas.</div></div>');
     }
     if (tabF === 'tallas') return h + renderTallasYAdicionales(fe, ficha, rol, catalogo);
     const cuenta = { todos: fe.lista.length, pendientes: r.falta + r.vencido, por_vencer: r.por_vencer, vigentes: r.vigente };
-    h += '<div class="chips" style="margin-bottom:10px">' + FILTROS_EPP.map(([k, l]) =>
-      '<button class="tab" style="height:34px;font-size:13px' + (filtro === k ? ';background:#3d4f40;color:#fff;border-color:#3d4f40' : '') + '" onclick="filtroEstado(\'' + k + '\')">' + l + ' · ' + cuenta[k] + '</button>').join('') + '</div>';
+    // Contadores que filtran al tocarlos (tocar el activo vuelve a "Todos")
+    const CAJAS = [['pendientes', 'Pendientes', 'rojo'], ['por_vencer', 'Por vencer', 'ambar'], ['vigentes', 'Vigentes', 'verde'], ['todos', 'Todos', 'gris']];
+    h += '<div class="cajas">' + CAJAS.map(([k, l, c]) => '<button class="caja ' + c + (filtro === k ? ' on' : '') + '" onclick="filtroEstado(\'' + (filtro === k && k !== 'todos' ? 'todos' : k) + '\')"><b>' + cuenta[k] + '</b><span>' + l + '</span></button>').join('') + '</div>';
     const vis = filtrarEppFicha(fe.lista, filtro);
-    h += '<div class="sec" style="margin-top:4px">EPP que le corresponden (' + fe.lista.length + ')</div>';
+    const titF = { todos: 'Todos sus EPP', pendientes: 'Pendientes (vencidos o nunca entregados)', por_vencer: 'Por vencer', vigentes: 'Vigentes' }[filtro];
+    h += '<div class="sec" style="margin-top:4px">' + titF + ' (' + vis.length + ')</div>';
     h += '<div class="card">' + (vis.length ? vis.map(e =>
       '<div class="row"><span class="main"><span class="n">' + esc(e.nombre) + (e.esAdicional ? ' <span class="chip c-info">adicional</span>' : '') + '</span>' +
       '<span class="d">' + esc(e.talla ? 'Talla ' + e.talla : 'Talla sin definir') + ' · ' + esc(textoPlazo(e.st)) +
