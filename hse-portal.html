@@ -917,15 +917,41 @@ tr.det td{background:#fafbf9;padding:12px 14px 14px}
     });
     return m;
   }
-  function estadoCap(ultima, vigenciaMeses, hoyIso){
+  // Tipos de vigencia: 'meses' (vigenciaMeses), 'temporada' (vence en la próxima fecha de inicio de temporada,
+  // inicioTemporada 'MM-DD', posterior a la capacitación) y 'no_vence'. Acepta el tipo completo o solo los meses.
+  function tipoVigencia(x){
+    if (x && typeof x === 'object') return x.tipoVigencia || (+x.vigenciaMeses > 0 ? 'meses' : 'no_vence');
+    return +x > 0 ? 'meses' : 'no_vence';
+  }
+  function venceTemporada(ultimaIso, mmdd){
+    const m = /^(\d{2})-(\d{2})$/.exec(mmdd || ''); if (!m) return null;
+    const u = parseFecha(ultimaIso); let v = parseFecha(u.getFullYear() + '-' + mmdd);
+    if (v <= u) v = parseFecha((u.getFullYear() + 1) + '-' + mmdd);
+    return v;
+  }
+  function estadoCap(ultima, tipo, hoyIso){
     if (!ultima) return { estado: 'falta', vence: null, dias: null };
-    if (!(+vigenciaMeses > 0)) return { estado: 'vigente', vence: null, dias: null };
-    return estadoEpp(ultima, +vigenciaMeses, hoyIso);
+    const tv = tipoVigencia(tipo);
+    if (tv === 'temporada') {
+      const vence = venceTemporada(ultima, tipo.inicioTemporada);
+      if (!vence) return { estado: 'vigente', vence: null, dias: null };
+      const dias = diasEntre(parseFecha(hoyIso), vence);
+      return { estado: dias < 0 ? 'vencido' : dias <= DIAS_POR_VENCER ? 'por_vencer' : 'vigente', vence, dias };
+    }
+    if (tv === 'no_vence') return { estado: 'vigente', vence: null, dias: null };
+    return estadoEpp(ultima, +(typeof tipo === 'object' ? tipo.vigenciaMeses : tipo), hoyIso);
+  }
+  const MESES_TXT = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  function textoVigenciaCap(x){
+    const tv = tipoVigencia(x);
+    if (tv === 'temporada') { const m = /^(\d{2})-(\d{2})$/.exec(x.inicioTemporada || ''); return m ? 'Por temporada (desde ' + (+m[2]) + ' ' + MESES_TXT[+m[1] - 1] + ')' : 'Por temporada'; }
+    if (tv === 'no_vence') return 'No vence';
+    const n = +x.vigenciaMeses; return n % 12 === 0 ? (n / 12) + (n === 12 ? ' año' : ' años') : n + (n === 1 ? ' mes' : ' meses');
   }
   function fichaCap(t, tipos, registros, hoyIso){
     const u = ultimasCap(registros);
     const lista = (tipos || []).filter(x => capAplica(x, t)).sort((a, b) => (a.orden || 99) - (b.orden || 99) || a.nombre.localeCompare(b.nombre, 'es'))
-      .map(x => { const k = u[x.id]; return { ...x, ultima: k ? k.fecha : null, codigoUltima: k ? k.codigo : '', relatorUltima: k ? k.relator : '', st: estadoCap(k && k.fecha, x.vigenciaMeses, hoyIso) }; });
+      .map(x => { const k = u[x.id]; return { ...x, ultima: k ? k.fecha : null, codigoUltima: k ? k.codigo : '', relatorUltima: k ? k.relator : '', st: estadoCap(k && k.fecha, x, hoyIso) }; });
     const resumen = { vigente: 0, por_vencer: 0, vencido: 0, falta: 0 }; lista.forEach(x => resumen[x.st.estado]++);
     return { lista, resumen };
   }
@@ -1148,7 +1174,7 @@ tr.det td{background:#fafbf9;padding:12px 14px 14px}
     return d;
   }
 
-  window.HSE = { mayusSinTildes, EMPRESA_LEGAL, SEED_CAP, DOCS_RRHH, PLANTILLAS_CAP, capAplica, ultimasCap, estadoCap, fichaCap, horasEntre, jefeCoincide, opcionesCuadrilla, cuandoTxt, textoDeclaracionCap, validarCapDigital, tituloCap, armarRegistroCap, renderCapApp, renderCapAsistentes, renderCapFirma, renderCapCierre, generarPdfCapacitacion,
+  window.HSE = { tipoVigencia, venceTemporada, textoVigenciaCap, mayusSinTildes, EMPRESA_LEGAL, SEED_CAP, DOCS_RRHH, PLANTILLAS_CAP, capAplica, ultimasCap, estadoCap, fichaCap, horasEntre, jefeCoincide, opcionesCuadrilla, cuandoTxt, textoDeclaracionCap, validarCapDigital, tituloCap, armarRegistroCap, renderCapApp, renderCapAsistentes, renderCapFirma, renderCapCierre, generarPdfCapacitacion,
     ROLES, PUEDE, TALLAS, DIAS_POR_VENCER, MOTIVOS, MOTIVOS_ANTICIPADOS, ESTADO_ITEM, normalizar, esc, limpiarRut, formatRut, cargosDe, esActivo,
     generarPdfEntrega, renderEntregasFicha, renderComprobanteHtml, nombreArchivoComprobante, filtrarEppFicha, renderTallasYAdicionales, porEntregar, aplicarRecepcion, aplicarEntregaEnSolicitud, filasEntregaDesdeRefs, textoDeclaracion, validarEntrega, armarEntrega, formatoCodigo, renderPorEntregar, renderEntrega,
     motivoSugerido, itemsEnCurso, filasSolicitud, validarSolicitud, armarSolicitud, estadoSolicitud, renderFormSolicitud, renderMisSolicitudes,
@@ -1263,11 +1289,11 @@ tr.det td{background:#fafbf9;padding:12px 14px 14px}
     ['despachar', 'Por despachar', 'EPP aprobados agrupados por centro, listos para enviar a faena.'],
     ['faena', 'En faena', 'EPP enviados que aún no se entregan al trabajador. Se destacan los que llevan más de ' + DIAS_ALERTA_FAENA + ' días.'],
     ['cerradas', 'Cerradas', 'Solicitudes terminadas: todo entregado o rechazado.'],
-    ['trabajadores', 'Trabajadores', 'Estado de EPP por trabajador. Filtra por cargo, EPP o estado (ej. quién tiene vencido el casco) y descarga el certificado EPP para firmar o subir al SAT.'],
+    ['trabajadores', 'Trabajadores', 'Estado de EPP y capacitaciones por trabajador. Filtra por cargo, elemento o estado (ej. quién tiene vencido el casco o la de Virus Hanta) y descarga el certificado para firmar o subir al SAT.'],
     ['papel', 'Registro en papel', 'Registra entregas que se firmaron en una hoja de papel: eliges el EPP, marcas a los trabajadores y adjuntas la foto o PDF de la hoja firmada.'],
     ['capacitaciones', 'Capacitaciones', 'Registro de capacitaciones (inducción PR-IND 02 y otras), su catálogo con vigencia y la matriz de quién debe tenerlas.'],
     ['entregas', 'Historial de entregas', 'Todas las entregas firmadas. Busca, descarga comprobantes, exporta a Excel o anula con motivo.'],
-    ['indicadores', 'Indicadores', 'Cumplimiento de EPP de la dotación activa según la matriz cargo–EPP.'],
+    ['indicadores', 'Indicadores', 'Cumplimiento de EPP y capacitaciones de la dotación activa según la matriz por cargo.'],
     ['catalogo', 'Catálogo EPP', 'Elementos de protección, su vigencia y a qué cargos corresponden.']
   ];
   function renderTabs(tab, cuenta){
@@ -1501,15 +1527,40 @@ tr.det td{background:#fafbf9;padding:12px 14px 14px}
           (anular && !e.anulada ? '<button class="no" data-id="' + esc(e.id) + '" onclick="anularEntrega(this.dataset.id)">Anular</button>' : '') + '</div></td></tr>').join('') +
       '</tbody></table></div>';
   }
-  function tablaCumpl(titulo, filas, etiqueta){
+  function tablaCumpl(titulo, filas, etiqueta, cap){
     if (!filas.length) return '';
-    return '<div class="card scroll" style="margin-bottom:14px"><div class="sec" style="margin:12px 14px 4px">' + titulo + '</div><table class="hist"><thead><tr><th>' + etiqueta + '</th><th class="num">Trab.</th><th class="num">Vigentes</th><th class="num">Por vencer</th><th class="num">Vencidos</th><th class="num">Nunca entregados</th><th>Cumplimiento</th></tr></thead><tbody>' +
+    return '<div class="card scroll" style="margin-bottom:14px"><div class="sec" style="margin:12px 14px 4px">' + titulo + '</div><table class="hist"><thead><tr><th>' + etiqueta + '</th><th class="num">Trab.</th><th class="num">Vigentes</th><th class="num">Por vencer</th><th class="num">' + (cap ? 'Vencidas' : 'Vencidos') + '</th><th class="num">' + (cap ? 'No realizadas' : 'Nunca entregados') + '</th><th>Cumplimiento</th></tr></thead><tbody>' +
       filas.map(x => '<tr><td><strong>' + esc(x.nombre) + '</strong></td><td class="num">' + x.trabajadores + '</td><td class="num">' + x.vigente + '</td><td class="num">' + x.por_vencer + '</td>' +
         '<td class="num"' + (x.vencido ? ' style="color:var(--red);font-weight:700"' : '') + '>' + x.vencido + '</td><td class="num"' + (x.falta ? ' style="color:var(--red);font-weight:700"' : '') + '>' + x.falta + '</td>' +
         '<td><div style="display:flex;align-items:center;gap:8px"><div class="barpct" style="flex:1"><span style="width:' + Math.round(x.cumplimiento * 100) + '%"></span></div><strong style="min-width:38px;text-align:right">' + pct(x.cumplimiento) + '</strong></div></td></tr>').join('') +
       '</tbody></table></div>';
   }
   const NOMBRE_MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  // Capacitaciones: mismo criterio que EPP (vigentes + por vencer sobre lo exigido)
+  function indicadoresCap(dotacion, fichaFn){
+    const tot = { trabajadores: 0, requeridos: 0, vigente: 0, por_vencer: 0, vencido: 0, falta: 0 }, porCentro = {}, porCap = {};
+    const suma = (o, k, st, rut) => { const x = o[k] = o[k] || { nombre: k, trabajadores: new Set(), requeridos: 0, vigente: 0, por_vencer: 0, vencido: 0, falta: 0 }; x.requeridos++; x[st]++; x.trabajadores.add(rut); };
+    dotacion.forEach(t => {
+      const fe = fichaFn(t); if (!fe.lista.length) return;
+      const rut = t.rut || t.id; tot.trabajadores++;
+      fe.lista.forEach(it => { const st = it.st.estado; tot.requeridos++; tot[st]++; suma(porCentro, t.centro || 'Sin centro', st, rut); suma(porCap, it.nombre, st, rut); });
+    });
+    const cierra = o => Object.values(o).map(x => ({ ...x, trabajadores: x.trabajadores.size, cumplimiento: x.requeridos ? (x.vigente + x.por_vencer) / x.requeridos : 1 }))
+      .sort((a, b) => a.cumplimiento - b.cumplimiento || a.nombre.localeCompare(b.nombre, 'es'));
+    tot.cumplimiento = tot.requeridos ? (tot.vigente + tot.por_vencer) / tot.requeridos : 1;
+    return { total: tot, porCentro: cierra(porCentro), porCap: cierra(porCap) };
+  }
+  function renderIndicadoresCap(ic){
+    const t = ic.total;
+    if (!t.requeridos) return '<div class="sec" style="margin-top:26px;font-size:17px">Capacitaciones</div><div class="card" style="padding:18px"><div class="muted">Aún no hay capacitaciones exigidas. Cárgalas en Capacitaciones → Catálogo y matriz.</div></div>';
+    return '<div class="sec" style="margin-top:26px;font-size:17px">Capacitaciones</div><div class="kpis">' +
+      '<div class="card kpi"><div class="l">Cumplimiento capacitaciones</div><div class="v" style="color:var(--green)">' + pct(t.cumplimiento) + '</div><div class="muted">' + (t.vigente + t.por_vencer) + ' de ' + t.requeridos + ' al día</div></div>' +
+      '<div class="card kpi"><div class="l">No realizadas</div><div class="v" style="color:var(--red)">' + t.falta + '</div><div class="muted">en ' + t.trabajadores + ' trabajadores</div></div>' +
+      '<div class="card kpi"><div class="l">Vencidas</div><div class="v" style="color:var(--red)">' + t.vencido + '</div><div class="muted">por vencer: ' + t.por_vencer + '</div></div>' +
+      '<div class="card kpi"><div class="l">Trabajadores</div><div class="v">' + t.trabajadores + '</div><div class="muted">con capacitaciones exigidas</div></div></div>' +
+      '<div class="barra"><span class="muted">Planilla con el estado de cada capacitación de cada trabajador.</span><button class="btn2" onclick="exportarEstadoCap()">⬇ Excel estado capacitaciones por trabajador</button></div>' +
+      tablaCumpl('Capacitaciones por centro', ic.porCentro, 'Centro', true) + tablaCumpl('Por capacitación', ic.porCap, 'Capacitación', true);
+  }
   function renderIndicadores(ind, centro, centros){
     const t = ind.total;
     let h = '<div class="filtros"><div class="muted" style="align-self:center">Estado de los EPP de la dotación activa según la matriz cargo–EPP. Cumplimiento = vigentes + por vencer sobre el total requerido.</div>' +
@@ -1547,7 +1598,8 @@ tr.det td{background:#fafbf9;padding:12px 14px 14px}
     return Array.from(m.values()).sort((a, b) => a.localeCompare(b, 'es'));
   }
   // f = { texto, centro, cargo, eppId, estado }. Devuelve [{ t, fe, items }]
-  function consultaTrabajadores(dotacion, catalogo, fichas, entregasPorRut, hoyIso, f){
+  // fichaFn opcional (t → {lista, resumen}): para consultar capacitaciones con la misma lógica
+  function consultaTrabajadores(dotacion, catalogo, fichas, entregasPorRut, hoyIso, f, fichaFn){
     f = f || {};
     const q = H.normalizar(f.texto || ''), qr = H.limpiarRut(f.texto || '').replace(/-/g, '');
     const filtraItems = !!f.eppId || (f.estado && f.estado !== 'todos');
@@ -1558,7 +1610,7 @@ tr.det td{background:#fafbf9;padding:12px 14px 14px}
       if (f.cargo && !H.cargosDe(t).some(c => H.normalizar(c) === H.normalizar(f.cargo))) return;
       const rut = t.rut || t.id;
       if (q && !H.normalizar(t.nombre).includes(q) && !(qr.length >= 3 && H.limpiarRut(rut).replace(/-/g, '').includes(qr))) return;
-      const fe = H.fichaEpp(t, catalogo, fichas[rut], entregasPorRut[rut] || [], hoyIso);
+      const fe = fichaFn ? fichaFn(t) : H.fichaEpp(t, catalogo, fichas[rut], entregasPorRut[rut] || [], hoyIso);
       const items = fe.lista.filter(it => (!f.eppId || it.id === f.eppId) && calzaEstado(it.st.estado, f.estado));
       if (filtraItems && !items.length) return;
       out.push({ t, fe, items });
@@ -1566,6 +1618,14 @@ tr.det td{background:#fafbf9;padding:12px 14px 14px}
     return out.sort((a, b) => String(a.t.nombre).localeCompare(String(b.t.nombre), 'es'));
   }
   const COLS_CONSULTA = ['Trabajador', 'RUT', 'Centro', 'Cargo(s)', 'EPP', 'Estado', 'Última entrega', 'Vence', 'Talla', 'Comprobante'];
+  const COLS_CONSULTA_CAP = ['Trabajador', 'RUT', 'Centro', 'Cargo(s)', 'Capacitación', 'Estado', 'Realizada', 'Vence', 'Relator', 'Código'];
+  const ETQ_CAP = { falta: 'No realizada', vencido: 'Vencida', por_vencer: 'Por vencer', vigente: 'Vigente' };
+  function filasExcelConsultaCap(res){
+    const f = [];
+    res.forEach(r => r.items.forEach(it => f.push([r.t.nombre || '', H.formatRut(r.t.rut || r.t.id), r.t.centro || '', H.cargosDe(r.t).join(' + '), it.nombre,
+      ETQ_CAP[it.st.estado], it.ultima ? H.fmtFecha(H.parseFecha(it.ultima)) : '', it.st.vence ? H.fmtFecha(it.st.vence) : '', it.relatorUltima || '', it.codigoUltima || ''])));
+    return f;
+  }
   function filasExcelConsulta(res){
     const f = [];
     res.forEach(r => r.items.forEach(it => f.push([r.t.nombre || '', H.formatRut(r.t.rut || r.t.id), r.t.centro || '', H.cargosDe(r.t).join(' + '), it.nombre,
@@ -1573,44 +1633,49 @@ tr.det td{background:#fafbf9;padding:12px 14px 14px}
     return f;
   }
   const MAX_FILAS_TRAB = 200;
-  function renderConsultaTrabajadores(res, f, centros, cargos, catalogo, abiertos){
-    const eppOpts = catalogo.filter(e => e.activo !== false).slice().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+  function renderConsultaTrabajadores(res, f, centros, cargos, catalogo, abiertos, modo){
+    const cap = modo === 'cap', ETQ = cap ? ETQ_CAP : ETQ_ESTADO;
+    const U = cap ? { todos: 'Todas las capacitaciones', col: 'Capacitaciones', unidad: ' capacitaciones', sinMatriz: 'Sin capacitaciones exigidas para su cargo', hecho: 'realizada ', no: 'no realizada', falta1: 'no realizada', faltaN: 'no realizadas' }
+      : { todos: 'Todos los EPP', col: 'EPP', unidad: ' EPP', sinMatriz: 'Sin EPP en la matriz para su cargo', hecho: 'entregado ', no: 'sin entrega', falta1: 'sin entrega', faltaN: 'sin entrega' };
+    const eppOpts = catalogo.filter(e => e.activo !== false).slice().sort((a, b) => (cap ? (a.orden || 99) - (b.orden || 99) : 0) || a.nombre.localeCompare(b.nombre, 'es'));
     const nItems = res.reduce((n, r) => n + r.items.length, 0);
-    let h = '<div class="filtros f5"><input class="input" id="t-texto" placeholder="Buscar trabajador o RUT" value="' + esc(f.texto || '') + '">' +
+    let h = '<div class="subtabs"><button class="' + (cap ? '' : 'on') + '" onclick="trabModo(\'epp\')">EPP</button><button class="' + (cap ? 'on' : '') + '" onclick="trabModo(\'cap\')">Capacitaciones</button></div>' +
+      '<div class="filtros f5"><input class="input" id="t-texto" placeholder="Buscar trabajador o RUT" value="' + esc(f.texto || '') + '">' +
       '<select class="input" id="t-centro"><option value="">Todos los centros</option>' + centros.map(c => '<option' + (c === f.centro ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select>' +
       '<select class="input" id="t-cargo"><option value="">Todos los cargos</option>' + cargos.map(c => '<option' + (c === f.cargo ? ' selected' : '') + '>' + esc(c) + '</option>').join('') + '</select>' +
-      '<select class="input" id="t-epp"><option value="">Todos los EPP</option>' + eppOpts.map(e => '<option value="' + esc(e.id) + '"' + (e.id === f.eppId ? ' selected' : '') + '>' + esc(e.nombre) + '</option>').join('') + '</select>' +
+      '<select class="input" id="t-epp"><option value="">' + U.todos + '</option>' + eppOpts.map(e => '<option value="' + esc(e.id) + '"' + (e.id === f.eppId ? ' selected' : '') + '>' + esc(e.nombre) + '</option>').join('') + '</select>' +
       '<select class="input" id="t-estado">' + FILTROS_TRAB.map(([k, l]) => '<option value="' + k + '"' + ((f.estado || 'todos') === k ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></div>';
-    h += '<div class="barra"><span class="muted">' + res.length + (res.length === 1 ? ' trabajador' : ' trabajadores') + ' · ' + nItems + ' EPP' + (res.length > MAX_FILAS_TRAB ? ' · se muestran ' + MAX_FILAS_TRAB + ' (exporta para ver todos)' : '') + '</span>' +
+    h += '<div class="barra"><span class="muted">' + res.length + (res.length === 1 ? ' trabajador' : ' trabajadores') + ' · ' + nItems + U.unidad + (res.length > MAX_FILAS_TRAB ? ' · se muestran ' + MAX_FILAS_TRAB + ' (exporta para ver todos)' : '') + '</span>' +
       '<button class="btn2" onclick="limpiarFiltrosTrab()">Limpiar filtros</button>' +
       '<button class="btn2" onclick="exportarConsulta()"' + (nItems ? '' : ' disabled') + '>⬇ Excel</button>' +
       '<button class="btn2" onclick="certificadosLote()"' + (res.length ? '' : ' disabled') + '>⬇ Certificados de estos ' + res.length + ' (un PDF)</button></div>';
     if (!res.length) return h + '<div class="card" style="padding:18px"><div class="muted">Ningún trabajador cumple estos filtros.</div></div>';
-    h += '<div class="card scroll"><table class="hist"><thead><tr><th>Trabajador</th><th>Centro</th><th>Cargo</th><th>EPP</th><th></th></tr></thead><tbody>' +
+    h += '<div class="card scroll"><table class="hist"><thead><tr><th>Trabajador</th><th>Centro</th><th>Cargo</th><th>' + U.col + '</th><th></th></tr></thead><tbody>' +
       res.slice(0, MAX_FILAS_TRAB).map(r => {
         const rut = r.t.rut || r.t.id, abierto = !!(abiertos && abiertos[rut]);
-        const fechaIt = it => it.ultima ? 'entregado ' + H.fmtFecha(H.parseFecha(it.ultima)) + (it.st.vence ? ' · vence ' + H.fmtFecha(it.st.vence) : '') : 'sin entrega';
+        const fechaIt = it => it.ultima ? U.hecho + H.fmtFecha(H.parseFecha(it.ultima)) + (it.st.vence ? ' · vence ' + H.fmtFecha(it.st.vence) : '') : U.no;
         let resumen;
-        if (!r.items.length) resumen = '<span class="muted">Sin EPP en la matriz para su cargo</span>';
-        else if (r.items.length === 1) { const it = r.items[0]; resumen = '<span class="chip c-' + it.st.estado + '">' + ETQ_ESTADO[it.st.estado] + '</span> ' + esc(it.nombre) + ' <span class="muted">· ' + esc(fechaIt(it)) + '</span>'; }
+        if (!r.items.length) resumen = '<span class="muted">' + U.sinMatriz + '</span>';
+        else if (r.items.length === 1) { const it = r.items[0]; resumen = '<span class="chip c-' + it.st.estado + '">' + ETQ[it.st.estado] + '</span> ' + esc(it.nombre) + ' <span class="muted">· ' + esc(fechaIt(it)) + '</span>'; }
         else {
           const c = { vencido: 0, falta: 0, por_vencer: 0, vigente: 0 }; r.items.forEach(it => c[it.st.estado]++);
-          resumen = '<div class="resum">' + ['vencido', 'falta', 'por_vencer', 'vigente'].filter(k => c[k]).map(k => '<span class="chip c-' + k + '">' + c[k] + ' ' + (c[k] === 1 ? ETQ_UNO[k] : ETQ_PLURAL[k]) + '</span>').join('') + '</div>';
+          resumen = '<div class="resum">' + ['vencido', 'falta', 'por_vencer', 'vigente'].filter(k => c[k]).map(k => '<span class="chip c-' + k + '">' + c[k] + ' ' + (k === 'falta' ? (c[k] === 1 ? U.falta1 : U.faltaN) : cap ? (c[k] === 1 ? ETQ_UNO[k].replace(/o$/, 'a') : ETQ_PLURAL[k].replace(/os$/, 'as')) : (c[k] === 1 ? ETQ_UNO[k] : ETQ_PLURAL[k])) + '</span>').join('') + '</div>';
         }
         const detalle = r.items.length > 1 ? '<tr class="det' + (abierto ? '' : ' hidden') + '" data-det="' + esc(rut) + '"><td colspan="5"><div class="det-grid">' +
-          r.items.map(it => '<div class="det-it"><span class="chip c-' + it.st.estado + '">' + ETQ_ESTADO[it.st.estado] + '</span><div><div>' + esc(it.nombre) + '</div><div class="muted">' + esc(fechaIt(it)) + (it.codigoUltima ? ' · ' + esc(it.codigoUltima) : '') + '</div></div></div>').join('') + '</div></td></tr>' : '';
+          r.items.map(it => '<div class="det-it"><span class="chip c-' + it.st.estado + '">' + ETQ[it.st.estado] + '</span><div><div>' + esc(it.nombre) + '</div><div class="muted">' + esc(fechaIt(it)) + (it.relatorUltima ? ' · ' + esc(it.relatorUltima) : '') + (it.codigoUltima ? ' · ' + esc(it.codigoUltima) : '') + '</div></div></div>').join('') + '</div></td></tr>' : '';
         return '<tr class="tr-trab"><td><strong>' + esc(r.t.nombre) + '</strong><div class="muted rut">' + esc(H.formatRut(rut)) + '</div></td>' +
           '<td>' + esc(r.t.centro || '') + '</td><td>' + esc(H.cargosDe(r.t).join(' + ')) + '</td><td>' + resumen + '</td>' +
           '<td><div class="acc" style="flex-wrap:nowrap;justify-content:flex-end">' +
           (r.items.length > 1 ? '<button class="btn-det" data-rut="' + esc(rut) + '" onclick="verDetalleTrab(this.dataset.rut)">' + (abierto ? 'Ocultar ▴' : 'Ver detalle (' + r.items.length + ') ▾') + '</button>' : '') +
-          '<button data-rut="' + esc(rut) + '" onclick="certificadoTrabajador(this.dataset.rut)"' + (r.fe.lista.length ? '' : ' disabled') + '>⬇ Certificado</button></div></td></tr>' + detalle;
+          '<button data-rut="' + esc(rut) + '" onclick="certificadoTrabajador(this.dataset.rut)">⬇ Certificado</button></div></td></tr>' + detalle;
       }).join('') + '</tbody></table></div>';
     return h;
   }
 
   // Certificado EPP (hoja de vida para firmar / subir al SAT). Dibuja en el documento d, desde una página nueva.
-  // datos = { t, fe, hoyIso, emisor, horaLocal }
+  // datos = { t, fe, feCap, hoyIso, emisor, horaLocal } — feCap (capacitaciones) es opcional
   function dibujarCertificadoEpp(d, datos){
+    const feCap = datos.feCap && datos.feCap.lista.length ? datos.feCap : null, conEpp = datos.fe.lista.length > 0;
     const W = 210, HH = 297, M = 14, verde = [27, 94, 32], gris = [86, 104, 90], tinta = [20, 30, 20];
     const COLOR = { vigente: [27, 94, 32], por_vencer: [178, 106, 0], vencido: [198, 40, 40], falta: [198, 40, 40] };
     const txt = (v, x, y, o) => d.text(Array.isArray(v) ? v : String(v == null ? '' : v), x, y, o || {});
@@ -1627,7 +1692,7 @@ tr.det td{background:#fafbf9;padding:12px 14px 14px}
     d.setFont('helvetica', 'normal'); d.setFontSize(9); d.setTextColor(...gris);
     if (t.rutEmpresa) txt('RUT ' + t.rutEmpresa, M, 19);
     d.setFont('helvetica', 'bold'); d.setFontSize(12.5); d.setTextColor(...tinta);
-    txt('Certificado de entrega y vigencia de EPP', M, 27);
+    txt(feCap ? (conEpp ? 'Certificado de EPP y capacitaciones' : 'Certificado de capacitaciones') : 'Certificado de entrega y vigencia de EPP', M, 27);
     d.setFont('helvetica', 'normal'); d.setFontSize(9); d.setTextColor(...gris);
     txt('Emitido el ' + hoyTxt + (datos.horaLocal ? ' ' + datos.horaLocal : '') + (datos.emisor ? ' por ' + datos.emisor : ''), M, 32);
     d.setDrawColor(...verde); d.setLineWidth(0.6); d.line(M, 35, W - M, 35);
@@ -1644,6 +1709,8 @@ tr.det td{background:#fafbf9;padding:12px 14px 14px}
     fila('Centro:', t.centro, 'Ingreso:', t.fechaIngreso ? H.fmtFecha(H.parseFecha(t.fechaIngreso)) : '');
     fila('Cargo:', H.cargosDe(t).join(' + '));
     const r = fe.resumen;
+    if (conEpp) {
+    d.setFont('helvetica', 'bold'); d.setFontSize(10.5); d.setTextColor(...verde); if (feCap) { txt('Elementos de protección personal', M, y + 1); y += 5; }
     d.setFont('helvetica', 'normal'); d.setFontSize(9); d.setTextColor(...gris);
     txt(d.splitTextToSize(fe.lista.length + ' EPP según la matriz de su cargo al ' + hoyTxt + ': ' + r.vigente + ' vigentes, ' + r.por_vencer + ' por vencer, ' + r.vencido + ' vencidos y ' + r.falta + ' no entregados.', W - 2 * M), M, y + 1);
     y += 7;
@@ -1672,10 +1739,43 @@ tr.det td{background:#fafbf9;padding:12px 14px 14px}
       d.setDrawColor(222, 228, 222); d.setLineWidth(0.2); d.line(M, y + alto, W - M, y + alto);
       y += alto;
     });
+    }
+    // Capacitaciones
+    if (feCap) {
+      const ETQC = { falta: 'No realizada', vencido: 'Vencida', por_vencer: 'Por vencer', vigente: 'Vigente' }, rc = feCap.resumen;
+      if (y + 30 > HH - 22) { d.addPage(); y = 16; }
+      y += conEpp ? 8 : 1;
+      d.setFont('helvetica', 'bold'); d.setFontSize(10.5); d.setTextColor(...verde); txt('Capacitaciones', M, y); y += 5;
+      d.setFont('helvetica', 'normal'); d.setFontSize(9); d.setTextColor(...gris);
+      txt(d.splitTextToSize(feCap.lista.length + ' capacitaciones exigidas a su cargo al ' + hoyTxt + ': ' + rc.vigente + ' vigentes, ' + rc.por_vencer + ' por vencer, ' + rc.vencido + ' vencidas y ' + rc.falta + ' no realizadas.', W - 2 * M), M, y); y += 5;
+      const colsC = [['#', 7], ['Capacitación', 58], ['Realizada', 19], ['Vence', 19], ['Estado', 23], ['Relator', 29], ['Firma trabajador', 27]];
+      const cabC = () => { d.setFillColor(232, 240, 232); d.rect(M, y, W - 2 * M, 7, 'F'); d.setFont('helvetica', 'bold'); d.setFontSize(8.3); d.setTextColor(...tinta); let x = M; colsC.forEach(([n, w]) => { txt(n, x + 1.5, y + 4.7); x += w; }); y += 7; };
+      cabC();
+      feCap.lista.forEach((it, i) => {
+        d.setFontSize(8.6);
+        const nombreL = d.splitTextToSize(it.nombre + (it.baseLegal ? ' (' + it.baseLegal + ')' : ''), colsC[1][1] - 3), relL = d.splitTextToSize(it.relatorUltima || '—', colsC[5][1] - 3).slice(0, 2);
+        const alto = Math.max(8, Math.max(nombreL.length, relL.length) * 3.6 + 3.6);
+        if (y + alto > HH - 22) { d.addPage(); y = 16; cabC(); }
+        d.setFont('helvetica', 'normal'); d.setFontSize(8.6); d.setTextColor(...tinta);
+        let x = M; const yt = y + 4.9;
+        const v = [String(i + 1), nombreL, it.ultima ? H.fmtFecha(H.parseFecha(it.ultima)) : '—', it.st.vence ? H.fmtFecha(it.st.vence) : (it.ultima ? 'No vence' : '—'), null, relL, null];
+        colsC.forEach(([n, w], k) => {
+          if (k === 4) { d.setFont('helvetica', 'bold'); d.setTextColor(...COLOR[it.st.estado]); txt(ETQC[it.st.estado], x + 1.5, yt); d.setFont('helvetica', 'normal'); d.setTextColor(...tinta); }
+          else if (k === 6) { if (it.ultima) { d.setDrawColor(150, 160, 150); d.setLineWidth(0.25); d.line(x + 2, y + alto - 2.5, x + w - 2, y + alto - 2.5); } }
+          else { if (k === 5) d.setFontSize(7.8); txt(v[k], x + 1.5, yt); d.setFontSize(8.6); }
+          x += w;
+        });
+        d.setDrawColor(222, 228, 222); d.setLineWidth(0.2); d.line(M, y + alto, W - M, y + alto);
+        y += alto;
+      });
+    }
     // Declaración y firmas
     if (y + 52 > HH - 14) { d.addPage(); y = 18; }
     y += 7;
-    const decl = 'Yo, ' + (t.nombre || '') + ', RUT ' + H.formatRut(rut) + ', declaro haber recibido en forma gratuita los elementos de protección personal indicados con fecha de entrega, conforme a la Ley 16.744 y al D.S. 44, y me comprometo a usarlos y cuidarlos durante mi trabajo. Cada entrega está respaldada por un comprobante firmado electrónicamente en el sistema de EPP de la empresa, identificado con el código indicado.';
+    const declEpp = 'declaro haber recibido en forma gratuita los elementos de protección personal indicados con fecha de entrega, conforme a la Ley 16.744 y al D.S. 44, y me comprometo a usarlos y cuidarlos durante mi trabajo';
+    const declCap = 'declaro haber participado en las capacitaciones indicadas con fecha de realización';
+    const decl = 'Yo, ' + (t.nombre || '') + ', RUT ' + H.formatRut(rut) + ', ' + (conEpp && feCap ? declEpp + '; y ' + declCap : conEpp ? declEpp : declCap) + '. ' +
+      'Cada registro está respaldado por un comprobante firmado en el sistema de la empresa' + (conEpp ? ', identificado con el código indicado' : '') + '.';
     d.setFont('helvetica', 'normal'); d.setFontSize(9.2); d.setTextColor(...tinta);
     const dl = d.splitTextToSize(decl, W - 2 * M); txt(dl, M, y); y += dl.length * 4.2 + 15;
     const fw = 72;
@@ -1689,14 +1789,14 @@ tr.det td{background:#fafbf9;padding:12px 14px 14px}
     const pagFin = d.getNumberOfPages(), tot = pagFin - pagIni + 1;
     for (let p = pagIni; p <= pagFin; p++) {
       d.setPage(p); d.setFont('helvetica', 'normal'); d.setFontSize(7.6); d.setTextColor(...gris);
-      txt('Certificado EPP · ' + (t.nombre || '') + ' · RUT ' + H.formatRut(rut) + ' · emitido ' + hoyTxt, M, HH - 8);
+      txt((feCap ? (conEpp ? 'Certificado EPP y capacitaciones · ' : 'Certificado de capacitaciones · ') : 'Certificado EPP · ') + (t.nombre || '') + ' · RUT ' + H.formatRut(rut) + ' · emitido ' + hoyTxt, M, HH - 8);
       txt('Página ' + (p - pagIni + 1) + ' de ' + tot, W - M, HH - 8, { align: 'right' });
     }
     d.setPage(pagFin);
   }
   function generarCertificados(jsPDF, lista, hoyIso, emisor, horaLocal){
     const d = new jsPDF({ unit: 'mm', format: 'a4' });
-    lista.forEach((x, i) => { if (i) d.addPage(); dibujarCertificadoEpp(d, { t: x.t, fe: x.fe, hoyIso, emisor, horaLocal }); });
+    lista.forEach((x, i) => { if (i) d.addPage(); dibujarCertificadoEpp(d, { t: x.t, fe: x.fe, feCap: x.feCap, hoyIso, emisor, horaLocal }); });
     return d;
   }
   function nombreCertificado(t, hoyIso){
@@ -1811,7 +1911,11 @@ tr.det td{background:#fafbf9;padding:12px 14px 14px}
   // ---- catálogo ----
   function validarTipoCap(x){
     if (String(x.nombre || '').trim().length < 4) return 'Escribe el nombre de la capacitación.';
-    const v = +x.vigenciaMeses; if (!(Number.isInteger(v) && v >= 0 && v <= 120)) return 'La vigencia debe ser de 0 a 120 meses (0 = no vence).';
+    const tv = H.tipoVigencia(x);
+    if (tv === 'meses') { const v = +x.vigenciaMeses; if (!(Number.isInteger(v) && v >= 1 && v <= 120)) return 'La vigencia debe ser de 1 a 120 meses.'; }
+    if (tv === 'temporada') { const m = /^(\d{2})-(\d{2})$/.exec(x.inicioTemporada || ''); const dm = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+      if (!m || +m[1] < 1 || +m[1] > 12 || +m[2] < 1 || +m[2] > dm[+m[1] - 1]) return 'Indica el día y mes en que parte la temporada.'; }
+    if (String(x.baseLegal || '').length > 200) return 'La base legal es muy larga (máximo 200 caracteres).';
     if (!x.todos && !(x.cargos || []).length) return 'Marca "Todos los trabajadores" o al menos un cargo.';
     const h = +x.horas; if (!(h >= 0 && h <= 200)) return 'Las horas deben ser un número entre 0 y 200.';
     return null;
@@ -1821,15 +1925,14 @@ tr.det td{background:#fafbf9;padding:12px 14px 14px}
     while ((existentes || []).some(e => e.id === id)) id = base + '-' + n++;
     return id;
   }
-  const txtVig = m => +m > 0 ? (m % 12 === 0 ? (m / 12) + (m === 12 ? ' año' : ' años') : m + ' meses') : 'No vence';
   function renderCatalogoCap(tipos, rol){
     const edita = rol === 'prevencionista';
     if (!tipos.length) return '<div class="card" style="padding:18px"><div class="muted" style="margin-bottom:12px">Aún no hay capacitaciones en el catálogo.</div>' +
       (edita ? '<button class="btn" onclick="sembrarCap()">Cargar las 13 capacitaciones SIGECE (PR-IND 02)</button>' : '') + '</div>';
     return (edita ? '<div class="barra"><span class="muted">' + tipos.length + ' capacitaciones</span><button class="btn2" onclick="editarCap(\'\')">＋ Nueva capacitación</button></div>' : '') +
-      '<div class="card scroll"><table class="hist"><thead><tr><th>Capacitación</th><th>Grupo</th><th>Vigencia</th><th>Exigida a</th><th class="num">Horas</th><th></th></tr></thead><tbody>' +
+      '<div class="card scroll"><table class="hist"><thead><tr><th>Capacitación</th><th>Grupo</th><th>Vigencia</th><th>Base legal</th><th>Exigida a</th><th class="num">Horas</th><th></th></tr></thead><tbody>' +
       tipos.slice().sort((a, b) => (a.orden || 99) - (b.orden || 99) || a.nombre.localeCompare(b.nombre, 'es')).map(x =>
-        '<tr' + (x.activo === false ? ' style="opacity:.5"' : '') + '><td><strong>' + esc(x.nombre) + '</strong>' + (x.activo === false ? ' <span class="chip c-gris">Inactiva</span>' : '') + '</td><td>' + esc(x.grupo || '') + '</td><td>' + txtVig(+x.vigenciaMeses) + '</td>' +
+        '<tr' + (x.activo === false ? ' style="opacity:.5"' : '') + '><td><strong>' + esc(x.nombre) + '</strong>' + (x.activo === false ? ' <span class="chip c-gris">Inactiva</span>' : '') + '</td><td>' + esc(x.grupo || '') + '</td><td>' + esc(H.textoVigenciaCap(x)) + '</td><td>' + (x.baseLegal ? esc(x.baseLegal) : '<span class="muted">Interna</span>') + '</td>' +
         '<td>' + (x.todos ? 'Todos los trabajadores' : esc((x.cargos || []).join(', '))) + '</td><td class="num">' + (+x.horas || '—') + '</td>' +
         '<td>' + (edita ? '<button class="btn2" data-id="' + esc(x.id) + '" onclick="editarCap(this.dataset.id)">Editar</button>' : '') + '</td></tr>').join('') + '</tbody></table></div>';
   }
@@ -1840,8 +1943,16 @@ tr.det td{background:#fafbf9;padding:12px 14px 14px}
       '<div class="pp-form" style="margin-top:10px">' +
       '<label class="field">Nombre<input class="input" id="cap-nombre" value="' + esc(x.nombre) + '"' + (x.id ? '' : ' placeholder="Ej: Manejo seguro de motosierra"') + '></label>' +
       '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px"><label class="field">Grupo (opcional)<input class="input" id="cap-grupo" value="' + esc(x.grupo || '') + '" placeholder="Ej: SIGECE"></label>' +
-      '<label class="field">Vigencia en meses (0 = no vence)<input class="input" type="number" min="0" max="120" id="cap-vig" value="' + esc(x.vigenciaMeses) + '"></label>' +
+      '<label class="field">Base legal (opcional)<input class="input" id="cap-ley" maxlength="200" value="' + esc(x.baseLegal || '') + '" placeholder="Ej: DS 44 art. 15"></label>' +
       '<label class="field">Horas<input class="input" type="number" min="0" max="200" step="0.5" id="cap-horas" value="' + esc(x.horas || 0) + '"></label></div>' +
+      (() => { const tv = H.tipoVigencia(x), mt = /^(\d{2})-(\d{2})$/.exec(x.inicioTemporada || '') || [0, '10', '01'];
+        const MES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+        return '<div style="display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:10px;align-items:end"><label class="field">Vigencia<select class="input" id="cap-tipovig" onchange="capTipoVig(this.value)">' +
+          [['meses', 'Cantidad de meses'], ['temporada', 'Por temporada (fecha fija cada año)'], ['no_vence', 'No vence']].map(([k, l]) => '<option value="' + k + '"' + (k === tv ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></label>' +
+          '<label class="field' + (tv === 'meses' ? '' : ' hidden') + '" id="cap-vig-meses">Meses (ej: 6 semestral, 12 anual, 24)<input class="input" type="number" min="1" max="120" id="cap-vig" value="' + esc(+x.vigenciaMeses > 0 ? x.vigenciaMeses : 12) + '"></label>' +
+          '<label class="field' + (tv === 'temporada' ? '' : ' hidden') + '" id="cap-vig-temp">La temporada parte el<span style="display:flex;gap:6px"><select class="input" id="cap-temp-dia">' + Array.from({ length: 31 }, (_, i) => i + 1).map(n => '<option' + (n === +mt[2] ? ' selected' : '') + '>' + n + '</option>').join('') + '</select>' +
+          '<select class="input" id="cap-temp-mes">' + MES.map((m, i) => '<option value="' + String(i + 1).padStart(2, '0') + '"' + (i + 1 === +mt[1] ? ' selected' : '') + '>' + m + '</option>').join('') + '</select></span></label></div>' +
+          '<div class="muted" id="cap-vig-ayuda" style="font-size:12.5px;margin-top:-4px">' + (tv === 'temporada' ? 'Vence al comenzar la siguiente temporada, sin importar en qué mes se hizo. Hay que repetirla antes de cada temporada.' : '') + '</div>'; })() +
       '<label class="field">Temario (opcional)<textarea class="input" id="cap-temario" rows="3" style="height:auto">' + esc(x.temario || '') + '</textarea></label>' +
       '<label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" id="cap-todos"' + (x.todos ? ' checked' : '') + ' onchange="document.getElementById(\'cap-cargos\').classList.toggle(\'hidden\', this.checked)"> Exigida a todos los trabajadores</label>' +
       '<div id="cap-cargos" class="pp-lista' + (x.todos ? ' hidden' : '') + '">' + cargos.map(c => '<label class="pp-it' + (sel.has(H.normalizar(c)) ? ' on' : '') + '"><input type="checkbox" value="' + esc(c) + '"' + (sel.has(H.normalizar(c)) ? ' checked' : '') + '><span class="pp-n">' + esc(c) + '</span></label>').join('') + '</div>' +
@@ -1974,7 +2085,7 @@ tr.det td{background:#fafbf9;padding:12px 14px 14px}
     return '<div class="subtabs">' + CAP_TABS.map(([k, l]) => '<button class="' + (k === tab ? 'on' : '') + '" onclick="capTab(\'' + k + '\')">' + l + '</button>').join('') + '</div>';
   }
 
-  window.PORTAL = { SEED_CAP, DOCS_RRHH, PLANTILLAS_CAP, capAplica, ultimasCap, estadoCap, fichaCap, registrosPorRut, validarTipoCap, idTipoCap, renderCatalogoCap, renderEditorCap, validarCapPapel, horasEntre, armarRegistrosCap, renderCapTemas, renderCapPapel, filtrarRegistrosCap, renderFiltrosCap, renderHistorialCap, COLS_CAP, filasExcelCap, renderCapTabs,
+  window.PORTAL = { indicadoresCap, renderIndicadoresCap, COLS_CONSULTA_CAP, ETQ_CAP, filasExcelConsultaCap, SEED_CAP, DOCS_RRHH, PLANTILLAS_CAP, capAplica, ultimasCap, estadoCap, fichaCap, registrosPorRut, validarTipoCap, idTipoCap, renderCatalogoCap, renderEditorCap, validarCapPapel, horasEntre, armarRegistrosCap, renderCapTemas, renderCapPapel, filtrarRegistrosCap, renderFiltrosCap, renderHistorialCap, COLS_CAP, filasExcelCap, renderCapTabs,
     mayusSinTildes, opcionesJefes, MAX_IMGS_PAPEL, validarPapel, idLotePapel, armarEntregasPapel, pdfDesdeImagenes, renderPapelEpp, renderPapelTrab, renderPapel,
     FILTROS_TRAB, ETQ_ESTADO, cargosDeDotacion, consultaTrabajadores, COLS_CONSULTA, filasExcelConsulta, MAX_FILAS_TRAB, renderConsultaTrabajadores, dibujarCertificadoEpp, generarCertificados, nombreCertificado,
     ESTADOS_HIST, MAX_FILAS_HIST, ordenarEntregas, filtrarEntregas, validarAnulacion, armarAnulacion, indicadores, COLS_ENTREGAS, filasExcelEntregas, COLS_ESTADO, filasExcelEstado, aCsv, renderFiltrosEntregas, renderHistorial, renderIndicadores,
@@ -2215,10 +2326,19 @@ window.anularEntrega = async function(id){
 };
 
 // ---- Trabajadores: consulta y certificados ----
-function resultadoTrab(){ return P.consultaTrabajadores(S.dotacion, S.catalogo, S.fichas, S.entregasPorRut, hoyIso(), S.trab); }
+let capPorRutCache = null;
+function capPorRut(){ const k = S.capRegistros.length + ':' + S.capRegistros.reduce((n, r) => n + (r.anulada ? 1 : 0), 0); return capPorRutCache = capPorRutCache && capPorRutCache.k === k ? capPorRutCache : { k, m: P.registrosPorRut(S.capRegistros) }; }
+function fichaCapDe(t){ return H.fichaCap(t, S.capTipos, capPorRut().m[t.rut || t.id] || [], hoyIso()); }
+function resultadoTrab(){ return P.consultaTrabajadores(S.dotacion, S.catalogo, S.fichas, S.entregasPorRut, hoyIso(), S.trab, S.trab.modo === 'cap' ? fichaCapDe : null); }
+// Para el certificado: siempre todos los EPP y todas las capacitaciones del trabajador
+function paraCertificado(ruts){
+  return P.consultaTrabajadores(S.dotacion, S.catalogo, S.fichas, S.entregasPorRut, hoyIso(), {}).filter(r => !ruts || ruts.has(r.t.rut || r.t.id))
+    .map(r => ({ ...r, feCap: fichaCapDe(r.t) })).filter(r => r.fe.lista.length || r.feCap.lista.length);
+}
+window.trabModo = function(m){ S.trab.modo = m; S.trab.eppId = ''; pintarTrabajadores(); };
 function pintarTrabajadores(){
   const activos = S.dotacion.filter(H.esActivo);
-  $('vista').innerHTML = (S.aviso || '') + P.renderConsultaTrabajadores(resultadoTrab(), S.trab, centrosDe(activos), P.cargosDeDotacion(activos), S.catalogo, S.trabAbiertos);
+  $('vista').innerHTML = (S.aviso || '') + P.renderConsultaTrabajadores(resultadoTrab(), S.trab, centrosDe(activos), P.cargosDeDotacion(activos), S.trab.modo === 'cap' ? S.capTipos : S.catalogo, S.trabAbiertos, S.trab.modo);
   S.aviso = '';
   $('t-texto').oninput = e => { S.trab.texto = e.target.value; const pos = e.target.selectionStart; pintarTrabajadores(); const n = $('t-texto'); n.focus(); n.setSelectionRange(pos, pos); };
   [['t-centro', 'centro'], ['t-cargo', 'cargo'], ['t-epp', 'eppId'], ['t-estado', 'estado']].forEach(([id, k]) => { $(id).onchange = e => { S.trab[k] = e.target.value; pintarTrabajadores(); }; });
@@ -2230,7 +2350,7 @@ window.verDetalleTrab = function(rut){
   if (fila) fila.classList.toggle('hidden', !abierto);
   if (btn) btn.textContent = abierto ? 'Ocultar ▴' : 'Ver detalle (' + fila.querySelectorAll('.det-it').length + ') ▾';
 };
-window.limpiarFiltrosTrab = function(){ S.trab = { texto: '', centro: '', cargo: '', eppId: '', estado: 'todos' }; pintarTrabajadores(); };
+window.limpiarFiltrosTrab = function(){ S.trab = { texto: '', centro: '', cargo: '', eppId: '', estado: 'todos', modo: S.trab.modo }; pintarTrabajadores(); };
 function bajarCertificados(lista, nombre){
   if (!window.jspdf || !window.jspdf.jsPDF) { aviso('err', 'No cargó el generador de PDF. Revisa la conexión y recarga la página.'); return pintarTrabajadores(); }
   try {
@@ -2239,19 +2359,24 @@ function bajarCertificados(lista, nombre){
   } catch (e) { console.error(e); aviso('err', 'No se pudo generar el certificado.'); pintarTrabajadores(); }
 }
 window.certificadoTrabajador = function(rut){
-  const r = P.consultaTrabajadores(S.dotacion, S.catalogo, S.fichas, S.entregasPorRut, hoyIso(), {}).find(x => (x.t.rut || x.t.id) === rut);
-  if (!r) { aviso('err', 'No se encontró al trabajador.'); return pintarTrabajadores(); }
+  const r = paraCertificado(new Set([rut]))[0];
+  if (!r) { aviso('err', 'Este trabajador no tiene EPP ni capacitaciones exigidas para su cargo.'); return pintarTrabajadores(); }
   bajarCertificados([r], P.nombreCertificado(r.t, hoyIso()));
 };
 window.certificadosLote = function(){
   // El certificado siempre lleva TODOS los EPP de la matriz del trabajador, aunque el filtro muestre solo algunos
   const ruts = new Set(resultadoTrab().map(r => r.t.rut || r.t.id));
-  const lista = P.consultaTrabajadores(S.dotacion, S.catalogo, S.fichas, S.entregasPorRut, hoyIso(), {}).filter(r => ruts.has(r.t.rut || r.t.id) && r.fe.lista.length);
-  if (!lista.length) { aviso('err', 'Ninguno de estos trabajadores tiene EPP en la matriz.'); return pintarTrabajadores(); }
+  const lista = paraCertificado(ruts);
+  if (!lista.length) { aviso('err', 'Ninguno de estos trabajadores tiene EPP ni capacitaciones exigidas.'); return pintarTrabajadores(); }
   if (lista.length > 40 && !confirm('Se generará un PDF con ' + lista.length + ' certificados. Puede tardar unos segundos. ¿Continuar?')) return;
   bajarCertificados(lista, 'Certificados_EPP_' + (S.trab.centro ? H.normalizar(S.trab.centro).replace(/[^A-Z0-9]/g, '') + '_' : '') + lista.length + '_' + hoyIso().replace(/-/g, '') + '.pdf');
 };
+window.exportarEstadoCap = function(){
+  const res = P.consultaTrabajadores(dotacionActiva(S.indCentro), S.catalogo, S.fichas, S.entregasPorRut, hoyIso(), {}, fichaCapDe).filter(r => r.items.length);
+  exportar('Estado_Capacitaciones' + (S.indCentro ? '_' + H.normalizar(S.indCentro).replace(/[^A-Z0-9]/g, '') : ''), 'Capacitaciones', P.COLS_CONSULTA_CAP, P.filasExcelConsultaCap(res), [30, 13, 14, 34, 44, 13, 12, 12, 26, 16]);
+};
 window.exportarConsulta = function(){
+  if (S.trab.modo === 'cap') return exportar('Consulta_Capacitaciones', 'Capacitaciones', P.COLS_CONSULTA_CAP, P.filasExcelConsultaCap(resultadoTrab()), [30, 13, 14, 34, 44, 13, 12, 12, 26, 16]);
   exportar('Consulta_EPP', 'Consulta EPP', P.COLS_CONSULTA, P.filasExcelConsulta(resultadoTrab()), [30, 13, 14, 34, 32, 14, 13, 13, 8, 16]);
 };
 
@@ -2418,9 +2543,16 @@ window.editarCap = function(id){
   const x = id ? S.capTipos.find(t => t.id === id) : null;
   $('vista').innerHTML = P.renderCapTabs('catalogo') + P.renderEditorCap(x, cargosRRHH());
 };
+window.capTipoVig = function(v){
+  $('cap-vig-meses').classList.toggle('hidden', v !== 'meses'); $('cap-vig-temp').classList.toggle('hidden', v !== 'temporada');
+  $('cap-vig-ayuda').textContent = v === 'temporada' ? 'Vence al comenzar la siguiente temporada, sin importar en qué mes se hizo. Hay que repetirla antes de cada temporada.' : '';
+};
 window.guardarCap = async function(id){
   const datos = { nombre: $('cap-nombre').value.trim().replace(/\s+/g, ' '), grupo: $('cap-grupo').value.trim(), vigenciaMeses: parseInt($('cap-vig').value, 10), horas: parseFloat($('cap-horas').value) || 0,
+    tipoVigencia: $('cap-tipovig').value, inicioTemporada: $('cap-temp-mes').value + '-' + String($('cap-temp-dia').value).padStart(2, '0'), baseLegal: $('cap-ley').value.trim().replace(/\s+/g, ' '),
     temario: $('cap-temario').value.trim().slice(0, 2000), todos: $('cap-todos').checked, cargos: $('cap-todos').checked ? [] : Array.from(document.querySelectorAll('#cap-cargos input:checked')).map(i => i.value), activo: $('cap-activo').checked };
+  if (datos.tipoVigencia !== 'meses') datos.vigenciaMeses = 0;
+  if (datos.tipoVigencia !== 'temporada') datos.inicioTemporada = '';
   const err = P.validarTipoCap(datos);
   if (err) { const e = $('cap-error'); e.textContent = err; e.classList.remove('hidden'); return; }
   const nuevo = !id; id = id || P.idTipoCap(datos.nombre, S.capTipos);
@@ -2515,7 +2647,7 @@ window.registrarCapPapel = async function(){
 function dotacionActiva(centro){ return S.dotacion.filter(t => H.esActivo(t) && (!centro || t.centro === centro)); }
 function pintarIndicadores(){
   const ind = P.indicadores(dotacionActiva(S.indCentro), S.catalogo, S.fichas, S.entregasPorRut, Object.values(S.entregas || {}).filter(e => !S.indCentro || e.centro === S.indCentro), hoyIso());
-  $('vista').innerHTML = (S.aviso || '') + P.renderIndicadores(ind, S.indCentro, centrosDe(S.dotacion.filter(H.esActivo)));
+  $('vista').innerHTML = (S.aviso || '') + P.renderIndicadores(ind, S.indCentro, centrosDe(S.dotacion.filter(H.esActivo))) + P.renderIndicadoresCap(P.indicadoresCap(dotacionActiva(S.indCentro), fichaCapDe));
   S.aviso = '';
   $('i-centro').onchange = e => { S.indCentro = e.target.value; pintarIndicadores(); };
 }

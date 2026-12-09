@@ -837,15 +837,41 @@ table.cat td{padding:8px 10px;border-bottom:1px solid #eef1ed;vertical-align:top
     });
     return m;
   }
-  function estadoCap(ultima, vigenciaMeses, hoyIso){
+  // Tipos de vigencia: 'meses' (vigenciaMeses), 'temporada' (vence en la próxima fecha de inicio de temporada,
+  // inicioTemporada 'MM-DD', posterior a la capacitación) y 'no_vence'. Acepta el tipo completo o solo los meses.
+  function tipoVigencia(x){
+    if (x && typeof x === 'object') return x.tipoVigencia || (+x.vigenciaMeses > 0 ? 'meses' : 'no_vence');
+    return +x > 0 ? 'meses' : 'no_vence';
+  }
+  function venceTemporada(ultimaIso, mmdd){
+    const m = /^(\d{2})-(\d{2})$/.exec(mmdd || ''); if (!m) return null;
+    const u = parseFecha(ultimaIso); let v = parseFecha(u.getFullYear() + '-' + mmdd);
+    if (v <= u) v = parseFecha((u.getFullYear() + 1) + '-' + mmdd);
+    return v;
+  }
+  function estadoCap(ultima, tipo, hoyIso){
     if (!ultima) return { estado: 'falta', vence: null, dias: null };
-    if (!(+vigenciaMeses > 0)) return { estado: 'vigente', vence: null, dias: null };
-    return estadoEpp(ultima, +vigenciaMeses, hoyIso);
+    const tv = tipoVigencia(tipo);
+    if (tv === 'temporada') {
+      const vence = venceTemporada(ultima, tipo.inicioTemporada);
+      if (!vence) return { estado: 'vigente', vence: null, dias: null };
+      const dias = diasEntre(parseFecha(hoyIso), vence);
+      return { estado: dias < 0 ? 'vencido' : dias <= DIAS_POR_VENCER ? 'por_vencer' : 'vigente', vence, dias };
+    }
+    if (tv === 'no_vence') return { estado: 'vigente', vence: null, dias: null };
+    return estadoEpp(ultima, +(typeof tipo === 'object' ? tipo.vigenciaMeses : tipo), hoyIso);
+  }
+  const MESES_TXT = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  function textoVigenciaCap(x){
+    const tv = tipoVigencia(x);
+    if (tv === 'temporada') { const m = /^(\d{2})-(\d{2})$/.exec(x.inicioTemporada || ''); return m ? 'Por temporada (desde ' + (+m[2]) + ' ' + MESES_TXT[+m[1] - 1] + ')' : 'Por temporada'; }
+    if (tv === 'no_vence') return 'No vence';
+    const n = +x.vigenciaMeses; return n % 12 === 0 ? (n / 12) + (n === 12 ? ' año' : ' años') : n + (n === 1 ? ' mes' : ' meses');
   }
   function fichaCap(t, tipos, registros, hoyIso){
     const u = ultimasCap(registros);
     const lista = (tipos || []).filter(x => capAplica(x, t)).sort((a, b) => (a.orden || 99) - (b.orden || 99) || a.nombre.localeCompare(b.nombre, 'es'))
-      .map(x => { const k = u[x.id]; return { ...x, ultima: k ? k.fecha : null, codigoUltima: k ? k.codigo : '', relatorUltima: k ? k.relator : '', st: estadoCap(k && k.fecha, x.vigenciaMeses, hoyIso) }; });
+      .map(x => { const k = u[x.id]; return { ...x, ultima: k ? k.fecha : null, codigoUltima: k ? k.codigo : '', relatorUltima: k ? k.relator : '', st: estadoCap(k && k.fecha, x, hoyIso) }; });
     const resumen = { vigente: 0, por_vencer: 0, vencido: 0, falta: 0 }; lista.forEach(x => resumen[x.st.estado]++);
     return { lista, resumen };
   }
@@ -1068,7 +1094,7 @@ table.cat td{padding:8px 10px;border-bottom:1px solid #eef1ed;vertical-align:top
     return d;
   }
 
-  window.HSE = { mayusSinTildes, EMPRESA_LEGAL, SEED_CAP, DOCS_RRHH, PLANTILLAS_CAP, capAplica, ultimasCap, estadoCap, fichaCap, horasEntre, jefeCoincide, opcionesCuadrilla, cuandoTxt, textoDeclaracionCap, validarCapDigital, tituloCap, armarRegistroCap, renderCapApp, renderCapAsistentes, renderCapFirma, renderCapCierre, generarPdfCapacitacion,
+  window.HSE = { tipoVigencia, venceTemporada, textoVigenciaCap, mayusSinTildes, EMPRESA_LEGAL, SEED_CAP, DOCS_RRHH, PLANTILLAS_CAP, capAplica, ultimasCap, estadoCap, fichaCap, horasEntre, jefeCoincide, opcionesCuadrilla, cuandoTxt, textoDeclaracionCap, validarCapDigital, tituloCap, armarRegistroCap, renderCapApp, renderCapAsistentes, renderCapFirma, renderCapCierre, generarPdfCapacitacion,
     ROLES, PUEDE, TALLAS, DIAS_POR_VENCER, MOTIVOS, MOTIVOS_ANTICIPADOS, ESTADO_ITEM, normalizar, esc, limpiarRut, formatRut, cargosDe, esActivo,
     generarPdfEntrega, renderEntregasFicha, renderComprobanteHtml, nombreArchivoComprobante, filtrarEppFicha, renderTallasYAdicionales, porEntregar, aplicarRecepcion, aplicarEntregaEnSolicitud, filasEntregaDesdeRefs, textoDeclaracion, validarEntrega, armarEntrega, formatoCodigo, renderPorEntregar, renderEntrega,
     motivoSugerido, itemsEnCurso, filasSolicitud, validarSolicitud, armarSolicitud, estadoSolicitud, renderFormSolicitud, renderMisSolicitudes,
