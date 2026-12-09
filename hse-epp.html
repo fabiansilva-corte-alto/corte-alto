@@ -25,12 +25,31 @@ header.top{background:var(--green);color:#fff;padding:14px 16px}
 header.top .in{max-width:720px;margin:0 auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 header.top .t1{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#c8e6c9}
 header.top .t2{font-size:19px;font-weight:700}
-header.top .who{margin-left:auto;text-align:right;font-size:12px;color:#c8e6c9}
+header.top .who{display:none !important}
 header.top .who button{margin-top:4px;background:transparent;border:1px solid #81c784;color:#fff;border-radius:8px;padding:4px 10px;font-size:12px;cursor:pointer}
 .back{color:#fff;text-decoration:none;font-size:13px;opacity:.85}
 .tabs{display:flex;gap:6px;margin:4px 0 14px;flex-wrap:wrap}
 .tab{height:38px;padding:0 14px;border-radius:99px;border:1px solid var(--border);background:#fff;color:var(--text2);font-weight:600;font-size:13.5px;cursor:pointer}
 .tab.on{background:var(--green);color:#fff;border-color:var(--green)}
+.inicio-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.tile{position:relative;background:#fff;border:none;border-radius:14px;box-shadow:0 1px 4px rgba(0,0,0,.08);aspect-ratio:1/0.92;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;cursor:pointer;padding:10px}
+.tile:active{transform:scale(.98)}
+.tile-t{font-size:16px;font-weight:700;color:#5a5a5a;text-align:center}
+.tile-s{font-size:11.5px;color:#9e9e9e;margin-top:-8px}
+.tile.off{opacity:.55;cursor:default}
+.tile-badge{position:absolute;top:10px;right:10px;background:#e08a00;color:#fff;font-size:13px;font-weight:700;border-radius:99px;padding:3px 9px}
+.barra-mod{display:flex;align-items:center;gap:10px;margin:0 0 12px}
+.barra-mod button{background:none;border:none;color:var(--green);font-size:15px;font-weight:700;cursor:pointer;padding:6px 2px}
+.barra-mod .tt{font-size:17px;font-weight:700}
+nav.abajo{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--border);display:flex;justify-content:space-around;align-items:flex-end;padding:6px 4px calc(6px + env(safe-area-inset-bottom));z-index:20}
+nav.abajo button{background:none;border:none;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11.5px;color:#666;cursor:pointer;min-width:62px;padding:4px}
+nav.abajo button.on{color:var(--green);font-weight:700}
+nav.abajo svg{width:26px;height:26px}
+nav.abajo .fab{width:62px;height:62px;border-radius:50%;background:var(--green);color:#fff;font-size:34px;line-height:1;margin-top:-26px;box-shadow:0 3px 10px rgba(0,0,0,.25);justify-content:center}
+#pantalla-app .wrap{padding-bottom:96px}
+.hoja{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:30;display:flex;align-items:flex-end}
+.hoja .in{background:#fff;width:100%;border-radius:18px 18px 0 0;padding:14px 16px calc(18px + env(safe-area-inset-bottom))}
+.hoja .in button.op{display:flex;align-items:center;gap:12px;width:100%;height:56px;border:none;background:none;font-size:16px;font-weight:600;border-bottom:1px solid #eef1ed;cursor:pointer;text-align:left}
 .card{background:var(--card);border:1px solid var(--border);border-radius:14px}
 .field{display:flex;flex-direction:column;gap:6px;font-size:12.5px;font-weight:700;color:var(--text2);margin-bottom:12px}
 .input,select.input{height:44px;border:1px solid #c5cfc6;border-radius:10px;padding:0 12px;font:inherit;font-size:14px;font-weight:500;color:var(--text);background:#fff;width:100%}
@@ -76,8 +95,8 @@ table.cat td{padding:8px 10px;border-bottom:1px solid #eef1ed;vertical-align:top
   <div class="in">
     <a class="back" href="index.html">‹ Corte Alto</a>
     <div>
-      <div class="t1">Prevención · EPP</div>
-      <div class="t2">Entrega de EPP</div>
+      <div class="t1">Corte Alto</div>
+      <div class="t2">Prevención HSE</div>
     </div>
     <div class="who hidden" id="who">
       <div id="who-nombre"></div>
@@ -114,6 +133,8 @@ table.cat td{padding:8px 10px;border-bottom:1px solid #eef1ed;vertical-align:top
     <div class="tabs" id="tabs"></div>
     <div id="vista"></div>
   </div>
+  <nav class="abajo" id="nav-abajo"></nav>
+  <div class="hoja hidden" id="hoja-acciones" onclick="if(event.target===this)this.classList.add('hidden')"><div class="in" id="hoja-in"></div></div>
 </section>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -1226,7 +1247,42 @@ table.cat td{padding:8px 10px;border-bottom:1px solid #eef1ed;vertical-align:top
     return h + '<button class="btn2 full" style="margin-top:12px" onclick="mostrarTab(\'ops\')">‹ Volver</button>';
   }
 
-  window.HSE = { CATEGORIAS_OPS, TIPOS_CIERRE, AYUDA_CIERRE, opsNueva, validarOps, armarOps, validarCierreOps, armarCierreOps, opsAbiertasPara, plazoOps, chipTipoOps, chipEstadoOps, renderOpsInicio, renderOpsTrabajadores, renderOpsForm, renderOpsDetalle,
+
+  // ================= INICIO (pantalla principal tipo grilla de módulos) =================
+  const ICONOS_INICIO = {
+    trabajadores: ['#1b5e20', '<circle cx="24" cy="15" r="7"/><path d="M10 41v-4a10 10 0 0 1 10-10h8a10 10 0 0 1 10 10v4"/><path d="M14 13a10 6 0 0 1 20 0" stroke-width="3"/>'],
+    entregas: ['#e08a00', '<rect x="7" y="17" width="34" height="24" rx="2"/><path d="M7 17l5-9h24l5 9M24 8v33M17 27h14"/>'],
+    solicitudes: ['#1546a0', '<rect x="11" y="7" width="26" height="34" rx="3"/><path d="M18 7v-2h12v2M17 18h14M17 25h14M17 32h9"/>'],
+    capacitar: ['#1565c0', '<rect x="13" y="6" width="28" height="19" rx="1"/><path d="M19 20l6-6 4 4 7-7"/><circle cx="9" cy="20" r="4"/><path d="M3 41v-9a6 6 0 0 1 12 0v9M20 41v-4a4 4 0 0 1 8 0v4M31 41v-4a4 4 0 0 1 8 0v4"/><circle cx="24" cy="32" r="3"/><circle cx="35" cy="32" r="3"/>'],
+    ops: ['#e08a00', '<rect x="10" y="8" width="28" height="34" rx="3"/><path d="M18 8V5h12v3"/><circle cx="24" cy="24" r="7"/><path d="M21 24l2.5 2.5L28 22M18 36h12"/>'],
+    catalogo: ['#2e7d32', '<path d="M9 24a15 15 0 0 1 30 0"/><path d="M5 24h38M24 9v8M17 12l2 6M31 12l-2 6"/><path d="M10 30h28v3a5 5 0 0 1-5 5h-5l-4-4-4 4h-5a5 5 0 0 1-5-5z"/>'],
+    inspecciones: ['#9e9e9e', '<rect x="6" y="8" width="24" height="30" rx="2"/><path d="M12 16h12M12 22h8"/><circle cx="31" cy="29" r="8"/><path d="M37 35l6 6"/>']
+  };
+  const icoInicio = k => { const [c, p] = ICONOS_INICIO[k]; return '<svg viewBox="0 0 48 48" width="64" height="64" fill="none" stroke="' + c + '" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">' + p + '</svg>'; };
+  // ctx = { epp: {pct, alDia, total}, cap: {pct, alDia, total} | null, tiles: [[clave, titulo, badge, deshabilitado]] }
+  function renderInicio(ctx){
+    const color = p => p == null ? '#9e9e9e' : p >= 0.85 ? '#2e7d32' : p >= 0.6 ? '#e08a00' : '#c62828';
+    const kpi = (tit, x) => '<div style="flex:1;min-width:0"><div style="font-size:13.5px;opacity:.95;line-height:1.25">' + tit + '</div><div style="font-size:34px;font-weight:800;line-height:1.1">' + (x && x.total ? Math.round(x.pct * 100) + '%' : '—') + '</div>' +
+      '<div style="font-size:11.5px;opacity:.9">' + (x && x.total ? x.alDia + ' de ' + x.total + ' al día' : 'sin exigencias') + '</div></div>';
+    const peor = Math.min(ctx.epp && ctx.epp.total ? ctx.epp.pct : 1, ctx.cap && ctx.cap.total ? ctx.cap.pct : 1);
+    let h = '<div style="background:' + color(peor) + ';color:#fff;border-radius:16px;padding:16px 18px;display:flex;gap:14px;margin-bottom:14px;box-shadow:0 2px 6px rgba(0,0,0,.12)">' +
+      kpi('% Cumplimiento EPP', ctx.epp) + (ctx.cap ? '<div style="width:1px;background:rgba(255,255,255,.45)"></div>' + kpi('% Cumplimiento capacitaciones', ctx.cap) : '') + '</div>';
+    h += '<div class="inicio-grid">' + ctx.tiles.map(([k, tit, badge, off]) =>
+      '<button class="tile' + (off ? ' off' : '') + '"' + (off ? ' disabled' : ' onclick="mostrarTab(\'' + k + '\')"') + '>' + (badge ? '<span class="tile-badge">' + esc(badge) + '</span>' : '') +
+      icoInicio(k) + '<span class="tile-t">' + esc(tit) + '</span>' + (off ? '<span class="tile-s">Próximamente</span>' : '') + '</button>').join('') + '</div>';
+    return h;
+  }
+  function renderPerfil(u, rolTxt, nCola){
+    return '<div class="card" style="padding:18px;text-align:center"><div style="width:64px;height:64px;border-radius:50%;background:var(--green-bg);color:var(--green);font-weight:800;font-size:22px;display:flex;align-items:center;justify-content:center;margin:0 auto 10px">' +
+      esc(String(u.nombre || '').split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0]).join('').toUpperCase()) + '</div>' +
+      '<div style="font-size:18px;font-weight:700">' + esc(u.nombre || '') + '</div><div class="muted">' + esc(rolTxt) + (u.centro ? ' · ' + esc(u.centro) : '') + '</div></div>' +
+      '<div class="card" style="padding:14px;margin-top:12px"><div style="font-weight:700;margin-bottom:4px">Registros en el teléfono</div><div class="muted">' + (nCola ? nCola + ' esperando señal para enviarse.' : 'Todo enviado.') + '</div>' +
+      (nCola ? '<button class="btn2 full" style="margin-top:10px" onclick="procesarCola(true)">Enviar ahora</button>' : '') + '</div>' +
+      '<a class="btn2 full" href="index.html" style="display:flex;align-items:center;justify-content:center;margin-top:12px;text-decoration:none">‹ Volver a Corte Alto</a>' +
+      '<button class="btn2 full" style="margin-top:10px;color:var(--red)" onclick="cerrarSesion()">Cerrar sesión</button>';
+  }
+
+  window.HSE = { renderInicio, renderPerfil, ICONOS_INICIO, CATEGORIAS_OPS, TIPOS_CIERRE, AYUDA_CIERRE, opsNueva, validarOps, armarOps, validarCierreOps, armarCierreOps, opsAbiertasPara, plazoOps, chipTipoOps, chipEstadoOps, renderOpsInicio, renderOpsTrabajadores, renderOpsForm, renderOpsDetalle,
     tipoVigencia, venceTemporada, textoVigenciaCap, mayusSinTildes, EMPRESA_LEGAL, SEED_CAP, DOCS_RRHH, PLANTILLAS_CAP, capAplica, ultimasCap, estadoCap, fichaCap, horasEntre, jefeCoincide, opcionesCuadrilla, cuandoTxt, textoDeclaracionCap, validarCapDigital, tituloCap, armarRegistroCap, renderCapApp, renderCapAsistentes, renderCapFirma, renderCapCierre, generarPdfCapacitacion,
     ROLES, PUEDE, TALLAS, DIAS_POR_VENCER, MOTIVOS, MOTIVOS_ANTICIPADOS, ESTADO_ITEM, normalizar, esc, limpiarRut, formatRut, cargosDe, esActivo,
     generarPdfEntrega, renderEntregasFicha, renderComprobanteHtml, nombreArchivoComprobante, filtrarEppFicha, renderTallasYAdicionales, porEntregar, aplicarRecepcion, aplicarEntregaEnSolicitud, filasEntregaDesdeRefs, textoDeclaracion, validarEntrega, armarEntrega, formatoCodigo, renderPorEntregar, renderEntrega,
@@ -1294,7 +1350,7 @@ onAuthStateChanged(auth, async user => {
       (S.entregasPorRut[p.datos.rut] = S.entregasPorRut[p.datos.rut] || []).push({ ...p.datos, id: p.id });
       Object.keys(p.porSol || {}).forEach(sid => { const s = S.solicitudes.find(x => x.id === sid); if (s) { try { s.items = H.aplicarEntregaEnSolicitud(s.items, p.porSol[sid], p.id, p.datos.fechaHoraLocal); } catch(e) {} } });
     });
-    pintarTabs(); mostrarTab('trabajadores'); pintarAvisoCola();
+    pintarTabs(); mostrarTab('inicio'); pintarAvisoCola();
     if (navigator.onLine && (S.cola || []).length) procesarCola(false);
   } catch(e) {
     console.error(e); mostrar('pantalla-app');
@@ -1323,18 +1379,63 @@ async function cargarTodo(){
   S.entregasPorRut = {}; ent.forEach(d => { const x = { id: d.id, ...d.data() }; (S.entregasPorRut[x.rut] = S.entregasPorRut[x.rut] || []).push(x); });
 }
 
-function pintarTabs(){
-  const pe = H.PUEDE.entregar(S.usuario.rolHSE) ? H.porEntregar(S.solicitudes, S.usuario) : null;
-  const nPe = pe ? pe.trabajadores.length : 0;
-  const tabs = [['trabajadores','Trabajadores']];
-  if (pe) tabs.push(['entregas','Por entregar' + (nPe ? ' (' + nPe + ')' : '')]);
-  tabs.push(['solicitudes', S.usuario.rolHSE === 'jefe_faena' ? 'Mis solicitudes' : 'Solicitudes']);
-  if (H.PUEDE.capacitar(S.usuario.rolHSE)) tabs.push(['capacitar', 'Capacitar']);
-  if (H.PUEDE.ops(S.usuario.rolHSE)) { const nA = H.opsAbiertasPara(S.ops || [], S.usuario).length; tabs.push(['ops', 'OPS' + (nA ? ' (' + nA + ')' : '')]); }
-  tabs.push(['catalogo','Catálogo EPP']);
-  $('tabs').innerHTML = tabs.map(([k, l]) => '<button class="tab' + (S.tab === k ? ' on' : '') + '" onclick="mostrarTab(\'' + k + '\')">' + l + '</button>').join('');
+const TITULOS_MOD = { trabajadores: 'Trabajadores', entregas: 'Por entregar', solicitudes: 'Solicitudes de EPP', capacitar: 'Capacitar', ops: 'Observaciones (OPS)', catalogo: 'Catálogo EPP', perfil: 'Perfil' };
+const ICO_NAV = {
+  inicio: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>',
+  trabajadores: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+  ops: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+  perfil: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a7 7 0 0 1 16 0v1"/></svg>'
+};
+function cumplimientoInicio(){
+  const vis = H.trabajadoresVisibles(S.dotacion, S.usuario);
+  const e = { alDia: 0, total: 0 }, c = { alDia: 0, total: 0 };
+  const capPor = {}; (S.capRegistros || []).forEach(r => (capPor[r.rut] = capPor[r.rut] || []).push(r));
+  vis.forEach(t => {
+    H.fichaEpp(t, S.catalogo, S.fichas[t.id], S.entregasPorRut[t.id], hoyIso()).lista.forEach(it => { e.total++; if (it.st.estado === 'vigente' || it.st.estado === 'por_vencer') e.alDia++; });
+    if ((S.capTipos || []).length) H.fichaCap(t, S.capTipos, capPor[t.rut || t.id] || [], hoyIso()).lista.forEach(it => { c.total++; if (it.st.estado === 'vigente' || it.st.estado === 'por_vencer') c.alDia++; });
+  });
+  e.pct = e.total ? e.alDia / e.total : 0; c.pct = c.total ? c.alDia / c.total : 0;
+  return { epp: e, cap: (S.capTipos || []).length ? c : null };
 }
-window.mostrarTab = function(k){ S.tab = k; S.fichaRut = null; S.ent = null; if (k === 'capacitar') S.cap = null; pintarTabs(); k === 'catalogo' ? pintarCatalogo() : k === 'solicitudes' ? pintarSolicitudes() : k === 'entregas' ? pintarEntregas() : k === 'capacitar' ? pintarCapacitar() : k === 'ops' ? pintarOps() : pintarLista(); };
+function pintarTabs(){
+  const rol = S.usuario.rolHSE;
+  const pe = H.PUEDE.entregar(rol) ? H.porEntregar(S.solicitudes, S.usuario) : null, nPe = pe ? pe.trabajadores.length : 0;
+  const nA = H.PUEDE.ops(rol) ? H.opsAbiertasPara(S.ops || [], S.usuario).length : 0;
+  // Barra superior del módulo (en Inicio no hay)
+  $('tabs').className = S.tab === 'inicio' ? 'hidden' : 'barra-mod';
+  $('tabs').innerHTML = S.tab === 'inicio' ? '' : '<button onclick="mostrarTab(\'inicio\')">‹ Inicio</button><span class="tt">' + H.esc(TITULOS_MOD[S.tab] || '') + '</span>';
+  // Navegación inferior
+  const b = (k, t) => '<button class="' + (S.tab === k ? 'on' : '') + '" onclick="mostrarTab(\'' + k + '\')">' + ICO_NAV[k] + '<span>' + t + '</span></button>';
+  $('nav-abajo').innerHTML = b('inicio', 'Inicio') + b('trabajadores', 'Trabajadores') + '<button class="fab" onclick="abrirAcciones()" aria-label="Acción rápida">＋</button>' +
+    (H.PUEDE.ops(rol) ? b('ops', 'OPS' + (nA ? ' (' + nA + ')' : '')) : '<span style="min-width:62px"></span>') + b('perfil', 'Perfil');
+  S.badges = { entregas: nPe, ops: nA };
+}
+function pintarInicio(){
+  const rol = S.usuario.rolHSE, bd = S.badges || {};
+  const tiles = [['trabajadores', 'EPP por trabajador']];
+  if (H.PUEDE.entregar(rol)) tiles.push(['entregas', 'Por entregar', bd.entregas ? String(bd.entregas) : '']);
+  tiles.push(['solicitudes', rol === 'jefe_faena' ? 'Mis solicitudes' : 'Solicitudes']);
+  if (H.PUEDE.capacitar(rol)) tiles.push(['capacitar', 'Capacitaciones']);
+  if (H.PUEDE.ops(rol)) tiles.push(['ops', 'Observaciones', bd.ops ? String(bd.ops) : '']);
+  tiles.push(['catalogo', 'Catálogo EPP'], ['inspecciones', 'Inspecciones', '', true]);
+  $('vista').innerHTML = H.renderInicio({ ...cumplimientoInicio(), tiles });
+}
+window.abrirAcciones = function(){
+  const rol = S.usuario.rolHSE, op = (ico, t, f) => '<button class="op" onclick="document.getElementById(\'hoja-acciones\').classList.add(\'hidden\');' + f + '"><span style="font-size:22px;width:30px;text-align:center">' + ico + '</span>' + t + '</button>';
+  $('hoja-in').innerHTML = '<div style="font-weight:700;color:var(--text3);font-size:13px;margin-bottom:4px">Acción rápida</div>' +
+    (H.PUEDE.ops(rol) ? op('👁', 'Nueva observación (OPS)', "mostrarTab('ops');opsNuevaPantalla()") : '') +
+    (H.PUEDE.capacitar(rol) ? op('🎓', 'Registrar capacitación', "mostrarTab('capacitar')") : '') +
+    op('🦺', H.PUEDE.entregar(rol) ? 'Entregar o solicitar EPP (elegir trabajador)' : 'Ver EPP de un trabajador', "mostrarTab('trabajadores')") +
+    '<button class="btn2 full" style="margin-top:12px" onclick="document.getElementById(\'hoja-acciones\').classList.add(\'hidden\')">Cancelar</button>';
+  $('hoja-acciones').classList.remove('hidden');
+};
+window.mostrarTab = function(k){
+  S.tab = k; S.fichaRut = null; S.ent = null; if (k === 'capacitar') S.cap = null;
+  pintarTabs();
+  k === 'inicio' ? pintarInicio() : k === 'perfil' ? ($('vista').innerHTML = H.renderPerfil(S.usuario, H.ROLES[S.usuario.rolHSE] || '', (S.cola || []).length)) :
+  k === 'catalogo' ? pintarCatalogo() : k === 'solicitudes' ? pintarSolicitudes() : k === 'entregas' ? pintarEntregas() : k === 'capacitar' ? pintarCapacitar() : k === 'ops' ? pintarOps() : pintarLista();
+  window.scrollTo(0, 0);
+};
 
 function cargosRRHH(){ return Array.from(new Set(S.dotacion.flatMap(H.cargosDe))).sort(); }
 
@@ -1935,6 +2036,7 @@ async function enviarPaqueteCap(p){
 // ================= OPS (observaciones preventivas) =================
 function opsPorId(id){ return S.ops.find(o => o.id === id); }
 function pintarOps(){
+  if (S.tab === 'ops') pintarTabs();
   const mias = S.ops.filter(o => o.registradoPor === S.usuario.uid && !o.anulada).sort((a, b) => String(b.fechaHoraLocal).localeCompare(String(a.fechaHoraLocal)));
   $('vista').innerHTML = (S.opsAviso || '') + H.renderOpsInicio(H.opsAbiertasPara(S.ops, S.usuario), mias, hoyIso()); S.opsAviso = '';
 }
