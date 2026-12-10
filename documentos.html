@@ -3480,7 +3480,7 @@ function renderBovedaMoverToolbar(){
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
           <span style="font-size:13px">Mover a:</span>
-          <select id="boveda-carpeta-destino" class="field-input" style="height:34px;font-size:13px;width:auto;min-width:200px;margin-bottom:0" onchange="bovedaCarpetaDestino = this.value">
+          <select id="boveda-carpeta-destino" class="field-input" style="height:34px;font-size:13px;width:auto;min-width:200px;margin-bottom:0" onchange="cambiarDestinoCarpetaBoveda(this.value)">
             ${destinos.map(td => `<option value="${escapeHtml(td.slug)}" ${td.slug === bovedaCarpetaDestino ? "selected" : ""}>${escapeHtml(td.label)}</option>`).join("")}
           </select>
           <button class="btn-primary" onclick="ejecutarMoverCarpetaBoveda()">Mover</button>
@@ -3531,6 +3531,12 @@ window.abrirMoverCarpetaBoveda = function(){
   renderBovedaMoverToolbar();
 };
 
+// Los handlers inline (onchange="…") corren en el ámbito global y no pueden asignar variables del módulo:
+// por eso el cambio de destino pasa por una función window.*
+window.cambiarDestinoCarpetaBoveda = function(slug){
+  bovedaCarpetaDestino = slug;
+};
+
 window.cerrarMoverCarpetaBoveda = function(){
   bovedaCarpetaPanelAbierto = false;
   renderBovedaMoverToolbar();
@@ -3541,6 +3547,9 @@ window.cerrarMoverCarpetaBoveda = function(){
 // su propio flujo (botón "Reclasificar a cambio de fundo" en cada fila / Anexos pendientes).
 window.ejecutarMoverCarpetaBoveda = async function(){
   if(bovedaMoverEjecutando) return;
+  // Se lee el valor que el usuario ve en el selector (por si el estado interno quedó desfasado)
+  const selDestino = document.getElementById("boveda-carpeta-destino");
+  if(selDestino && selDestino.value) bovedaCarpetaDestino = selDestino.value;
   const destino = (TIPOS_DOCUMENTO || []).find(td => td.slug === bovedaCarpetaDestino);
   if(!destino || destino.slug === "anexo_fundo" || destino.slug === "contrato") return;
   const docsAMover = (bovedaDocumentos || []).filter(d => bovedaSeleccionados.has(d.id));
