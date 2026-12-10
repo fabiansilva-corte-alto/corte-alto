@@ -203,6 +203,7 @@ table.tabla tbody tr:hover td{background:#fbfbfb}
 .bandeja-match-nombre{font-weight:800;font-size:14.5px;color:var(--text)}
 .bandeja-match-detalle{font-size:12.5px;color:var(--text3);margin-top:2px}
 .bandeja-match-falta{background:var(--amber-bg);color:var(--amber);border-radius:10px;padding:10px 14px;font-size:13px;font-weight:600}
+.boveda-barra-fija{position:sticky;top:-2.25rem;z-index:20;padding-top:2.25rem;background:var(--bg)} /* compensa el padding de .contenido para quedar al ras del borde superior */
 .bandeja-busqueda-wrap{margin-top:10px;background:#fff;border:1px solid var(--border);border-radius:12px;padding:12px}
 .bandeja-busqueda-wrap .field-input{margin-bottom:8px}
 .bandeja-sugerencia{padding:9px 10px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px}
@@ -222,6 +223,7 @@ table.tabla tbody tr:hover td{background:#fbfbfb}
   .sidebar-nav{display:flex;flex:none;padding:0;gap:4px;overflow-x:auto}
   .nav-item{white-space:nowrap;width:auto}
   .contenido{padding:1.5rem 1.25rem}
+  .boveda-barra-fija{top:-1.5rem;padding-top:1.5rem}
 }
 
 /* ---------- Modales (compartidos) ---------- */
@@ -3130,6 +3132,10 @@ let bovedaFallbackInfo = null; // { trabajadorId: {nombre, centro} } por si el d
 // copia el archivo al trabajador correcto y recién después borra la copia vieja.
 let bovedaSeleccionados = new Set(); // ids de documentos marcados para mover
 let bovedaMoverPanelAbierto = false;
+// NUEVO (10 dic 2026): "Mover a otra carpeta" = cambiar solo el tipo del documento dentro del MISMO
+// trabajador (nunca cambia trabajadorId ni toca el archivo en Storage).
+let bovedaCarpetaPanelAbierto = false;
+let bovedaCarpetaDestino = "seguridad";
 let bovedaMoverEjecutando = false;
 
 async function fetchBovedaConteos(){
@@ -3235,6 +3241,7 @@ window.bovedaElegirTrabajador = function(id){
   if(filtroContador) filtroContador.textContent = "";
   bovedaSeleccionados = new Set();
   bovedaMoverPanelAbierto = false;
+  bovedaCarpetaPanelAbierto = false;
   renderBovedaMatch();
   cargarDocumentosBoveda();
 };
@@ -3244,6 +3251,7 @@ window.bovedaCambiarTrabajador = function(){
   bovedaDocumentos = [];
   bovedaSeleccionados = new Set();
   bovedaMoverPanelAbierto = false;
+  bovedaCarpetaPanelAbierto = false;
   document.getElementById("boveda-revision").classList.add("hidden");
   document.getElementById("boveda-lista-wrap").classList.remove("hidden");
   if(bovedaConteos === null){
@@ -3444,6 +3452,8 @@ function renderBovedaMoverToolbar(){
   const cont = document.getElementById("boveda-mover-cont");
   if(!cont) return;
   const n = bovedaSeleccionados.size;
+  // La barra queda pegada arriba mientras se baja por la lista (si no, no se ve con la pantalla desplazada)
+  cont.classList.toggle("boveda-barra-fija", n > 0 && !bovedaMoverPanelAbierto);
 
   if(bovedaMoverEjecutando){
     cont.innerHTML = `<div class="status-note">Moviendo documentos, no cierres esta pantalla…</div>`;
@@ -3455,12 +3465,39 @@ function renderBovedaMoverToolbar(){
     return;
   }
 
+  if(bovedaCarpetaPanelAbierto){
+    const destinos = (TIPOS_DOCUMENTO || []).slice()
+      .filter(td => td.slug !== "anexo_fundo" && td.slug !== "contrato")
+      .sort((a,b) => (a.orden ?? 999) - (b.orden ?? 999));
+    if(!destinos.some(td => td.slug === bovedaCarpetaDestino) && destinos.length) bovedaCarpetaDestino = destinos[0].slug;
+    const hayConFundo = (bovedaDocumentos || []).some(d => bovedaSeleccionados.has(d.id) && (d.tipo === "anexo_fundo" || d.tipo === "contrato") && d.fundo);
+    cont.innerHTML = `
+      <div class="bandeja-match-ok">
+        <div>
+          <div class="status-note" style="margin:0"><strong>${n} documento${n === 1 ? "" : "s"} seleccionado${n === 1 ? "" : "s"}</strong></div>
+          <div style="font-size:12px;color:var(--text3);margin-top:4px">Solo cambia la carpeta dentro de este mismo trabajador. El archivo no se mueve ni se vuelve a subir.</div>
+          ${hayConFundo ? `<div style="font-size:12px;color:var(--red);margin-top:4px">Hay documentos con fundo en la selección: al cambiarlos de carpeta pierden su fundo y su vigencia.</div>` : ""}
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <span style="font-size:13px">Mover a:</span>
+          <select id="boveda-carpeta-destino" class="field-input" style="height:34px;font-size:13px;width:auto;min-width:200px;margin-bottom:0" onchange="bovedaCarpetaDestino = this.value">
+            ${destinos.map(td => `<option value="${escapeHtml(td.slug)}" ${td.slug === bovedaCarpetaDestino ? "selected" : ""}>${escapeHtml(td.label)}</option>`).join("")}
+          </select>
+          <button class="btn-primary" onclick="ejecutarMoverCarpetaBoveda()">Mover</button>
+          <button class="btn-secondary" onclick="cerrarMoverCarpetaBoveda()">Cancelar</button>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
   if(!bovedaMoverPanelAbierto){
     cont.innerHTML = `
       <div class="bandeja-match-ok">
         <div class="status-note" style="margin:0">${n} documento${n === 1 ? "" : "s"} seleccionado${n === 1 ? "" : "s"}</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button class="btn-primary" onclick="abrirMoverBoveda()">Mover a otro trabajador</button>
+          <button class="btn-primary" onclick="abrirMoverCarpetaBoveda()">Mover a otra carpeta</button>
+          <button class="btn-secondary" onclick="abrirMoverBoveda()">Mover a otro trabajador</button>
           <button class="btn-secondary" onclick="cancelarSeleccionBoveda()">Cancelar selección</button>
         </div>
       </div>
@@ -3484,10 +3521,71 @@ function renderBovedaMoverToolbar(){
 window.cancelarSeleccionBoveda = function(){
   bovedaSeleccionados = new Set();
   bovedaMoverPanelAbierto = false;
+  bovedaCarpetaPanelAbierto = false;
   renderDocumentosBoveda(); // vuelve a dibujar también las casillas, ya destildadas
 };
 
+window.abrirMoverCarpetaBoveda = function(){
+  bovedaMoverPanelAbierto = false;
+  bovedaCarpetaPanelAbierto = true;
+  renderBovedaMoverToolbar();
+};
+
+window.cerrarMoverCarpetaBoveda = function(){
+  bovedaCarpetaPanelAbierto = false;
+  renderBovedaMoverToolbar();
+};
+
+// Cambia solo el campo "tipo" de los documentos marcados (mismo trabajador, mismo archivo en Storage).
+// No ofrece "contrato" ni "anexo_fundo" como destino: esos necesitan elegir/confirmar fundo y tienen
+// su propio flujo (botón "Reclasificar a cambio de fundo" en cada fila / Anexos pendientes).
+window.ejecutarMoverCarpetaBoveda = async function(){
+  if(bovedaMoverEjecutando) return;
+  const destino = (TIPOS_DOCUMENTO || []).find(td => td.slug === bovedaCarpetaDestino);
+  if(!destino || destino.slug === "anexo_fundo" || destino.slug === "contrato") return;
+  const docsAMover = (bovedaDocumentos || []).filter(d => bovedaSeleccionados.has(d.id));
+  if(!docsAMover.length) return;
+  const aCambiar = docsAMover.filter(d => d.tipo !== destino.slug);
+  if(!aCambiar.length){
+    alert(`Los documentos seleccionados ya están en "${destino.label}".`);
+    return;
+  }
+  const conFundo = aCambiar.filter(d => (d.tipo === "anexo_fundo" || d.tipo === "contrato") && d.fundo).length;
+  const confirmado = confirm(
+    `Vas a mover ${aCambiar.length} documento${aCambiar.length === 1 ? "" : "s"} a "${destino.label}" (mismo trabajador).` +
+    (conFundo ? `\n\n${conFundo} de ellos tiene${conFundo === 1 ? "" : "n"} fundo asignado: lo perder${conFundo === 1 ? "á" : "án"} junto con la vigencia.` : "")
+  );
+  if(!confirmado) return;
+
+  bovedaMoverEjecutando = true;
+  renderBovedaMoverToolbar();
+  let ok = 0, conError = 0;
+  for(const d of aCambiar){
+    const datos = { tipo: destino.slug };
+    const traeFundo = d.tipo === "anexo_fundo" || d.tipo === "contrato";
+    if(traeFundo){ datos.fundo = ""; datos.vigente = false; }
+    try{
+      await setDoc(doc(db, "documentos", d.id), datos, { merge: true });
+      d.tipo = destino.slug;
+      if(traeFundo){ d.fundo = ""; d.vigente = false; }
+      ok++;
+    }catch(e){
+      conError++;
+    }
+  }
+  bovedaMoverEjecutando = false;
+  bovedaSeleccionados = new Set();
+  bovedaCarpetaPanelAbierto = false;
+  bovedaConteos = null;
+  bovedaFiniquitos = null;
+  bovedaFallbackInfo = null;
+  anexosDatos = null; // el cruce de Anexos pendientes depende de tipo/fundo/vigencia
+  renderDocumentosBoveda();
+  alert(`Listo. Movidos: ${ok}.` + (conError ? ` Con error: ${conError} — revísalos e inténtalo de nuevo.` : ""));
+};
+
 window.abrirMoverBoveda = function(){
+  bovedaCarpetaPanelAbierto = false;
   bovedaMoverPanelAbierto = true;
   renderBovedaMoverToolbar();
 };
