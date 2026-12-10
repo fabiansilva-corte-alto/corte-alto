@@ -34,7 +34,13 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);min-height:1
 
 /* SECTIONS */
 .section-wrap{padding:0 1rem}
-.section-label{font-size:10px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.1em;margin-bottom:.75rem;margin-top:1.25rem}
+.section-label{font-size:15px;font-weight:800;color:#000;text-transform:uppercase;letter-spacing:.06em;margin-bottom:.75rem;margin-top:0}
+.sec{border-radius:16px;padding:1rem 1rem .75rem;margin-top:1rem}
+.sec-1{background:#E4F2DC}
+.sec-2{background:#E1ECFA}
+.sec-3{background:#EFE6F8}
+.sec-4{background:#FFF3D1}
+.sec-5{background:#FCE4E4}
 
 /* GRID 2x2 */
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:.75rem;margin-bottom:.25rem}
@@ -63,7 +69,8 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);min-height:1
   .header{border-radius:0 0 24px 24px;padding:1.5rem 2rem 2rem}
   .header-title{font-size:32px}
   .section-wrap{padding:0 1.5rem}
-  .section-label{font-size:11px;margin-top:1.75rem;margin-bottom:1rem}
+  .section-label{font-size:17px;margin-bottom:1rem}
+  .sec{padding:1.25rem 1.25rem 1rem;margin-top:1.25rem}
   .grid2{grid-template-columns:repeat(4,1fr);gap:1rem}
   .mod-title{font-size:14px}
   .mod-desc{font-size:12px}
@@ -90,6 +97,7 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);min-height:1
 
   <div class="section-wrap">
 
+    <div class="sec sec-1">
     <div class="section-label">Operación diaria</div>
     <div class="grid2">
 
@@ -113,7 +121,7 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);min-height:1
 
       <a class="mod-card" href="productividad-jefe.html">
         <span class="mod-badge badge-activo">Activo</span>
-        <div class="mod-icon icon-purple">👷</div>
+        <div class="mod-icon icon-purple">⏱️</div>
         <div>
           <div class="mod-title">Productividad Jefe de Faena</div>
           <div class="mod-desc">Registro de árboles, ciclos y datos operacionales (Ex arch de producción)</div>
@@ -148,7 +156,9 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);min-height:1
       </a>
 
     </div>
+    </div>
 
+    <div class="sec sec-2">
     <div class="section-label">Análisis y control</div>
     <div class="grid2">
 
@@ -180,7 +190,9 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);min-height:1
       </a>
 
     </div>
+    </div>
 
+    <div class="sec sec-3">
     <div class="section-label">Controles</div>
     <div class="grid2">
 
@@ -212,7 +224,9 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);min-height:1
       </a>
 
     </div>
+    </div>
 
+    <div class="sec sec-4">
     <div class="section-label">Herramientas de Supervisor</div>
     <div class="grid2">
 
@@ -253,7 +267,9 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);min-height:1
       </a>
 
     </div>
+    </div>
 
+    <div class="sec sec-5">
     <div class="section-label">RRHH y SSO</div>
     <div class="grid2">
 
@@ -275,6 +291,7 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);min-height:1
         </div>
       </a>
 
+    </div>
     </div>
 
   </div>
