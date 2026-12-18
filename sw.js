@@ -9,7 +9,7 @@
    alguien abre la app.
    ============================================================ */
 
-const CACHE_VERSION = 'v27.9.12';
+const CACHE_VERSION = 'v27.9.13';
 const CACHE_NAME = `corte-alto-${CACHE_VERSION}`;
 
 /* Archivos que se guardan para que la app funcione más rápido
@@ -42,6 +42,7 @@ const ARCHIVOS_CACHE = [
   './hse-portal.html',
   './gps.html',
   './entrega-turno.html',
+  './simulador-lineas.html',
   './manifest.json',
   './logo.png'
 ];
