@@ -9,6 +9,8 @@
   <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-auth-compat.js"></script>
+  <!-- SheetJS para exportar Excel -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 
   <style>
     /* ── TOKENS ───────────────────────────────────────────── */
@@ -1017,6 +1019,7 @@
     <div style="width:1px; height:32px; background:#ddd; flex-shrink:0;"></div>
     <!-- Acciones al extremo derecho -->
     <button class="btn btn-primary btn-sm" id="btn-guardar" style="font-size:11px; padding:5px 10px; white-space:nowrap;">💾 Guardar</button>
+    <button class="btn btn-sm" onclick="exportarExcel()" title="Exportar a Excel" style="font-size:11px; padding:5px 10px; white-space:nowrap; background:#217346; color:#fff; border:none; border-radius:4px; cursor:pointer;">📊 Excel</button>
   </div>
 
   <!-- Tarjetas de estadísticas compactas (ocultas hasta cargar) -->
@@ -4840,6 +4843,148 @@ async function exportarPDFHistorial() {
 }
 
 // ── EXPORTAR PDF ──────────────────────────────────────────────
+// ── EXPORTAR EXCEL ───────────────────────────────────────────
+function exportarExcel() {
+  if (!window.XLSX) { toast('Librería Excel no disponible, recarga la página','error'); return; }
+  if (!state.filasCierre || !state.filasCierre.length) { toast('No hay datos para exportar','error'); return; }
+
+  const mes   = parseInt(document.getElementById('sel-mes').value);
+  const anio  = document.getElementById('sel-anio').value;
+  const linea = document.getElementById('sel-linea').value;
+  const fundo = state.fundoActivo?.nombre || '';
+  const vma   = state.fundoActivo?.vma || '';
+  const prodTotal = state.produccionMes?.total || 0;
+
+  const wb = XLSX.utils.book_new();
+  const wsData = [];
+
+  // Encabezado general
+  wsData.push([`Cierre de Mes — ${MESES[mes]} ${anio} — ${linea}`]);
+  wsData.push([`Fundo: ${fundo}`, `VMA: ${vma}`, `Producción: ${prodTotal.toLocaleString('es-CL',{maximumFractionDigits:1})} m³`]);
+  wsData.push([]);
+
+  const OBS_AUSENCIA = new Set(['VACACIONES', 'LICENCIA', 'PROPORCIONAL']);
+
+  // Agrupar por sección igual que el PDF
+  const grupos = {};
+  SECCIONES_ORDEN.forEach(s => grupos[s.key] = []);
+  state.filasCierre.forEach(f => {
+    const sec = clasificarCargo(f.cargo);
+    if (grupos[sec]) grupos[sec].push(f);
+    else grupos['OTRO'].push(f);
+  });
+
+  // Cabecera de tabla
+  const COLS = ['Nombre','RUT','Cargo','Función activa','Prod. ref. (m³)','Bono Producción','Bonos Fijos Total','Detalle Bonos Fijos','Días Extra','Valor Día Extra','Bono Trepa','Bono Señaleo','Bono Control Mininco','Obs / Ausencia','Total Bonos','Corregido por Pablo'];
+
+  let totalGeneral = 0;
+
+  SECCIONES_ORDEN.forEach(sec => {
+    const filas = grupos[sec.key];
+    if (!filas.length) return;
+
+    // Fila separadora de sección
+    wsData.push([`--- ${sec.icono} ${sec.label} ---`]);
+    wsData.push(COLS);
+
+    let subtotal = 0;
+    filas.forEach(f => {
+      const totalFijos = (f.bonosFijosCalc || []).reduce((s, b) => {
+        if (!b.aplica) return s;
+        const mult = b.nombre === '🦺 No Accidentes' ? (f.noAccidentesX || 1) : 1;
+        return s + (b.monto * mult);
+      }, 0);
+      const detalleFijos = (f.bonosFijosCalc || [])
+        .filter(b => b.aplica)
+        .map(b => {
+          const mult = b.nombre === '🦺 No Accidentes' ? (f.noAccidentesX || 1) : 1;
+          return `${b.nombre.replace(/[^\w\s\-áéíóúñÁÉÍÓÚÑ]/g,'').trim()}: $${(b.monto * mult).toLocaleString('es-CL')}`;
+        }).join(' | ') || '';
+
+      const bonoProd  = f.bonoAplica !== false ? (f.bonoProduccion || 0) : 0;
+      const bonoTrepa = f.bonoTrepa || 0;
+      const bonoSen   = f.bonoSenialeo || 0;
+      const bonoCont  = f.bonoControlMininco || 0;
+      const diasExtra = f.diasExtra || 0;
+      const precioDia = f.precioDia || 0;
+      const total     = f.totalBono || 0;
+      subtotal += total;
+
+      wsData.push([
+        f.nombre || '',
+        f.rut || '',
+        f.cargo || '',
+        f.funcionActiva || f.cargo || '',
+        f.prodRef != null ? Number(f.prodRef) : '',
+        bonoProd,
+        totalFijos,
+        detalleFijos,
+        diasExtra || '',
+        precioDia || '',
+        bonoTrepa || '',
+        bonoSen || '',
+        bonoCont || '',
+        f.obs || '',
+        total,
+        '',  // columna vacía para que Pablo corrija
+      ]);
+    });
+
+    // Fila de subtotal
+    wsData.push([`SUBTOTAL ${sec.label}`, '', '', '', '', '', '', '', '', '', '', '', '', '', subtotal, '']);
+    wsData.push([]);
+    totalGeneral += subtotal;
+  });
+
+  // Total general
+  wsData.push([]);
+  wsData.push(['TOTAL GENERAL A PAGAR', '', '', '', '', '', '', '', '', '', '', '', '', '', totalGeneral, '']);
+
+  // Hoja de casos RRHH (ausencias)
+  const casosRRHH = state.filasCierre.filter(f => OBS_AUSENCIA.has(f.obs));
+
+  const ws = XLSX.utils.aoa_to_sheet(wsData);
+
+  // Anchos de columna aproximados
+  ws['!cols'] = [
+    {wch:30}, // Nombre
+    {wch:14}, // RUT
+    {wch:22}, // Cargo
+    {wch:22}, // Función activa
+    {wch:14}, // Prod ref
+    {wch:16}, // Bono Prod
+    {wch:16}, // Bonos Fijos
+    {wch:50}, // Detalle Fijos
+    {wch:11}, // Días Extra
+    {wch:12}, // Valor Día
+    {wch:12}, // Bono Trepa
+    {wch:12}, // Bono Señaleo
+    {wch:16}, // Bono Control
+    {wch:14}, // Obs
+    {wch:16}, // Total
+    {wch:18}, // Corregido
+  ];
+
+  XLSX.utils.book_append_sheet(wb, ws, 'Cierre');
+
+  // Hoja RRHH solo si hay ausencias
+  if (casosRRHH.length) {
+    const wsRRHH = XLSX.utils.aoa_to_sheet([
+      ['⚠ ATENCIÓN RRHH — Casos con posible proporcional'],
+      ['Verificar si corresponde pagar bonos en forma proporcional a los días efectivamente trabajados.'],
+      [],
+      ['Nombre','RUT','Cargo','Situación','Monto liquidado','Monto corregido'],
+      ...casosRRHH.map(f => [f.nombre||'', f.rut||'', f.cargo||'', f.obs||'', f.totalBono||0, '']),
+    ]);
+    wsRRHH['!cols'] = [{wch:30},{wch:14},{wch:22},{wch:16},{wch:18},{wch:18}];
+    XLSX.utils.book_append_sheet(wb, wsRRHH, 'Revisión RRHH');
+  }
+
+  const nombre = `Cierre_${MESES[mes]}_${anio}_${linea.replace(/\s+/g,'-')}.xlsx`;
+  XLSX.writeFile(wb, nombre);
+  toast(`Excel generado: ${nombre}`, 'success');
+}
+
 function exportarPDF() {
   // Exportación básica via ventana de impresión
   // Se puede mejorar con jsPDF en el futuro
