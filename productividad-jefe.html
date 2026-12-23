@@ -1204,7 +1204,7 @@ function camposPorTipo(eq) {
         oninput="this.value=this.value.replace(/\\./g,',');setCampo('${eq.id}','horasCambioLinea',this.value,false)">
       <div class="msg-error" id="err-${eq.id}-horasCambioLinea">Ingrese las horas del cambio de línea</div>
       ${selSiNo("cumplePerfil", "¿El cambio de línea cumple con el perfil o se pidió modificación?", ["SÍ", "NO, se pide modificar perfil"])}
-      ${eq.cumplePerfil === "NO, se pide modificar perfil" ? selSiNo("motivoModificacion", "¿Cuál fue el motivo de la modificación?", ["Perfil no daba altura", "Perfil tenía soportes que no servían", "Otro problema no de perfileros"]) : ""}
+      ${eq.cumplePerfil === "NO, se pide modificar perfil" ? selSiNo("motivoModificacion", "¿Cuál fue el motivo de la modificación?", ["Perfil no daba altura", "Perfil tenía soportes que no servían", "Otro problema no de perfileros", "Madera lejos del centro de la línea"]) : ""}
       ${selSiNo("cuerdaTirada", "¿Línea tenía cuerda tirada?", ["SÍ", "NO", "INCOMPLETA"])}
       ${selSiNo("lineaSoportes", "¿La línea tenía soportes y/o árbol de cola?", ["SÍ", "NO"])}
       ${eq.lineaSoportes === "SÍ" ? selSiNo("preInstalado", "¿El o los soportes estaban pre-instalados?", ["SÍ", "NO", "INCOMPLETO"]) : ""}`;
