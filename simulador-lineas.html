@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" href="logo.png">
 
 <script>try{var t=localStorage.getItem('simlin.theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
-<title>Simulador de líneas — Corte Alto</title>
+<title>Heimdall Forest · Simulador de líneas de madereo</title>
 <meta name="claude:search" content="Simulador de líneas de madereo con torre, en tres pestañas: Simulación, Equipos y Configuración. Se sube un perfil de terreno XYZ, se eligen torre y carro, se mueven torre, ancla, soportes y zona de madereo por estación, y la página calcula la carga máxima, la tensión del cable y la holgura sobre el suelo con un perfil dibujado. Herramienta técnica con tablas, parecida a un analizador de cable aéreo.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -58,7 +58,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 </style>
 <div id="gate">
   <div class="gatebox">
-    <h2>🌲 Simulador de líneas</h2>
+    <h2>🌲 Heimdall Forest</h2>
     <p>Módulo en prueba. Ingresa la clave de acceso.</p>
     <input type="password" id="gate-in" inputmode="numeric" maxlength="6" placeholder="••••" autocomplete="off" aria-label="Clave de acceso">
     <button class="btn primary" id="gate-ok" type="button">Ingresar</button>
@@ -209,8 +209,8 @@ details li{margin:3px 0}
     <div class="brand">
       <img id="brand-logo" alt="Logo de la empresa" hidden>
       <div>
-        <h1>Simulador de líneas de madereo</h1>
-        <p id="brand-sub">Perfil de terreno, torre, cable, carro y soportes. Calcula la carga máxima por estación.</p>
+        <h1>Heimdall Forest</h1>
+        <p id="brand-sub">Simulador de líneas de madereo · perfil, torre, cable, carro y soportes. Calcula la carga máxima por estación.</p>
       </div>
     </div>
     <div class="topr">
@@ -341,7 +341,7 @@ details li{margin:3px 0}
             <span><i style="border-color:var(--carriage)"></i>Carro y carga</span>
             <span><i style="border-color:var(--log)"></i>Árbol colgando de la garra (se puede ocultar arriba a la derecha)</span>
             <span><i style="border-color:var(--accent);opacity:.5"></i>Zona de madereo</span>
-            <span>T torre · S soporte · A ancla · el número es la estación</span>
+            <span>T torre · S soporte · A ancla · el número es la estación (la torre sale como 0)</span>
           </div>
           <div class="sliderrow">
             <input type="range" id="slider" min="0" max="0" value="0" step="1" aria-label="Posición del carro">
@@ -356,6 +356,7 @@ details li{margin:3px 0}
         <section class="card">
           <div class="res-head"><h2>Carga por estación</h2><button class="btn small" id="btn-copy" type="button">Copiar resumen</button></div>
           <div class="tablewrap"><table id="tbl"><thead></thead><tbody></tbody></table></div>
+          <div id="trees-box" class="hint" hidden></div>
           <p class="hint">«A torre» es la carga más baja entre la estación y la torre, porque la troza pasa por todas esas posiciones al ser arrastrada. La carga operativa baja a la centena inferior y no pasa del máximo operativo.</p>
         </section>
 
@@ -466,8 +467,9 @@ details li{margin:3px 0}
           <label>Cable extra para amarres (<span class="u-len"></span>)<input type="text" inputmode="decimal" id="d-reserva"></label>
           <label>Carga operativa máxima (<span class="u-frc"></span>)<input type="text" inputmode="decimal" id="d-opCap"></label>
           <label>Módulo elástico E (GPa)<input type="text" inputmode="decimal" id="d-E"></label>
+          <label>Densidad de la madera (kg/m³)<input type="text" inputmode="decimal" id="d-dens"></label>
         </div>
-        <p class="hint">En LoggerPC las estaciones van cada 10 m. Si cambias el paso, las estaciones se renumeran.</p>
+        <p class="hint">Las estaciones se cuentan desde la torre: la estación 10 queda a 100 m cuando el paso es 10 m. Si cambias el paso, las estaciones se renumeran.</p>
       </section>
 
       <section class="card">
@@ -1284,7 +1286,7 @@ const n0 = v => nf(0).format(v), n1 = v => nf(1).format(v), n2 = v => nf(2).form
 /* ---------- Datos por defecto ---------- */
 const SEED_FUNDOS = [{"nombre": "EL BAJIO LOTE A", "activo": true, "rodales": [{"nombre": "199803", "vma": 0.38}, {"nombre": "199902", "vma": 0.47}, {"nombre": "199901", "vma": 0.48}, {"nombre": "199801", "vma": 0.54}]}, {"nombre": "HIJUELA LARGA Y OTROS", "activo": true, "rodales": [{"nombre": "199702", "vma": 1.25}, {"nombre": "199801", "vma": 1.25}]}, {"nombre": "JAUJA", "activo": true, "rodales": [{"nombre": "200105", "vma": 1.64}, {"nombre": "200409", "vma": 1}, {"nombre": "200405", "vma": 1}, {"nombre": "199802", "vma": 1.85}, {"nombre": "200002", "vma": 1.56}]}, {"nombre": "LOS ALPES HIJ 1", "activo": true, "rodales": [{"nombre": "199201", "vma": 1.14}, {"nombre": "199901", "vma": 1.14}, {"nombre": "200501", "vma": 0.53}, {"nombre": "200502", "vma": 0.74}, {"nombre": "200506", "vma": 0.53}, {"nombre": "200503", "vma": 0.53}]}, {"nombre": "EL OLIVILLO", "activo": false, "rodales": [{"nombre": "200401", "vma": 0.736}, {"nombre": "200601", "vma": 1.09}]}, {"nombre": "SANTA ROSA", "activo": false, "rodales": [{"nombre": "198801", "vma": 0.49}, {"nombre": "198802", "vma": 0.49}, {"nombre": "198803", "vma": 0.49}, {"nombre": "200501", "vma": 0.27}, {"nombre": "200502", "vma": 0.28}, {"nombre": "200504", "vma": 0.27}, {"nombre": "200505", "vma": 0.28}]}];
 const defConfig = () => ({ units:'metric', company:{ nombre:'', rut:'', direccion:'', telefono:'', correo:'' }, logo:null, firma:{ entrega:'', cargo:'' }, fundos:[],
-  defaults:{ step:10, minClear:0.5, opCap:3000, opRound:100, E:85, reserva:24 } });
+  defaults:{ step:10, minClear:0.5, opCap:3000, opRound:100, E:85, reserva:24, dens:803 } });
 const defEquipos = () => ({
   torres:[
     { id:'t-c', nombre:'Alpine · cable aéreo 7/8" (22 mm)', mastil:12, largo:450, ext:20, Tmax:12000, skyline:{diam:22,w:2.86,T:13200}, mainline:{diam:14,w:1.2,T:5930}, haulback:{diam:8,w:0.27,T:1593} },
@@ -1442,7 +1444,7 @@ function bindVal(key){
   let v = getPath(S, key);
   if (key === 'mastilOv') v = eff.mastil();
   if (key === 'tag') v = eff.tag();
-  el.value = kind === 'st' ? (v == null ? '' : String(v)) : fin('len', v);
+  el.value = kind === 'st' ? (v == null ? '' : String(v - 1)) : fin('len', v);
 }
 function refreshSelects(){
   const fzT = S.fz && S.fz.torre, fzC = S.fz && S.fz.carro;
@@ -1467,7 +1469,7 @@ function refreshSimFields(){
   renderSupports(); renderSummary();
   if (S.prof) setProfile(S.prof, S.fname);
   applyMode();
-  $('pos-hint').textContent = S.prof ? 'Estaciones de 1 a ' + nStations() + '. La estación 1 es el primer punto del archivo.' : '';
+  $('pos-hint').textContent = S.prof ? 'Estaciones de 0 a ' + (nStations() - 1) + ', una cada ' + F('len', effDef().step) + ' ' + U('len').u + '. La estación 0 es el primer punto del archivo y la estación 10 queda a ' + F('len', 10 * effDef().step) + ' ' + U('len').u + '.' : '';
 }
 $('tail-raised').addEventListener('change', e => {
   S.tailH = e.target.checked ? 10 : 0;
@@ -1479,6 +1481,15 @@ function renderSummary(){
 }
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch])); }
 
+const eN = n => n - 1;   // las estaciones se muestran desde 0 (est. 10 = 10 pasos desde la torre); por dentro siguen desde 1
+function treeW(vma){ return vma > 0 && CFG.defaults.dens > 0 ? vma * CFG.defaults.dens : 0; }
+function treesOf(op, vma){ const w = treeW(vma); return w > 0 ? Math.floor(op / w + 0.03) : null; }
+function treeRanges(rows, vma){
+  const out = [];
+  rows.forEach(r => { const n = treesOf(r.op, vma); if (n == null) return; const e = eN(r.n), last = out[out.length - 1]; if (last && last.n === n && last.b === e - 1) last.b = e; else out.push({ a:e, b:e, n:n }); });
+  return out;
+}
+function treeRangesTxt(rg){ return rg.map(r => 'est. ' + r.a + (r.b > r.a ? ' a ' + r.b : '') + ': ' + (r.n >= 1 ? r.n + (r.n === 1 ? ' árbol' : ' árboles') : 'menos de 1 árbol')).join('  ·  '); }
 function clampSt(v){ return Math.min(nStations(), Math.max(1, Math.round(v))); }
 function commit(key, v){
   const el = document.querySelector('[data-bind="' + key + '"]');
@@ -1488,7 +1499,7 @@ function commit(key, v){
 }
 document.getElementById('sim-left').addEventListener('input', e => {
   const el = e.target; const key = el.dataset && el.dataset.bind; if (!key) return;
-  const kind = el.dataset.kind; const v = kind === 'st' ? parseFloat(el.value) : pin('len', el.value);
+  const kind = el.dataset.kind; const v = kind === 'st' ? parseFloat(el.value) + 1 : pin('len', el.value);
   el._dirty = true;
   if (!Number.isFinite(v)) return;
   if (kind === 'st') setPath(S, key, Math.round(v)); else setPath(S, key, v);
@@ -1498,13 +1509,13 @@ document.getElementById('sim-left').addEventListener('change', e => {
   const el = e.target; const key = el.dataset && el.dataset.bind; if (!key) return;
   if (!el._dirty) return;
   el._dirty = false;
-  const kind = el.dataset.kind; const v = kind === 'st' ? parseFloat(el.value) : pin('len', el.value);
+  const kind = el.dataset.kind; const v = kind === 'st' ? parseFloat(el.value) + 1 : pin('len', el.value);
   if (Number.isFinite(v)) commit(key, v);
   if (/^supports\.\d+\.st$/.test(key)){ sortSupports(); renderSupports(); } else refreshBound(key);
   schedule(0);
 });
 function refreshBound(key){
-  if (key.indexOf('supports.') === 0){ const i = key.split('.')[1]; const kind = key.endsWith('.st') ? 'st' : 'len'; const el = document.querySelector('[data-bind="' + key + '"]'); if (el) el.value = kind === 'st' ? String(S.supports[i][key.split('.')[2]]) : fin('len', S.supports[i].h); }
+  if (key.indexOf('supports.') === 0){ const i = key.split('.')[1]; const kind = key.endsWith('.st') ? 'st' : 'len'; const el = document.querySelector('[data-bind="' + key + '"]'); if (el) el.value = kind === 'st' ? String(S.supports[i][key.split('.')[2]] - 1) : fin('len', S.supports[i].h); }
   else bindVal(key);
 }
 document.getElementById('sim-left').addEventListener('click', e => {
@@ -1533,7 +1544,7 @@ function renderSupports(){
   S.supports.forEach((s,i) => {
     const row = document.createElement('div'); row.className = 'sup-row';
     row.innerHTML =
-      '<label>Soporte ' + (i+1) + ' · estación<div class="stp"><button type="button" data-nudge="supports.' + i + '.st" data-dir="-1" aria-label="Soporte ' + (i+1) + ' una estación atrás">−</button><input type="text" inputmode="numeric" id="ss-' + i + '" data-bind="supports.' + i + '.st" data-kind="st" value="' + s.st + '"><button type="button" data-nudge="supports.' + i + '.st" data-dir="1" aria-label="Soporte ' + (i+1) + ' una estación adelante">+</button></div></label>' +
+      '<label>Soporte ' + (i+1) + ' · estación<div class="stp"><button type="button" data-nudge="supports.' + i + '.st" data-dir="-1" aria-label="Soporte ' + (i+1) + ' una estación atrás">−</button><input type="text" inputmode="numeric" id="ss-' + i + '" data-bind="supports.' + i + '.st" data-kind="st" value="' + (s.st - 1) + '"><button type="button" data-nudge="supports.' + i + '.st" data-dir="1" aria-label="Soporte ' + (i+1) + ' una estación adelante">+</button></div></label>' +
       '<label>Altura (' + U('len').u + ')<div class="stp"><button type="button" data-nudge="supports.' + i + '.h" data-dir="-1" aria-label="Bajar el soporte ' + (i+1) + '">−</button><input type="text" inputmode="decimal" id="sh-' + i + '" data-bind="supports.' + i + '.h" data-kind="len" value="' + fin('len', s.h) + '"><button type="button" data-nudge="supports.' + i + '.h" data-dir="1" aria-label="Subir el soporte ' + (i+1) + '">+</button></div></label>' +
       '<button class="btn" type="button" data-del="' + i + '" aria-label="Quitar soporte ' + (i+1) + '">✕</button>';
     box.appendChild(row);
@@ -1566,7 +1577,7 @@ function buildCfg(Sx){
   const ints = ['towerSt','tailSt','yardFromSt','yardToSt'];
   for (const k of ints) if (!Number.isFinite(Sx[k])) return { error:'Revisa las posiciones por estación: falta un número.' };
   if (Sx.tailSt <= Sx.towerSt + 2) return { error:'El ancla debe quedar al menos 3 estaciones después de la torre.' };
-  if (Sx.towerSt < 1 || Sx.tailSt > N) return { error:'Torre y ancla deben quedar entre las estaciones 1 y ' + N + '.' };
+  if (Sx.towerSt < 1 || Sx.tailSt > N) return { error:'Torre y ancla deben quedar entre las estaciones 0 y ' + (N - 1) + '.' };
   if (Sx.yardFromSt > Sx.yardToSt) return { error:'El madereo empieza después de donde termina. Revisa las estaciones.' };
   if (Sx.yardFromSt <= Sx.towerSt) return { error:'El madereo debe empezar después de la torre.' };
   if (Sx.yardToSt >= Sx.tailSt) return { error:'El madereo debe terminar antes del ancla.' };
@@ -1629,7 +1640,7 @@ function render(){
   if (over.length){
     const direct = !res.supports.length;
     kind = direct ? 'warn' : 'bad';
-    text = 'La garra no alcanza el suelo en las estaciones ' + over.map(x => x.n).join(', ') + ': el cable aéreo queda a más de ' + F('len', res.hoistMax) + ' ' + U('len').u + ' (máx. ' + F('len', Math.max.apply(null, over.map(x => x.hoistNeed))) + ' ' + U('len').u + ' con el carro vacío). ' +
+    text = 'La garra no alcanza el suelo en las estaciones ' + over.map(x => eN(x.n)).join(', ') + ': el cable aéreo queda a más de ' + F('len', res.hoistMax) + ' ' + U('len').u + ' (máx. ' + F('len', Math.max.apply(null, over.map(x => x.hoistNeed))) + ' ' + U('len').u + ' con el carro vacío). ' +
       (direct ? 'Al ser línea directa se puede trabajar con línea viva, bajando el cable aéreo para tomar la madera.' : 'Con soportes el cable debe ir siempre tenso. Cambia la altura de los soportes o la zona de madereo.') + ' ' + text;
   }
   const tq = torre(), dfc = effDef(), reserva = dfc.reserva != null ? dfc.reserva : 24;
@@ -1638,7 +1649,7 @@ function render(){
   else if (need > avail + 0.05){ if (kind === 'good') kind = 'warn'; text = 'Hace falta una extensión de cable de unos ' + F('len', need - avail) + ' ' + U('len').u + ' al final (se puede hasta ' + F('len', extm) + ' ' + U('len').u + ', pero es poco usual). ' + text; }
   if (!res.supports.length){
     const bajo = res.rows.filter(x => x.op > 0 && x.ang < 155);
-    if (bajo.length){ if (kind === 'good') kind = 'warn'; text = 'El ángulo del cable en el carro baja de 155° en las estaciones ' + bajo.map(x => x.n).join(', ') + ' (mínimo ' + n1(Math.min.apply(null, bajo.map(x => x.ang))) + '°). Es el límite recomendado en el manual de Arauco para línea directa. ' + text; }
+    if (bajo.length){ if (kind === 'good') kind = 'warn'; text = 'El ángulo del cable en el carro baja de 155° en las estaciones ' + bajo.map(x => eN(x.n)).join(', ') + ' (mínimo ' + n1(Math.min.apply(null, bajo.map(x => x.ang))) + '°). Es el límite recomendado en el manual de Arauco para línea directa. ' + text; }
   }
   const lim = res.limitStation;
   const tiles = [
@@ -1647,20 +1658,26 @@ function render(){
     ['Largo sin estirar', F('len', res.L0), U('len').u, 'en línea recta: ' + F('len', res.Lc) + ' ' + U('len').u, false],
     ['Bajada máx. de la garra', F('len', Math.max.apply(null, res.rows.map(x => x.hoistNeed))), U('len').u, res.hoistMax ? 'límite del carro: ' + F('len', res.hoistMax) + ' ' + U('len').u : 'este carro no tiene límite', false],
     ['Cable carril necesario', F('len', need), U('len').u, 'de ' + F('len', avail) + ' ' + U('len').u + ' que tiene la torre' + (need > avail + 0.05 ? (need > avail + extm + 0.05 ? ' · no alcanza' : ' · con extensión') : ''), false],
-    ['Estación crítica', String(lim.n), '', 'a ' + F('len', lim.d) + ' ' + U('len').u + ' · limita por ' + lim.limit, false]
+    ['Estación crítica', String(eN(lim.n)), '', 'a ' + F('len', lim.d) + ' ' + U('len').u + ' · limita por ' + lim.limit, false]
   ];
   $('tiles').innerHTML = tiles.map(t => '<div class="tile' + (t[4] ? ' main' : '') + '"><div class="k">' + t[0] + '</div><div class="v">' + t[1] + '<small>' + t[2] + '</small></div><div class="s">' + t[3] + '</div></div>').join('');
   showStatus(kind, text);
   const sl = $('slider'); sl.max = String(res.rows.length - 1); sl.value = String(R.sel);
-  renderTable(); renderSupportsResult(); renderReadout(); drawChart();
+  renderTable(); renderTrees(); renderSupportsResult(); renderReadout(); drawChart();
+}
+function renderTrees(){
+  const b = $('trees-box'), vma = S.header.vma, res = R.res;
+  if (!res || !(vma > 0) || !(CFG.defaults.dens > 0)){ b.hidden = false; b.innerHTML = '<b>Árboles por ciclo:</b> elige el rodal (con su VMA) para ver cuántos árboles por ciclo se pueden sacar.'; return; }
+  const w = treeW(vma); b.hidden = false;
+  b.innerHTML = '<b>Árboles por ciclo</b> · VMA ' + nf(2).format(vma) + ' × ' + nf(0).format(CFG.defaults.dens) + ' kg/m³ = <b>' + F('frc', w) + ' ' + U('frc').u + ' por árbol</b><br>' + esc(treeRangesTxt(treeRanges(res.rows, vma)));
 }
 function renderTable(){
   const res = R.res, cfg = res.m.cfg, lu = U('len').u, fu = U('frc').u;
-  $('tbl').tHead.innerHTML = '<tr><th>Est.</th><th>Dist. (' + lu + ')</th><th>Terreno (' + lu + ')</th><th>Carga máx. (' + fu + ')</th><th>A torre (' + fu + ')</th><th>Operativa (' + fu + ')</th><th>Tensión (' + fu + ')</th><th>Carro / piso (' + lu + ')</th><th>Carga / piso (' + lu + ')</th><th>Bajada garra, carro vacío (' + lu + ')</th><th>Suspensión</th><th>Límite</th></tr>';
+  $('tbl').tHead.innerHTML = '<tr><th>Est.</th><th>Dist. (' + lu + ')</th><th>Terreno (' + lu + ')</th><th>Carga máx. (' + fu + ')</th><th>A torre (' + fu + ')</th><th>Operativa (' + fu + ')</th><th>Árboles</th><th>Tensión (' + fu + ')</th><th>Carro / piso (' + lu + ')</th><th>Carga / piso (' + lu + ')</th><th>Bajada garra, carro vacío (' + lu + ')</th><th>Suspensión</th><th>Límite</th></tr>';
   $('tbl').tBodies[0].innerHTML = res.rows.map((x,i) =>
     '<tr class="row' + (i === R.sel ? ' sel' : '') + '" data-i="' + i + '" tabindex="0">' +
-    '<td>' + x.n + '</td><td>' + F('len', x.d) + '</td><td>' + F('len', x.ground) + '</td><td>' + F('frc', x.net) + '</td><td>' + F('frc', x.toLanding) + '</td>' +
-    '<td><b>' + F('frc', x.op) + '</b></td><td>' + F('frc', x.tensionOp) + '</td>' +
+    '<td>' + eN(x.n) + '</td><td>' + F('len', x.d) + '</td><td>' + F('len', x.ground) + '</td><td>' + F('frc', x.net) + '</td><td>' + F('frc', x.toLanding) + '</td>' +
+    '<td><b>' + F('frc', x.op) + '</b></td><td>' + (treesOf(x.op, S.header.vma) == null ? '–' : treesOf(x.op, S.header.vma)) + '</td><td>' + F('frc', x.tensionOp) + '</td>' +
     '<td' + (x.clearCarriage < cfg.tag + cfg.minClear - 0.05 ? ' class="low"' : '') + '>' + F('len', x.clearCarriage) + '</td>' +
     '<td' + (x.clearLoad < cfg.minClear - 0.05 ? ' class="low"' : '') + '>' + F('len', x.clearLoad) + '</td>' +
     '<td' + (res.hoistMax && x.hoistNeed > res.hoistMax ? ' class="low"' : (res.hoistMax && x.hoistNeed > res.hoistMax - 2 ? ' class="warnc"' : '')) + '>' + F('len', x.hoistNeed) + '</td>' +
@@ -1681,7 +1698,7 @@ $('slider').addEventListener('input', e => select(+e.target.value));
 function renderReadout(){
   const res = R.res; if (!res) return;
   const x = res.rows[R.sel], lu = U('len').u, fu = U('frc').u;
-  $('slider-lab').textContent = 'Estación ' + x.n + ' · ' + F('len', x.d) + ' ' + lu;
+  $('slider-lab').textContent = 'Estación ' + eN(x.n) + ' · ' + F('len', x.d) + ' ' + lu;
   const items = [
     ['Carga operativa', F('frc', x.op) + ' ' + fu], ['Carga máxima en la estación', F('frc', x.net) + ' ' + fu], ['Tensión del cable', F('frc', x.tensionOp) + ' ' + fu],
     ['Carro sobre el piso', F('len', x.clearCarriage) + ' ' + lu], ['Carga sobre el piso', F('len', x.clearLoad) + ' ' + lu],
@@ -1694,7 +1711,7 @@ function renderSupportsResult(){
   const res = R.res, box = $('sup-body'), step = res.m.cfg.step, lu = U('len').u, fu = U('frc').u;
   if (!res.supports.length){ box.innerHTML = '<p class="hint" style="margin:0">Esta línea es directa, sin soportes. Agrega uno en el paso 3 y verás aquí la fuerza que le llega.</p>'; return; }
   box.innerHTML = '<div class="tablewrap"><table><thead><tr><th>Soporte</th><th>Estación</th><th>Altura (' + lu + ')</th><th>Fuerza vertical máx. (' + fu + ')</th><th>Fuerza total máx. (' + fu + ')</th><th>Con el carro en est.</th></tr></thead><tbody>' +
-    res.supports.map((s,i) => '<tr><td>' + (i+1) + '</td><td>' + (Math.round(s.node.d / step) + 1) + '</td><td>' + F('len', s.node.h) + '</td><td><b>' + F('frc', s.Fv) + '</b></td><td>' + F('frc', s.F) + '</td><td>' + (s.atStation != null ? Math.round(s.atStation / step) + 1 : '—') + '</td></tr>').join('') +
+    res.supports.map((s,i) => '<tr><td>' + (i+1) + '</td><td>' + (Math.round(s.node.d / step)) + '</td><td>' + F('len', s.node.h) + '</td><td><b>' + F('frc', s.Fv) + '</b></td><td>' + F('frc', s.F) + '</td><td>' + (s.atStation != null ? Math.round(s.atStation / step) + 1 : '—') + '</td></tr>').join('') +
     '</tbody></table></div>' + (S.header.vma > 0 ? (S.header.vma > 0 && S.header.vma <= 0.6 ? '<p class="hint" style="color:var(--warn)"><b>Recomendación:</b> con VMA ' + nf(3).format(S.header.vma) + ' (igual o menor a 0,6) usar canillera protectora en los árboles soporte, como en la pág. 89 del manual.</p>' : '') + '<p class="hint">Soporte artificial o tutor: cortarlo a la altura del soporte más 2 m, y sacar los 2 primeros ciclos con el 50 % de la carga.</p>' + '<p class="hint">Rodal ' + esc(S.header.rodal || '—') + ' · VMA ' + nf(3).format(S.header.vma) + ' m³/árbol. Es el dato de referencia del árbol de soporte; aún no hay una regla que lo compare con la fuerza.</p>' : '<p class="hint">Elige el rodal en el paso 1 para tener el VMA como referencia del árbol de soporte.</p>') + '<p class="hint">Es la fuerza del cable con la carga operativa sugerida en cada estación, y se informa la más alta. Compárala con lo que aguanta el árbol según el VMA del rodal.</p>';
 }
 
@@ -1778,7 +1795,7 @@ function paintChart(cv, W, dpr, res, prof, selIdx, ex, showTrees, light){
   g.setLineDash([]);
   g.strokeStyle = col('--tower'); g.fillStyle = col('--tower');
   m.nodes.forEach(n => {
-    const gz = m.g(n.d), st = Math.round(n.d / step) + 1;
+    const gz = m.g(n.d), st = Math.round(n.d / step);
     if (n.kind === 'ancla'){ g.lineWidth = 2; g.beginPath(); g.moveTo(X(n.d), Y(gz)); g.lineTo(X(n.d), Y(n.z)); g.stroke(); g.beginPath(); g.moveTo(X(n.d), Y(gz) + 1); g.lineTo(X(n.d) - 6, Y(gz) + 9); g.lineTo(X(n.d) + 6, Y(gz) + 9); g.closePath(); g.fill(); }
     else if (n.kind === 'torre' && torreOk && Y(gz) - Y(n.z) > 8){ const hh = Y(gz) - Y(n.z), ww = hh / TORRE_AR; g.drawImage(TORRE_IMG, X(n.d) - TORRE_CX * ww, Y(n.z), ww, hh); }
     else { g.lineWidth = n.kind === 'torre' ? 4 : 2.5; g.beginPath(); g.moveTo(X(n.d), Y(gz)); g.lineTo(X(n.d), Y(n.z)); g.stroke(); g.beginPath(); g.arc(X(n.d), Y(n.z), n.kind === 'torre' ? 3.5 : 3, 0, 7); g.fill(); }
@@ -1819,10 +1836,10 @@ $('btn-copy').addEventListener('click', async () => {
   const res = R.res; if (!res) return; const cfg = res.m.cfg, lu = U('len').u, fu = U('frc').u, c = carro(), t = torre();
   const head = [S.header.fundo && 'Fundo ' + S.header.fundo, S.header.cancha && 'Cancha ' + S.header.cancha, S.header.perfil && 'Perfil ' + S.header.perfil].filter(Boolean).join(' · ');
   const lines = [(head || 'Línea de madereo'), 'Torre: ' + t.nombre + ' · mástil ' + F('len', cfg.towerH) + ' ' + lu + ' · carro: ' + c.nombre,
-    'Torre en est. ' + S.towerSt + ', ancla en est. ' + S.tailSt + (S.supports.length ? ', soportes: ' + S.supports.map(s => 'est. ' + s.st + ' a ' + F('len', s.h) + ' ' + lu).join('; ') : ', sin soportes'),
+    'Torre en est. ' + eN(S.towerSt) + ', ancla en est. ' + eN(S.tailSt) + (S.supports.length ? ', soportes: ' + S.supports.map(s => 'est. ' + eN(s.st) + ' a ' + F('len', s.h) + ' ' + lu).join('; ') : ', sin soportes'),
     'Largo sin estirar: ' + F('len', res.L0) + ' ' + lu + ' · Carga límite: ' + F('frc', res.limitP) + ' ' + fu + ' · Operativa sugerida: ' + F('frc', res.opSuggested) + ' ' + fu,
     'Simulación sin validar: la revisa y autoriza el perfilero', '', 'Est | Dist | Operativa | Carro/piso | Carga/piso'];
-  res.rows.forEach(x => lines.push(x.n + ' | ' + F('len', x.d) + ' ' + lu + ' | ' + F('frc', x.op) + ' ' + fu + ' | ' + F('len', x.clearCarriage) + ' | ' + F('len', x.clearLoad)));
+  res.rows.forEach(x => lines.push(eN(x.n) + ' | ' + F('len', x.d) + ' ' + lu + ' | ' + F('frc', x.op) + ' ' + fu + ' | ' + F('len', x.clearCarriage) + ' | ' + F('len', x.clearLoad)));
   const b = $('btn-copy'); let ok = false;
   try{ await navigator.clipboard.writeText(lines.join('\n')); ok = true; }catch(e){}
   b.textContent = ok ? 'Copiado' : 'No se pudo copiar'; setTimeout(() => { b.textContent = 'Copiar resumen'; }, 1800);
@@ -1911,14 +1928,14 @@ function renderConfig(){
   const co = CFG.company;
   $('co-nombre').value = co.nombre; $('co-rut').value = co.rut; $('co-telefono').value = co.telefono; $('co-direccion').value = co.direccion; $('co-correo').value = co.correo;
   $('fi-entrega').value = CFG.firma.entrega; $('fi-cargo').value = CFG.firma.cargo;
-  $('d-step').value = fin('len', CFG.defaults.step); $('d-minClear').value = fin('len', CFG.defaults.minClear); $('d-reserva').value = fin('len', CFG.defaults.reserva != null ? CFG.defaults.reserva : 24); $('d-opCap').value = fin('frc', CFG.defaults.opCap); $('d-E').value = String(CFG.defaults.E).replace('.',',');
+  $('d-step').value = fin('len', CFG.defaults.step); $('d-minClear').value = fin('len', CFG.defaults.minClear); $('d-reserva').value = fin('len', CFG.defaults.reserva != null ? CFG.defaults.reserva : 24); $('d-opCap').value = fin('frc', CFG.defaults.opCap); $('d-E').value = String(CFG.defaults.E).replace('.',','); $('d-dens').value = String(CFG.defaults.dens || 803).replace('.',',');
   renderBrand();
 }
 function renderBrand(){
   const img = $('brand-logo');
   if (CFG.logo){ img.src = CFG.logo; img.hidden = false; $('logo-img').src = CFG.logo; $('logo-prev').hidden = false; $('logo-del').hidden = false; }
   else { img.hidden = true; $('logo-prev').hidden = true; $('logo-del').hidden = true; }
-  $('brand-sub').textContent = CFG.company.nombre || 'Perfil de terreno, torre, cable, carro y soportes. Calcula la carga máxima por estación.';
+  $('brand-sub').textContent = CFG.company.nombre || 'Simulador de líneas de madereo · perfil, torre, cable, carro y soportes. Calcula la carga máxima por estación.';
 }
 $('c-units').addEventListener('change', e => { CFG.units = e.target.value; renderConfig(); renderEquipos(); refreshSimFields(); if (R.res) render(); save(); });
 [['co-nombre','company','nombre'],['co-rut','company','rut'],['co-telefono','company','telefono'],['co-direccion','company','direccion'],['co-correo','company','correo'],['fi-entrega','firma','entrega'],['fi-cargo','firma','cargo']]
@@ -1931,6 +1948,7 @@ function defNum(id, key, kind, min){
   });
 }
 defNum('d-step','step','len',2); defNum('d-reserva','reserva','len',0); defNum('d-minClear','minClear','len',0); defNum('d-opCap','opCap','frc',100);
+$('d-dens').addEventListener('change', () => { const v = parseFloat($('d-dens').value.replace(',','.')); if (Number.isFinite(v) && v >= 300 && v <= 1200){ CFG.defaults.dens = v; save(); schedule(0); } $('d-dens').value = String(CFG.defaults.dens).replace('.',','); });
 $('d-E').addEventListener('change', () => { const v = parseFloat($('d-E').value.replace(',','.')); if (Number.isFinite(v) && v > 10){ CFG.defaults.E = v; save(); schedule(0); } $('d-E').value = String(CFG.defaults.E).replace('.',','); });
 $('logo-file').addEventListener('change', e => {
   const f = e.target.files && e.target.files[0]; if (!f) return;
@@ -2032,7 +2050,7 @@ function renderPerfiles(){
       '<button class="btn small danger" type="button" data-act="del" data-id="' + p.id + '">Eliminar</button></div></div>' +
       '<div class="pmeta"><span>Hecho por <b>' + esc(p.autor) + '</b></span>' +
       '<span>Carga operativa <b>' + F('frc', r.op) + ' ' + U('frc').u + '</b></span>' +
-      '<span>Torre est. <b>' + r.towerSt + '</b> · ancla est. <b>' + r.tailSt + '</b> · <b>' + r.nSup + '</b> soporte' + (r.nSup === 1 ? '' : 's') + '</span>' +
+      '<span>Torre est. <b>' + eN(r.towerSt) + '</b> · ancla est. <b>' + eN(r.tailSt) + '</b> · <b>' + r.nSup + '</b> soporte' + (r.nSup === 1 ? '' : 's') + '</span>' +
       '<span>Guardado ' + fdate(p.creado) + (p.modificado !== p.creado ? ' · modificado ' + fdate(p.modificado) : '') + '</span>' +
       (p.descargado ? '<span>Último PDF ' + fdate(p.descargado) + '</span>' : '') + '</div></article>';
   }).join('') || '<p class="hint" style="margin-top:0">' + (PF.length ? 'Ningún perfil coincide con la búsqueda.' : 'Todavía no hay perfiles guardados. Arma uno en Simulación y presiona Guardar perfil.') + '</p>';
@@ -2115,20 +2133,20 @@ async function makePdf(it){
   function row(y, items){ const w = (PW - 2 * M - (items.length - 1) * 1.5) / items.length; items.forEach((it2, i) => box(M + i * (w + 1.5), y, w, 12, it2[0], it2[1])); }
   head();
   row(M + 17, [['FUNDO', h.fundo], ['CANCHA', h.cancha], ['PERFIL N°', h.perfil], ['RODAL', h.rodal], ['VMA (m³/árbol)', h.vma > 0 ? nf(2).format(h.vma) : ''], ['HECHO POR', h.autor], ['FECHA', new Date().toLocaleDateString('es-CL')]]);
-  const sups = Sx.supports.map(s => 'est. ' + s.st + ' a ' + FL('len', s.h) + ' ' + lu).join(' · ') || 'sin soportes';
+  const sups = Sx.supports.map(s => 'est. ' + eN(s.st) + ' a ' + FL('len', s.h) + ' ' + lu).join(' · ') || 'sin soportes';
   const suspTxt = Sx.susp === 'auto' ? 'automática' : Sx.susp === 'partial' ? 'parcial (' + nf(2).format(Sx.frac) + ')' : 'total';
   row(M + 31, [['TORRE', t.nombre + ' · mástil ' + FL('len', cfg.towerH) + ' ' + lu], ['CABLE CARRIL', FL('mpl', t.skyline.w) + ' ' + U('mpl').u + ' · diseño ' + FL('frc', t.skyline.T) + ' ' + fu], ['CARRO', c.nombre + ' · ' + FL('frc', c.peso) + ' ' + fu], ['CARGA', 'árbol ' + FL('len', cfg.treeLen) + ' ' + lu + ' · susp. ' + suspTxt],
-    ['TORRE / ANCLA', 'est. ' + Sx.towerSt + ' / est. ' + Sx.tailSt + (cfg.tailH ? ' (ancla a ' + FL('len', cfg.tailH) + ' ' + lu + ')' : '')], ['MADEREO', 'est. ' + Sx.yardFromSt + ' a est. ' + Sx.yardToSt], ['SOPORTES', sups]]);
+    ['TORRE / ANCLA', 'est. ' + eN(Sx.towerSt) + ' / est. ' + eN(Sx.tailSt) + (cfg.tailH ? ' (ancla a ' + FL('len', cfg.tailH) + ' ' + lu + ')' : '')], ['MADEREO', 'est. ' + eN(Sx.yardFromSt) + ' a est. ' + eN(Sx.yardToSt)], ['SOPORTES', sups]]);
   const hoistMax = Math.max.apply(null, res.rows.map(x => x.hoistNeed));
-  row(M + 45, [['CARGA LÍMITE (' + fu + ')', FL('frc', res.limitP)], ['CARGA OPERATIVA SUGERIDA (' + fu + ')', FL('frc', res.opSuggested)], ['LARGO DEL CABLE SIN ESTIRAR (' + lu + ')', FL('len', res.L0)], ['BAJADA MÁX. DE LA GARRA (' + lu + ')', FL('len', hoistMax) + (cfg.hoistMax ? ' de ' + FL('len', cfg.hoistMax) : '')], ['ESTACIÓN CRÍTICA', res.limitStation.n + ' · limita por ' + res.limitStation.limit]]);
+  row(M + 45, [['CARGA LÍMITE (' + fu + ')', FL('frc', res.limitP)], ['CARGA OPERATIVA SUGERIDA (' + fu + ')', FL('frc', res.opSuggested)], ['LARGO DEL CABLE SIN ESTIRAR (' + lu + ')', FL('len', res.L0)], ['BAJADA MÁX. DE LA GARRA (' + lu + ')', FL('len', hoistMax) + (cfg.hoistMax ? ' de ' + FL('len', cfg.hoistMax) : '')], ['ESTACIÓN CRÍTICA', eN(res.limitStation.n) + ' · limita por ' + res.limitStation.limit]]);
   const cw = PW - 2 * M, chh = Math.min(cw * cv.height / cv.width, PH - 22 - (M + 60));
   const cwFit = chh / (cv.height / cv.width);
   doc.addImage(img, 'JPEG', M + (cw - cwFit) / 2, M + 60, cwFit, chh);
   doc.setFont('helvetica','normal').setFontSize(7).setTextColor(grey[0], grey[1], grey[2]);
-  doc.text('Cable con carga en la estación crítica (' + res.limitStation.n + '). Los árboles se dibujan colgando de la garra en cada estación.', M, M + 60 + chh + 4);
+  doc.text('Cable con carga en la estación crítica (' + eN(res.limitStation.n) + '). Los árboles se dibujan colgando de la garra en cada estación.', M, M + 60 + chh + 4);
   // tabla por estación
   doc.addPage(); head();
-  const cols = [['Est.', 14, 'l'], ['Dist. (' + lu + ')', 24], ['Terreno (' + lu + ')', 26], ['Carga máx. (' + fu + ')', 28], ['Operativa (' + fu + ')', 28], ['Tensión (' + fu + ')', 28], ['Carro / piso (' + lu + ')', 28], ['Carga / piso (' + lu + ')', 28], ['Bajada garra (' + lu + ')', 34], ['Suspensión', 20], ['Límite', 19]];
+  const cols = [['Est.', 14, 'l'], ['Dist. (' + lu + ')', 22], ['Terreno (' + lu + ')', 24], ['Carga máx. (' + fu + ')', 26], ['Operativa (' + fu + ')', 26], ['Árboles', 18], ['Tensión (' + fu + ')', 26], ['Carro / piso (' + lu + ')', 26], ['Carga / piso (' + lu + ')', 26], ['Bajada garra (' + lu + ')', 30], ['Suspensión', 20], ['Límite', 19]];
   let y = M + 25;
   function thead(){
     doc.setFillColor(green[0], green[1], green[2]).rect(M, y, PW - 2 * M, 6, 'F'); doc.setFont('helvetica','bold').setFontSize(7.2).setTextColor(255, 255, 255);
@@ -2138,23 +2156,30 @@ async function makePdf(it){
   res.rows.forEach((r, i) => {
     if (y > PH - 20){ doc.addPage(); head(); y = M + 20; thead(); }
     if (i % 2) doc.setFillColor(soft[0], soft[1], soft[2]).rect(M, y, PW - 2 * M, 4.8, 'F');
-    const vals = [String(r.n), FL('len', r.d), FL('len', r.ground), FL('frc', r.net), FL('frc', r.op), FL('frc', r.tensionOp), FL('len', r.clearCarriage), FL('len', r.clearLoad), FL('len', r.hoistNeed), r.frac < 1 ? 'parcial' : 'total', r.limit];
+    const vals = [String(eN(r.n)), FL('len', r.d), FL('len', r.ground), FL('frc', r.net), FL('frc', r.op), (treesOf(r.op, h.vma) == null ? '–' : String(treesOf(r.op, h.vma))), FL('frc', r.tensionOp), FL('len', r.clearCarriage), FL('len', r.clearLoad), FL('len', r.hoistNeed), r.frac < 1 ? 'parcial' : 'total', r.limit];
     let x = M; doc.setFontSize(7.5);
     vals.forEach((v, k) => {
       doc.setFont('helvetica', k === 4 ? 'bold' : 'normal');
-      const bad = (k === 7 && r.clearLoad < cfg.minClear - 0.05) || (k === 8 && cfg.hoistMax && r.hoistNeed > cfg.hoistMax);
+      const bad = (k === 8 && r.clearLoad < cfg.minClear - 0.05) || (k === 9 && cfg.hoistMax && r.hoistNeed > cfg.hoistMax);
       doc.setTextColor(bad ? 180 : ink[0], bad ? 35 : ink[1], bad ? 24 : ink[2]);
       if (k === 0) doc.text(v, x + 1.5, y + 3.4); else doc.text(v, x + cols[k][1] - 1.5, y + 3.4, { align:'right' });
       x += cols[k][1];
     }); y += 4.8;
   });
-  doc.setDrawColor(lineC[0], lineC[1], lineC[2]).line(M, y, PW - M, y); y += 8;
+  doc.setDrawColor(lineC[0], lineC[1], lineC[2]).line(M, y, PW - M, y); y += 6;
+  if (h.vma > 0 && CFG.defaults.dens > 0){
+    if (y > PH - 40){ doc.addPage(); head(); y = M + 20; }
+    doc.setFont('helvetica','bold').setFontSize(9).setTextColor(ink[0], ink[1], ink[2]); doc.text('ÁRBOLES POR CICLO', M, y); y += 4.5;
+    doc.setFont('helvetica','normal').setFontSize(8); doc.text('VMA ' + nf(2).format(h.vma) + ' m³/árbol × ' + nf(0).format(CFG.defaults.dens) + ' kg/m³ = ' + FL('frc', treeW(h.vma)) + ' ' + fu + ' por árbol', M, y); y += 4.5;
+    doc.setFont('helvetica','bold'); doc.text(treeRangesTxt(treeRanges(res.rows, h.vma)), M, y, { maxWidth:PW - 2 * M }); y += 6;
+  }
+  y += 2;
   if (res.supports.length){
     if (y > PH - 50){ doc.addPage(); head(); y = M + 20; }
     doc.setFont('helvetica','bold').setFontSize(9).setTextColor(ink[0], ink[1], ink[2]); doc.text('FUERZA SOBRE LOS SOPORTES', M, y); y += 3;
     res.supports.forEach((sp, i) => {
       doc.setFont('helvetica','normal').setFontSize(8); doc.setTextColor(ink[0], ink[1], ink[2]);
-      doc.text('Soporte ' + (i + 1) + ' · estación ' + (Math.round(sp.node.d / cfg.step) + 1) + ' · altura ' + FL('len', sp.node.h) + ' ' + lu + ' · fuerza vertical máx. ' + FL('frc', sp.Fv) + ' ' + fu + ' · fuerza total máx. ' + FL('frc', sp.F) + ' ' + fu + (h.vma > 0 ? ' · VMA del rodal ' + nf(2).format(h.vma) + ' m³/árbol' : ''), M, y + 4.5 + i * 4.5);
+      doc.text('Soporte ' + (i + 1) + ' · estación ' + Math.round(sp.node.d / cfg.step) + ' · altura ' + FL('len', sp.node.h) + ' ' + lu + ' · fuerza vertical máx. ' + FL('frc', sp.Fv) + ' ' + fu + ' · fuerza total máx. ' + FL('frc', sp.F) + ' ' + fu + (h.vma > 0 ? ' · VMA del rodal ' + nf(2).format(h.vma) + ' m³/árbol' : ''), M, y + 4.5 + i * 4.5);
     });
     y += 4.5 * res.supports.length + 1;
     doc.setFont('helvetica','normal').setFontSize(7.5); doc.setTextColor(grey[0], grey[1], grey[2]);
@@ -2176,7 +2201,7 @@ async function makePdf(it){
   const n = doc.getNumberOfPages();
   for (let i = 1; i <= n; i++){
     doc.setPage(i); doc.setFont('helvetica','normal').setFontSize(7).setTextColor(grey[0], grey[1], grey[2]);
-    doc.text('Simulación sujeta a revisión y autorización del perfilero. Largo de cable y límites calculados con los datos de este perfil.', M, PH - 6);
+    doc.text('Simulación sujeta a revisión y autorización del perfilero. Largo de cable y límites calculados con los datos de este perfil. · Heimdall Forest', M, PH - 6);
     doc.text('Página ' + i + ' de ' + n, PW - M, PH - 6, { align:'right' });
   }
   const name = ('Perfil ' + [h.fundo, h.cancha, h.perfil].filter(Boolean).join(' ')).replace(/[^\p{L}\p{N} ._-]/gu, '').replace(/\s+/g, ' ').trim() + '.pdf';
