@@ -235,7 +235,9 @@ details li{margin:3px 0}
           <div class="file">
             <input type="file" id="file" accept=".xyz,.txt,.csv,text/plain">
             <button class="btn small" id="btn-example" type="button">Usar línea de ejemplo</button>
+            <button class="btn small" id="btn-lgr" type="button" title="Convierte el terreno cargado a un XYZ que LoggerPC abre sin cerrarse">Exportar para LoggerPC</button>
           </div>
+          <p class="hint" id="lgr-msg" hidden></p>
           <p class="hint" id="terr-info">Archivo XYZ con columnas este, norte y cota, una línea por punto.</p>
           <div class="grid3" style="margin-top:12px">
             <label>Fundo<select id="h-fundo"></select></label>
@@ -1283,7 +1285,7 @@ const n0 = v => nf(0).format(v), n1 = v => nf(1).format(v), n2 = v => nf(2).form
 /* ---------- Datos por defecto ---------- */
 const SEED_FUNDOS = [{"nombre": "EL BAJIO LOTE A", "activo": true, "rodales": [{"nombre": "199803", "vma": 0.38}, {"nombre": "199902", "vma": 0.47}, {"nombre": "199901", "vma": 0.48}, {"nombre": "199801", "vma": 0.54}]}, {"nombre": "HIJUELA LARGA Y OTROS", "activo": true, "rodales": [{"nombre": "199702", "vma": 1.25}, {"nombre": "199801", "vma": 1.25}]}, {"nombre": "JAUJA", "activo": true, "rodales": [{"nombre": "200105", "vma": 1.64}, {"nombre": "200409", "vma": 1}, {"nombre": "200405", "vma": 1}, {"nombre": "199802", "vma": 1.85}, {"nombre": "200002", "vma": 1.56}]}, {"nombre": "LOS ALPES HIJ 1", "activo": true, "rodales": [{"nombre": "199201", "vma": 1.14}, {"nombre": "199901", "vma": 1.14}, {"nombre": "200501", "vma": 0.53}, {"nombre": "200502", "vma": 0.74}, {"nombre": "200506", "vma": 0.53}, {"nombre": "200503", "vma": 0.53}]}, {"nombre": "EL OLIVILLO", "activo": false, "rodales": [{"nombre": "200401", "vma": 0.736}, {"nombre": "200601", "vma": 1.09}]}, {"nombre": "SANTA ROSA", "activo": false, "rodales": [{"nombre": "198801", "vma": 0.49}, {"nombre": "198802", "vma": 0.49}, {"nombre": "198803", "vma": 0.49}, {"nombre": "200501", "vma": 0.27}, {"nombre": "200502", "vma": 0.28}, {"nombre": "200504", "vma": 0.27}, {"nombre": "200505", "vma": 0.28}]}];
 const defConfig = () => ({ units:'metric', company:{ nombre:'', rut:'', direccion:'', telefono:'', correo:'' }, logo:null, firma:{ entrega:'', cargo:'' }, fundos:[],
-  defaults:{ step:10, minClear:0.5, opCap:3000, opRound:100, E:90, reserva:24 } });
+  defaults:{ step:10, minClear:0.5, opCap:3000, opRound:100, E:85, reserva:24 } });
 const defEquipos = () => ({
   torres:[
     { id:'t-c', nombre:'Alpine · cable aéreo 7/8" (22 mm)', mastil:12, largo:450, ext:20, Tmax:12000, skyline:{diam:22,w:2.86,T:13200}, mainline:{diam:14,w:1.2,T:5930}, haulback:{diam:8,w:0.27,T:1593} },
@@ -1317,6 +1319,7 @@ function save(){
 function applySnapshot(d){
   if (!d || typeof d !== 'object') return false;
   if (d.config) CFG = Object.assign(defConfig(), d.config, { company:Object.assign(defConfig().company, d.config.company||{}), firma:Object.assign(defConfig().firma, d.config.firma||{}), defaults:Object.assign(defConfig().defaults, d.config.defaults||{}) });
+  if (CFG.defaults.E === 90) CFG.defaults.E = 85;
   if (d.equipos && Array.isArray(d.equipos.torres) && Array.isArray(d.equipos.carros)){
     EQ = d.equipos;
     const seed = defEquipos();
@@ -1368,6 +1371,29 @@ function resetPositionsForProfile(){
   Object.assign(S, { towerSt:1, tailSt:N, tailH:0, yardFromSt:2, yardToSt:Math.max(2, N-1), supports:[], lenMode:'auto', L0:null });
 }
 $('btn-example').addEventListener('click', () => { loadExample(); refreshSimFields(); schedule(0); });
+
+async function saveTextFile(name, text){
+  const blob = new Blob([text], { type:'text/plain' });
+  let dls = null; try{ dls = window.claude && window.claude.use ? await window.claude.use('downloads') : null; }catch(e){ dls = null; }
+  if (dls){ await dls.save({ filename:name, data:blob }); return null; }
+  const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  return url;
+}
+$('btn-lgr').addEventListener('click', async () => {
+  const m = $('lgr-msg'); m.hidden = false;
+  const pr = S.prof; if (!pr || !pr.d || pr.d.length < 2){ m.textContent = 'Primero carga un terreno.'; return; }
+  const d = pr.d, z = pr.z, total = d[d.length-1];
+  const nInt = Math.min(99, Math.max(1, Math.round(total / 10))), step = total / nInt; const out = []; let j = 0;
+  const at = x => { while (j < d.length-2 && d[j+1] < x) j++; const t = (x - d[j]) / ((d[j+1]-d[j]) || 1); return z[j] + t*(z[j+1]-z[j]); };
+  for (let k = 0; k <= nInt; k++) out.push([k*step, at(k*step)]);
+  const txt = out.map(r => '0.00,' + r[0].toFixed(2) + ',' + r[1].toFixed(2)).join('\r\n') + '\r\n';
+  const base = String(S.fname || 'perfil').replace(/\.[^.]+$/, '').replace(/[^A-Za-z0-9_-]+/g, '_');
+  const name = base + '_loggerpc.xyz';
+  try{
+    const url = await saveTextFile(name, txt);
+    m.innerHTML = 'Archivo «' + esc(name) + '» listo: ' + out.length + ' puntos, uno cada ' + step.toFixed(1).replace('.', ',') + ' m, sin encabezado, coordenadas locales (este, norte, cota). LoggerPC acepta como máximo unos 100 puntos, así que en líneas de más de 990 m el paso sube solo.' + (url ? ' Si no se descargó solo, <a href="' + url + '" download="' + esc(name) + '">ábrelo aquí</a>.' : '');
+  }catch(e){ m.textContent = e && e.code === 'declined' ? 'Cancelaste la descarga.' : 'No se pudo guardar el archivo.'; }
+});
 $('file').addEventListener('change', e => {
   const f = e.target.files && e.target.files[0]; if (!f) return;
   const rd = new FileReader();
