@@ -2120,6 +2120,7 @@ async function makePdf(it){
     doc.setFont('helvetica','normal').setFontSize(7.5).setTextColor(grey[0], grey[1], grey[2]);
     const lines = [co.rut && ('RUT ' + co.rut), co.direccion, [co.telefono, co.correo].filter(Boolean).join('   ')].filter(Boolean);
     if (lines.length) doc.text(lines, x, M + 7);
+    doc.setFont('helvetica','bold').setFontSize(7.5).setTextColor(grey[0], grey[1], grey[2]); doc.text('HEIMDALL FOREST', PW - M, M - 2, { align:'right' });
     doc.setFont('helvetica','bold').setFontSize(15).setTextColor(green[0], green[1], green[2]); doc.text('PERFIL DE LÍNEA DE MADEREO', PW - M, M + 4, { align:'right' });
     doc.setFont('helvetica','normal').setFontSize(8.5).setTextColor(grey[0], grey[1], grey[2]); doc.text(titleOf(h), PW - M, M + 9, { align:'right' });
     doc.setDrawColor(green[0], green[1], green[2]).setLineWidth(0.6).line(M, M + 14, PW - M, M + 14);
@@ -2144,60 +2145,75 @@ async function makePdf(it){
   doc.addImage(img, 'JPEG', M + (cw - cwFit) / 2, M + 60, cwFit, chh);
   doc.setFont('helvetica','normal').setFontSize(7).setTextColor(grey[0], grey[1], grey[2]);
   doc.text('Cable con carga en la estación crítica (' + eN(res.limitStation.n) + '). Los árboles se dibujan colgando de la garra en cada estación.', M, M + 60 + chh + 4);
-  // tabla por estación
+  // tabla por estación (angosta, a la izquierda) y columna de textos a la derecha
   doc.addPage(); head();
-  const cols = [['Est.', 14, 'l'], ['Dist. (' + lu + ')', 22], ['Terreno (' + lu + ')', 24], ['Carga máx. (' + fu + ')', 26], ['Operativa (' + fu + ')', 26], ['Árboles', 18], ['Tensión (' + fu + ')', 26], ['Carro / piso (' + lu + ')', 26], ['Carga / piso (' + lu + ')', 26], ['Bajada garra (' + lu + ')', 30], ['Suspensión', 20], ['Límite', 19]];
+  const TW = 186, RX = M + TW + 6, RW = PW - M - RX, RH = 4.4;
+  const cols = [['Est.', '', 11, 'l'], ['Dist.', '(' + lu + ')', 15], ['Terreno', '(' + lu + ')', 17], ['Carga máx.', '(' + fu + ')', 17], ['Operativa', '(' + fu + ')', 17], ['Árboles', '', 13], ['Tensión', '(' + fu + ')', 17], ['Carro / piso', '(' + lu + ')', 17], ['Carga / piso', '(' + lu + ')', 17], ['Bajada', 'garra (' + lu + ')', 17], ['Susp.', '', 12], ['Límite', '', 16]];
   let y = M + 25;
   function thead(){
-    doc.setFillColor(green[0], green[1], green[2]).rect(M, y, PW - 2 * M, 6, 'F'); doc.setFont('helvetica','bold').setFontSize(7.2).setTextColor(255, 255, 255);
-    let x = M; cols.forEach(cc => { if (cc[2] === 'l') doc.text(cc[0], x + 1.5, y + 4); else doc.text(cc[0], x + cc[1] - 1.5, y + 4, { align:'right' }); x += cc[1]; }); y += 6;
+    doc.setFillColor(green[0], green[1], green[2]).rect(M, y, TW, 8, 'F'); doc.setFont('helvetica','bold').setFontSize(6.6).setTextColor(255, 255, 255);
+    let x = M; cols.forEach(cc => {
+      const ax = cc[3] === 'l' ? x + 1.5 : x + cc[2] - 1.5, al = cc[3] === 'l' ? {} : { align:'right' };
+      if (cc[1]){ doc.text(cc[0], ax, y + 3.2, al); doc.text(cc[1], ax, y + 6.5, al); } else doc.text(cc[0], ax, y + 4.9, al);
+      x += cc[2];
+    }); y += 8;
   }
   doc.setFont('helvetica','bold').setFontSize(9).setTextColor(ink[0], ink[1], ink[2]); doc.text('CARGA POR ESTACIÓN', M, y - 2); thead();
   res.rows.forEach((r, i) => {
-    if (y > PH - 20){ doc.addPage(); head(); y = M + 20; thead(); }
-    if (i % 2) doc.setFillColor(soft[0], soft[1], soft[2]).rect(M, y, PW - 2 * M, 4.8, 'F');
+    if (y > PH - 14){ doc.addPage(); head(); y = M + 20; thead(); }
+    if (i % 2) doc.setFillColor(soft[0], soft[1], soft[2]).rect(M, y, TW, RH, 'F');
     const vals = [String(eN(r.n)), FL('len', r.d), FL('len', r.ground), FL('frc', r.net), FL('frc', r.op), (treesOf(r.op, h.vma) == null ? '–' : String(treesOf(r.op, h.vma))), FL('frc', r.tensionOp), FL('len', r.clearCarriage), FL('len', r.clearLoad), FL('len', r.hoistNeed), r.frac < 1 ? 'parcial' : 'total', r.limit];
-    let x = M; doc.setFontSize(7.5);
+    let x = M;
     vals.forEach((v, k) => {
-      doc.setFont('helvetica', k === 4 ? 'bold' : 'normal');
+      doc.setFont('helvetica', k === 4 ? 'bold' : 'normal').setFontSize(k >= 10 ? 6.3 : 7);
       const bad = (k === 8 && r.clearLoad < cfg.minClear - 0.05) || (k === 9 && cfg.hoistMax && r.hoistNeed > cfg.hoistMax);
       doc.setTextColor(bad ? 180 : ink[0], bad ? 35 : ink[1], bad ? 24 : ink[2]);
-      if (k === 0) doc.text(v, x + 1.5, y + 3.4); else doc.text(v, x + cols[k][1] - 1.5, y + 3.4, { align:'right' });
-      x += cols[k][1];
-    }); y += 4.8;
+      if (k === 0) doc.text(v, x + 1.5, y + 3.1); else doc.text(v, x + cols[k][2] - 1.5, y + 3.1, { align:'right' });
+      x += cols[k][2];
+    }); y += RH;
   });
-  doc.setDrawColor(lineC[0], lineC[1], lineC[2]).line(M, y, PW - M, y); y += 6;
+  doc.setDrawColor(lineC[0], lineC[1], lineC[2]).line(M, y, M + TW, y);
+  // columna derecha: se dibuja en la primera hoja de la tabla
+  doc.setPage(2);
+  let ry = M + 23;
+  function para(txt, fs, bold, col, gap){
+    doc.setFont('helvetica', bold ? 'bold' : 'normal').setFontSize(fs).setTextColor(col[0], col[1], col[2]);
+    const ls = doc.splitTextToSize(txt, RW); doc.text(ls, RX, ry); ry += ls.length * fs * 0.41 + gap;
+  }
   if (h.vma > 0 && CFG.defaults.dens > 0){
-    if (y > PH - 40){ doc.addPage(); head(); y = M + 20; }
-    doc.setFont('helvetica','bold').setFontSize(9).setTextColor(ink[0], ink[1], ink[2]); doc.text('ÁRBOLES POR CICLO', M, y); y += 4.5;
-    doc.setFont('helvetica','normal').setFontSize(8); doc.text('VMA ' + nf(2).format(h.vma) + ' m³/árbol × ' + nf(0).format(CFG.defaults.dens) + ' kg/m³ = ' + FL('frc', treeW(h.vma)) + ' ' + fu + ' por árbol', M, y); y += 4.5;
-    doc.setFont('helvetica','bold'); doc.text(treeRangesTxt(treeRanges(res.rows, h.vma)), M, y, { maxWidth:PW - 2 * M }); y += 6;
+    para('ÁRBOLES POR CICLO', 9, true, ink, 1.5);
+    para('VMA ' + nf(2).format(h.vma) + ' m³/árbol × ' + nf(0).format(CFG.defaults.dens) + ' kg/m³ = ' + FL('frc', treeW(h.vma)) + ' ' + fu + ' por árbol', 7.5, false, ink, 1.2);
+    para(treeRangesTxt(treeRanges(res.rows, h.vma)), 8, true, ink, 4);
   }
-  y += 2;
   if (res.supports.length){
-    if (y > PH - 50){ doc.addPage(); head(); y = M + 20; }
-    doc.setFont('helvetica','bold').setFontSize(9).setTextColor(ink[0], ink[1], ink[2]); doc.text('FUERZA SOBRE LOS SOPORTES', M, y); y += 3;
+    para('FUERZA SOBRE LOS SOPORTES', 9, true, ink, 1.5);
     res.supports.forEach((sp, i) => {
-      doc.setFont('helvetica','normal').setFontSize(8); doc.setTextColor(ink[0], ink[1], ink[2]);
-      doc.text('Soporte ' + (i + 1) + ' · estación ' + Math.round(sp.node.d / cfg.step) + ' · altura ' + FL('len', sp.node.h) + ' ' + lu + ' · fuerza vertical máx. ' + FL('frc', sp.Fv) + ' ' + fu + ' · fuerza total máx. ' + FL('frc', sp.F) + ' ' + fu + (h.vma > 0 ? ' · VMA del rodal ' + nf(2).format(h.vma) + ' m³/árbol' : ''), M, y + 4.5 + i * 4.5);
+      para('Soporte ' + (i + 1) + ' · est. ' + Math.round(sp.node.d / cfg.step) + ' · altura ' + FL('len', sp.node.h) + ' ' + lu, 7.5, true, ink, 0.4);
+      para('Fuerza vertical máx. ' + FL('frc', sp.Fv) + ' ' + fu + ' · total máx. ' + FL('frc', sp.F) + ' ' + fu, 7.5, false, ink, 1.6);
     });
-    y += 4.5 * res.supports.length + 1;
-    doc.setFont('helvetica','normal').setFontSize(7.5); doc.setTextColor(grey[0], grey[1], grey[2]);
+    ry += 1.5;
     const vmaP = Sx.header.vma;
-    if (vmaP > 0 && vmaP <= 0.6){ doc.setTextColor(ink[0], ink[1], ink[2]); doc.text('Recomendación: VMA ' + String(vmaP).replace('.', ',') + ' (igual o menor a 0,6): usar canillera protectora en los árboles soporte.', M, y); y += 4; doc.setTextColor(grey[0], grey[1], grey[2]); }
-    doc.text('Soporte artificial o tutor: cortarlo a la altura del soporte más 2 m. Sacar los 2 primeros ciclos con el 50 % de la carga.', M, y); y += 4;
-    if (Sx.bajador){ doc.text('Con bajador del cable aéreo: carga al 60 % entre el último soporte y el bajador.', M, y); y += 4; }
-    y += 4;
+    if (vmaP > 0 && vmaP <= 0.6) para('Recomendación: VMA ' + String(vmaP).replace('.', ',') + ' (igual o menor a 0,6): usar canillera protectora en los árboles soporte.', 7, false, ink, 1.5);
+    para('Soporte artificial o tutor: cortarlo a la altura del soporte más 2 m. Sacar los 2 primeros ciclos con el 50 % de la carga.', 7, false, grey, 1.5);
+    if (Sx.bajador) para('Con bajador del cable aéreo: carga al 60 % entre el último soporte y el bajador.', 7, false, grey, 1.5);
+    ry += 3;
   }
-  if (y > PH - 48){ doc.addPage(); head(); y = M + 20; }
-  doc.setFont('helvetica','bold').setFontSize(9).setTextColor(ink[0], ink[1], ink[2]); doc.text('TOMA DE CONOCIMIENTO DE PERFIL', M, y); y += 3;
-  const bw = (PW - 2 * M - 2 * 4) / 3;
-  [['Nombre y firma instalador', ''], ['Nombre y firma operador de torre', ''], ['Entrega el perfil', [fi.entrega, fi.cargo].filter(Boolean).join(' · ')]].forEach((bx, i) => {
-    const x = M + i * (bw + 4);
-    doc.setDrawColor(lineC[0], lineC[1], lineC[2]).setLineWidth(0.3).rect(x, y, bw, 28);
-    doc.setFont('helvetica','normal').setFontSize(7.5).setTextColor(grey[0], grey[1], grey[2]); doc.text(bx[0], x + 2, y + 4);
-    if (bx[1]){ doc.setFont('helvetica','bold').setFontSize(8.5).setTextColor(ink[0], ink[1], ink[2]); doc.text(bx[1], x + 2, y + 24); }
-  });
+  const firmas = [['Nombre y firma instalador', ''], ['Nombre y firma operador de torre', ''], ['Entrega el perfil', [fi.entrega, fi.cargo].filter(Boolean).join(' · ')]];
+  const avail = PH - 12 - (ry + 5), bhS = Math.min(26, avail / 3 - 2);
+  function caja(bx, x, yy, w, hh){
+    doc.setDrawColor(lineC[0], lineC[1], lineC[2]).setLineWidth(0.3).rect(x, yy, w, hh);
+    doc.setFont('helvetica','normal').setFontSize(7.5).setTextColor(grey[0], grey[1], grey[2]); doc.text(bx[0], x + 2, yy + 4);
+    if (bx[1]){ doc.setFont('helvetica','bold').setFontSize(8.5).setTextColor(ink[0], ink[1], ink[2]); doc.text(bx[1], x + 2, yy + hh - 3); }
+  }
+  if (bhS >= 15){
+    doc.setFont('helvetica','bold').setFontSize(9).setTextColor(ink[0], ink[1], ink[2]); doc.text('TOMA DE CONOCIMIENTO DE PERFIL', RX, ry + 1); ry += 4;
+    firmas.forEach((bx, i) => caja(bx, RX, ry + i * (bhS + 2), RW, bhS));
+  } else {
+    doc.addPage(); head(); let yy = M + 22;
+    doc.setFont('helvetica','bold').setFontSize(9).setTextColor(ink[0], ink[1], ink[2]); doc.text('TOMA DE CONOCIMIENTO DE PERFIL', M, yy); yy += 3;
+    const bw = (PW - 2 * M - 2 * 4) / 3;
+    firmas.forEach((bx, i) => caja(bx, M + i * (bw + 4), yy, bw, 28));
+  }
   const n = doc.getNumberOfPages();
   for (let i = 1; i <= n; i++){
     doc.setPage(i); doc.setFont('helvetica','normal').setFontSize(7).setTextColor(grey[0], grey[1], grey[2]);
