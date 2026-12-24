@@ -289,6 +289,7 @@ details li{margin:3px 0}
             <label><input type="radio" name="susp" id="susp-partial" value="partial"> Parcial</label>
             <label><input type="radio" name="susp" id="susp-full" value="full"> Total</label>
           </div>
+          <label class="span2 chk" style="margin-top:10px"><input type="checkbox" id="f-bajador"> Se usa bajador del cable aéreo (carga al 60 % después del último soporte)</label>
           <label style="margin-top:10px">Parte del peso que carga el cable en parcial (0 a 1)<input type="text" inputmode="decimal" id="f-frac"></label>
           <p class="hint">Total: el árbol va entero en el aire y el cable carga todo el peso. Parcial: la copa arrastra en el suelo y el cable carga solo una parte. Automática elige parcial en las estaciones donde la garra va más baja que el largo del árbol, y total donde pasa más alto. El 0,5 sale de un árbol parejo apoyado de un extremo y está por calibrar con LoggerPC.</p>
         </section>
@@ -1167,7 +1168,9 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var n,r,i,a,
       runMin = Math.min(runMin, net);
       const toLanding = runMin;
       const capOp = cfg.hoistCap > 0 ? Math.min(cfg.opCap, cfg.hoistCap) : cfg.opCap;
-      const op = Math.max(0, Math.min(capOp, Math.floor(toLanding / cfg.opRound) * cfg.opRound));
+      const lastSupD = nSup ? m.nodes[nSup].d : 0;
+      const bajF = (cfg.bajador && dd > lastSupD) ? 0.6 : 1;
+      const op = Math.max(0, Math.min(capOp, Math.floor(toLanding * bajF / cfg.opRound) * cfg.opRound));
       const sNet = stateAt(m, L0, dd, net);
       const sOp = stateAt(m, L0, dd, op);
       const sEmpty = stateAt(m, L0, dd, 0);
@@ -1180,6 +1183,8 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var n,r,i,a,
         clearLoad: sOp ? sOp.clear - cfg.tag : NaN,
         hoistNeed: sEmpty ? sEmpty.clear : NaN,
         frac: fracFor(m, L0, dd),
+        bajador: bajF < 1,
+        ang: carriageAngle(m, L0, dd, op),
         cableMin: null
       };
       if (sOp) {
@@ -1201,6 +1206,25 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var n,r,i,a,
       hoistMax: cfg.hoistMax > 0 ? cfg.hoistMax : 0,
       feasible: limitP > 0
     };
+  }
+
+  /* Ángulo entre los dos tramos del cable en el carro (180° = cable recto). */
+  function carriageAngle(m, L0, dd, P) {
+    const sh = shapeAt(m, L0, dd, P);
+    if (!sh || !sh.carriage) return NaN;
+    const pts = sh.pts, dc = sh.carriage.d, zc = sh.carriage.z;
+    function zAt(d) {
+      if (d <= pts[0][0]) return pts[0][1];
+      for (let i = 1; i < pts.length; i++) if (pts[i][0] >= d) { const a = pts[i - 1], b = pts[i], t = (d - a[0]) / (b[0] - a[0] || 1); return a[1] + t * (b[1] - a[1]); }
+      return pts[pts.length - 1][1];
+    }
+    const s = 4.5, dl = Math.max(pts[0][0], dc - s), dr = Math.min(pts[pts.length - 1][0], dc + s);
+    if (dc - dl < 1 || dr - dc < 1) return NaN;
+    const a1 = Math.atan2(zAt(dl) - zc, dc - dl), a2 = Math.atan2(zAt(dr) - zc, dr - dc);
+    // vectores desde el carro hacia cada lado
+    const v1 = [-(dc - dl), zAt(dl) - zc], v2 = [dr - dc, zAt(dr) - zc];
+    const dot = v1[0] * v2[0] + v1[1] * v2[1], n = Math.hypot(v1[0], v1[1]) * Math.hypot(v2[0], v2[1]);
+    return Math.acos(Math.max(-1, Math.min(1, dot / n))) * 180 / Math.PI;
   }
 
   /* ---------- Forma del cable para dibujar ---------- */
@@ -1262,16 +1286,17 @@ const defConfig = () => ({ units:'metric', company:{ nombre:'', rut:'', direccio
   defaults:{ step:10, minClear:0.5, opCap:3000, opRound:100, E:90, reserva:24 } });
 const defEquipos = () => ({
   torres:[
+    { id:'t-c', nombre:'Alpine · cable aéreo 7/8" (22 mm)', mastil:12, largo:450, ext:20, Tmax:12000, skyline:{diam:22,w:2.86,T:13200}, mainline:{diam:14,w:1.2,T:5930}, haulback:{diam:8,w:0.27,T:1593} },
     { id:'t-a', nombre:'Alpine · cable 20 mm (LoggerPC)', mastil:12, largo:450, ext:20, skyline:{diam:20,w:2.4,T:13000}, mainline:{diam:13,w:0.9,T:6500}, haulback:{diam:12,w:0.42,T:4022} },
     { id:'t-b', nombre:'Alpine · cable 22 mm (Huequecura)', mastil:12, largo:450, ext:20, skyline:{diam:22,w:2.8,T:15000}, mainline:{diam:14,w:1.2,T:6570}, haulback:{diam:8,w:0.27,T:1593} }
   ],
   carros:[
-    { id:'c-bere', nombre:'Bereuter MGW-3045 con garra', tipo:'garra', peso:1300, tag:2, hoistMax:30, hoist:{ diam:null, mbl:null, sf:null, partes:1 } },
+    { id:'c-bere', nombre:'Bereuter MGW-3045 con garra', tipo:'garra', peso:1350, tag:2, hoistMax:30, hoist:{ diam:null, mbl:null, sf:null, partes:1 } },
     { id:'c-wyssen', nombre:'Wyssen con estroberos (peso por confirmar)', tipo:'estroberos', peso:0, tag:2, hoistMax:0, hoist:{ diam:null, mbl:null, sf:null, partes:1 } }
   ]
 });
-const defSim = () => ({ prof:null, fname:'', header:{ fundo:'', cancha:'', perfil:'', rodal:'', vma:null, autor:(CFG && CFG.firma ? CFG.firma.entrega : '') || '' }, torreId:'t-a', carroId:'c-bere',
-  towerSt:2, tailSt:19, tailH:0, yardFromSt:3, yardToSt:13, supports:[], mastilOv:null, tag:null, lenMode:'auto', L0:null, treeLen:27, susp:'auto', frac:0.5, showTrees:true });
+const defSim = () => ({ prof:null, fname:'', header:{ fundo:'', cancha:'', perfil:'', rodal:'', vma:null, autor:(CFG && CFG.firma ? CFG.firma.entrega : '') || '' }, torreId:'t-c', carroId:'c-bere',
+  towerSt:2, tailSt:19, tailH:0, yardFromSt:3, yardToSt:13, supports:[], mastilOv:null, tag:null, lenMode:'auto', L0:null, treeLen:27, susp:'auto', frac:0.5, showTrees:true, bajador:false });
 CFG = defConfig(); EQ = defEquipos(); S = defSim();
 const R = { res:null, sel:0, token:0, timer:null };
 let PF = [];
@@ -1292,7 +1317,12 @@ function save(){
 function applySnapshot(d){
   if (!d || typeof d !== 'object') return false;
   if (d.config) CFG = Object.assign(defConfig(), d.config, { company:Object.assign(defConfig().company, d.config.company||{}), firma:Object.assign(defConfig().firma, d.config.firma||{}), defaults:Object.assign(defConfig().defaults, d.config.defaults||{}) });
-  if (d.equipos && Array.isArray(d.equipos.torres) && Array.isArray(d.equipos.carros)) EQ = d.equipos;
+  if (d.equipos && Array.isArray(d.equipos.torres) && Array.isArray(d.equipos.carros)){
+    EQ = d.equipos;
+    const seed = defEquipos();
+    if (!EQ.torres.some(t => t.id === 't-c')) EQ.torres.unshift(seed.torres[0]);
+    EQ.carros.forEach(c => { if (c.id === 'c-bere' && c.peso === 1300) c.peso = 1350; });
+  }
   if (d.sim){
     S = Object.assign(defSim(), d.sim, { header:Object.assign(defSim().header, d.sim.header||{}) });
     S.prof = d.sim.prof && d.sim.prof.d && d.sim.prof.d.length > 10 ? Skyline.profileFromArrays(d.sim.prof.d, d.sim.prof.z) : null;
@@ -1401,7 +1431,7 @@ function refreshSimFields(){
   ['towerSt','tailSt','yardFromSt','yardToSt','tailH','mastilOv','tag','treeLen'].forEach(bindVal);
   ['auto','partial','full'].forEach(v => { const e = $('susp-' + v); if (e) e.checked = S.susp === v; });
   $('f-frac').value = String(S.frac).replace('.', ',');
-  $('show-trees').checked = S.showTrees !== false;
+  $('show-trees').checked = S.showTrees !== false; $('f-bajador').checked = !!S.bajador;
   $('h-cancha').value = S.header.cancha; $('h-perfil').value = S.header.perfil; $('h-autor').value = S.header.autor || ''; setVmaField(); refreshHeaderLists();
   refreshSelects();
   document.querySelectorAll('.u-len').forEach(e => e.textContent = U('len').u);
@@ -1420,7 +1450,7 @@ $('tail-raised').addEventListener('change', e => {
 });
 function renderSummary(){
   const t = torre(), c = carro(); if (!t || !c){ $('sum-equip').textContent = ''; return; }
-  $('sum-equip').textContent = 'Cable ' + F('mpl', t.skyline.w) + ' ' + U('mpl').u + ' · tensión de diseño ' + F('frc', t.skyline.T) + ' ' + U('frc').u + ' · carro ' + F('frc', c.peso) + ' ' + U('frc').u;
+  $('sum-equip').textContent = 'Cable ' + F('mpl', t.skyline.w) + ' ' + U('mpl').u + ' · tensión de diseño ' + F('frc', t.Tmax > 0 ? Math.min(t.skyline.T, t.Tmax) : t.skyline.T) + ' ' + U('frc').u + (t.Tmax > 0 && t.Tmax < t.skyline.T ? ' (límite de la torre)' : '') + ' · carro ' + F('frc', c.peso) + ' ' + U('frc').u;
 }
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch])); }
 
@@ -1493,6 +1523,7 @@ $('btn-addsup').addEventListener('click', () => {
 });
 document.querySelectorAll('input[name=susp]').forEach(r => r.addEventListener('change', () => { S.susp = r.value; schedule(0); }));
 $('f-frac').addEventListener('change', () => { const v = parseFloat($('f-frac').value.replace(',', '.')); if (Number.isFinite(v) && v > 0 && v < 1) S.frac = v; $('f-frac').value = String(S.frac).replace('.', ','); schedule(0); });
+$('f-bajador').addEventListener('change', e => { S.bajador = e.target.checked; schedule(0); });
 $('show-trees').addEventListener('change', e => { S.showTrees = e.target.checked; drawChart(); save(); });
 $('vex').addEventListener('change', () => { drawChart(); save(); });
 
@@ -1525,7 +1556,7 @@ function buildCfg(Sx){
   if (!(mastil > 0) || !Number.isFinite(tag) || tag < 0) return { error:'Revisa el mástil y el largo del tag.' };
   if (Sx.lenMode === 'manual' && !(Sx.L0 > 0)) return { error:'Escribe el largo sin estirar o vuelve a Optimizar.' };
   return { cfg:{ towerD:(Sx.towerSt-1)*step, tailD:(Sx.tailSt-1)*step, yardFrom:(Sx.yardFromSt-1)*step, yardTo:(Sx.yardToSt-1)*step,
-    towerH:mastil, tailH:Sx.tailH || 0, w:t.skyline.w, Tdes:t.skyline.T, E:df.E, Wc:c.peso, tag:tag, minClear:df.minClear, step:step,
+    towerH:mastil, tailH:Sx.tailH || 0, w:t.skyline.w, Tdes:(t.Tmax > 0 ? Math.min(t.skyline.T, t.Tmax) : t.skyline.T), bajador:!!Sx.bajador, E:df.E, Wc:c.peso, tag:tag, minClear:df.minClear, step:step,
     opCap:df.opCap, opRound:df.opRound, Pmax:15000, hoistMax:(c.hoistMax > 0 ? c.hoistMax : 0), hoistCap:hoistCapOf(c), treeLen:Sx.treeLen, susp:Sx.susp, frac:Sx.frac,
     supports:Sx.supports.map(s => ({ d:(s.st-1)*step, h:s.h })), L0:Sx.lenMode === 'manual' ? Sx.L0 : 0 } };
 }
@@ -1580,6 +1611,10 @@ function render(){
   const avail = tq && tq.largo > 0 ? tq.largo : 450, extm = tq && tq.ext > 0 ? tq.ext : 20, need = res.L0 + reserva;
   if (need > avail + extm + 0.05){ kind = 'bad'; text = 'El cable no alcanza: se necesitan unos ' + F('len', need) + ' ' + U('len').u + ' de cable carril y la torre tiene ' + F('len', avail) + ' ' + U('len').u + ' (' + F('len', avail + extm) + ' ' + U('len').u + ' con extensión). ' + (kind === 'bad' ? '' : '') + text; }
   else if (need > avail + 0.05){ if (kind === 'good') kind = 'warn'; text = 'Hace falta una extensión de cable de unos ' + F('len', need - avail) + ' ' + U('len').u + ' al final (se puede hasta ' + F('len', extm) + ' ' + U('len').u + ', pero es poco usual). ' + text; }
+  if (!res.supports.length){
+    const bajo = res.rows.filter(x => x.op > 0 && x.ang < 155);
+    if (bajo.length){ if (kind === 'good') kind = 'warn'; text = 'El ángulo del cable en el carro baja de 155° en las estaciones ' + bajo.map(x => x.n).join(', ') + ' (mínimo ' + n1(Math.min.apply(null, bajo.map(x => x.ang))) + '°). Es el límite recomendado en el manual de Arauco para línea directa. ' + text; }
+  }
   const lim = res.limitStation;
   const tiles = [
     ['Carga límite', F('frc', res.limitP), fu, 'la más baja de la zona', false],
@@ -1635,7 +1670,7 @@ function renderSupportsResult(){
   if (!res.supports.length){ box.innerHTML = '<p class="hint" style="margin:0">Esta línea es directa, sin soportes. Agrega uno en el paso 3 y verás aquí la fuerza que le llega.</p>'; return; }
   box.innerHTML = '<div class="tablewrap"><table><thead><tr><th>Soporte</th><th>Estación</th><th>Altura (' + lu + ')</th><th>Fuerza vertical máx. (' + fu + ')</th><th>Fuerza total máx. (' + fu + ')</th><th>Con el carro en est.</th></tr></thead><tbody>' +
     res.supports.map((s,i) => '<tr><td>' + (i+1) + '</td><td>' + (Math.round(s.node.d / step) + 1) + '</td><td>' + F('len', s.node.h) + '</td><td><b>' + F('frc', s.Fv) + '</b></td><td>' + F('frc', s.F) + '</td><td>' + (s.atStation != null ? Math.round(s.atStation / step) + 1 : '—') + '</td></tr>').join('') +
-    '</tbody></table></div>' + (S.header.vma > 0 ? '<p class="hint">Rodal ' + esc(S.header.rodal || '—') + ' · VMA ' + nf(3).format(S.header.vma) + ' m³/árbol. Es el dato de referencia del árbol de soporte; aún no hay una regla que lo compare con la fuerza.</p>' : '<p class="hint">Elige el rodal en el paso 1 para tener el VMA como referencia del árbol de soporte.</p>') + '<p class="hint">Es la fuerza del cable con la carga operativa sugerida en cada estación, y se informa la más alta. Compárala con lo que aguanta el árbol según el VMA del rodal.</p>';
+    '</tbody></table></div>' + (S.header.vma > 0 ? (S.header.vma > 0 && S.header.vma <= 0.6 ? '<p class="hint" style="color:var(--warn)"><b>Recomendación:</b> con VMA ' + nf(3).format(S.header.vma) + ' (igual o menor a 0,6) usar canillera protectora en los árboles soporte, como en la pág. 89 del manual.</p>' : '') + '<p class="hint">Soporte artificial o tutor: cortarlo a la altura del soporte más 2 m, y sacar los 2 primeros ciclos con el 50 % de la carga.</p>' + '<p class="hint">Rodal ' + esc(S.header.rodal || '—') + ' · VMA ' + nf(3).format(S.header.vma) + ' m³/árbol. Es el dato de referencia del árbol de soporte; aún no hay una regla que lo compare con la fuerza.</p>' : '<p class="hint">Elige el rodal en el paso 1 para tener el VMA como referencia del árbol de soporte.</p>') + '<p class="hint">Es la fuerza del cable con la carga operativa sugerida en cada estación, y se informa la más alta. Compárala con lo que aguanta el árbol según el VMA del rodal.</p>';
 }
 
 /* ---------- Gráfico ---------- */
@@ -1777,7 +1812,7 @@ function eqInput(col, id, path, label, kind, val){
 function renderEquipos(){
   $('torres').innerHTML = EQ.torres.map(t =>
     '<div class="eqcard"><div class="head">' + eqInput('torres', t.id, 'nombre', 'Nombre', 'text', t.nombre) + '<button class="btn small danger" type="button" data-rm="torres" data-id="' + t.id + '">Eliminar</button></div>' +
-    '<div class="grid2">' + eqInput('torres', t.id, 'mastil', 'Altura del mástil', 'len', t.mastil) + eqInput('torres', t.id, 'largo', 'Largo del cable carril', 'len', t.largo != null ? t.largo : 450) + eqInput('torres', t.id, 'ext', 'Extensión posible (poco usual)', 'len', t.ext != null ? t.ext : 20) + '</div>' +
+    '<div class="grid2">' + eqInput('torres', t.id, 'mastil', 'Altura del mástil', 'len', t.mastil) + eqInput('torres', t.id, 'largo', 'Largo del cable carril', 'len', t.largo != null ? t.largo : 450) + eqInput('torres', t.id, 'ext', 'Extensión posible (poco usual)', 'len', t.ext != null ? t.ext : 20) + eqInput('torres', t.id, 'Tmax', 'Tensión máx. de la torre, tambor lleno (0 = sin límite)', 'frc', t.Tmax || 0) + '</div>' +
     '<h3>Cable carril (skyline)</h3><div class="grid3">' + eqInput('torres', t.id, 'skyline.diam', 'Diámetro', 'mm', t.skyline.diam) + eqInput('torres', t.id, 'skyline.w', 'Masa por largo', 'mpl', t.skyline.w) + eqInput('torres', t.id, 'skyline.T', 'Tensión de diseño', 'frc', t.skyline.T) + '</div>' +
     '<h3>Línea de arrastre (mainline)</h3><div class="grid3">' + eqInput('torres', t.id, 'mainline.diam', 'Diámetro', 'mm', t.mainline.diam) + eqInput('torres', t.id, 'mainline.w', 'Masa por largo', 'mpl', t.mainline.w) + eqInput('torres', t.id, 'mainline.T', 'Tensión de diseño', 'frc', t.mainline.T) + '</div>' +
     '<h3>Retorno (haulback)</h3><div class="grid3">' + eqInput('torres', t.id, 'haulback.diam', 'Diámetro', 'mm', t.haulback.diam) + eqInput('torres', t.id, 'haulback.w', 'Masa por largo', 'mpl', t.haulback.w) + eqInput('torres', t.id, 'haulback.T', 'Tensión de diseño', 'frc', t.haulback.T) + '</div></div>').join('') || '<p class="hint">No hay torres. Agrega una.</p>';
@@ -2096,7 +2131,13 @@ async function makePdf(it){
       doc.setFont('helvetica','normal').setFontSize(8); doc.setTextColor(ink[0], ink[1], ink[2]);
       doc.text('Soporte ' + (i + 1) + ' · estación ' + (Math.round(sp.node.d / cfg.step) + 1) + ' · altura ' + FL('len', sp.node.h) + ' ' + lu + ' · fuerza vertical máx. ' + FL('frc', sp.Fv) + ' ' + fu + ' · fuerza total máx. ' + FL('frc', sp.F) + ' ' + fu + (h.vma > 0 ? ' · VMA del rodal ' + nf(2).format(h.vma) + ' m³/árbol' : ''), M, y + 4.5 + i * 4.5);
     });
-    y += 4.5 * res.supports.length + 8;
+    y += 4.5 * res.supports.length + 1;
+    doc.setFont('helvetica','normal').setFontSize(7.5); doc.setTextColor(grey[0], grey[1], grey[2]);
+    const vmaP = Sx.header.vma;
+    if (vmaP > 0 && vmaP <= 0.6){ doc.setTextColor(ink[0], ink[1], ink[2]); doc.text('Recomendación: VMA ' + String(vmaP).replace('.', ',') + ' (igual o menor a 0,6): usar canillera protectora en los árboles soporte.', M, y); y += 4; doc.setTextColor(grey[0], grey[1], grey[2]); }
+    doc.text('Soporte artificial o tutor: cortarlo a la altura del soporte más 2 m. Sacar los 2 primeros ciclos con el 50 % de la carga.', M, y); y += 4;
+    if (Sx.bajador){ doc.text('Con bajador del cable aéreo: carga al 60 % entre el último soporte y el bajador.', M, y); y += 4; }
+    y += 4;
   }
   if (y > PH - 48){ doc.addPage(); head(); y = M + 20; }
   doc.setFont('helvetica','bold').setFontSize(9).setTextColor(ink[0], ink[1], ink[2]); doc.text('TOMA DE CONOCIMIENTO DE PERFIL', M, y); y += 3;
