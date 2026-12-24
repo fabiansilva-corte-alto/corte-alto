@@ -1094,37 +1094,36 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var n,r,i,a,
   }
 
   async function optimize(m, stations, onProgress, yieldFn) {
+    // El largo sin estirar puede ser menor que la distancia entre apoyos: con tensión el cable se alarga.
     const Lc = m.Lc;
-    const NG = 30, fLo = 2e-4, fHi = 0.06;
-    let best = { J: -1, f: fLo };
+    const NG = 80, fLo = -0.012, fHi = 0.04;
+    let best = { J: -1, f: fLo, i: 0 };
     const frs = [];
-    for (let i = 0; i < NG; i++) frs.push(fLo * Math.pow(fHi / fLo, i / (NG - 1)));
+    for (let i = 0; i < NG; i++) frs.push(fLo + (fHi - fLo) * i / (NG - 1));
     const totalSteps = NG + 14;
     let done = 0;
-    const Js = [];
     for (let i = 0; i < NG; i++) {
       const J = objective(m, stations, Lc * (1 + frs[i]));
-      Js.push(J);
       if (J > best.J) best = { J: J, f: frs[i], i: i };
       done++;
       if (onProgress) onProgress(done / totalSteps);
       if (yieldFn) await yieldFn();
     }
-    let a = Math.log(frs[Math.max(0, best.i - 1)]), b = Math.log(frs[Math.min(NG - 1, best.i + 1)]);
+    let a = frs[Math.max(0, best.i - 1)], b = frs[Math.min(NG - 1, best.i + 1)];
     const gr = (Math.sqrt(5) - 1) / 2;
     let c = b - gr * (b - a), d = a + gr * (b - a);
-    let Jc = objective(m, stations, Lc * (1 + Math.exp(c)));
-    let Jd = objective(m, stations, Lc * (1 + Math.exp(d)));
+    let Jc = objective(m, stations, Lc * (1 + c));
+    let Jd = objective(m, stations, Lc * (1 + d));
     for (let it = 0; it < 12; it++) {
-      if (Jc > Jd) { b = d; d = c; Jd = Jc; c = b - gr * (b - a); Jc = objective(m, stations, Lc * (1 + Math.exp(c))); }
-      else { a = c; c = d; Jc = Jd; d = a + gr * (b - a); Jd = objective(m, stations, Lc * (1 + Math.exp(d))); }
+      if (Jc > Jd) { b = d; d = c; Jd = Jc; c = b - gr * (b - a); Jc = objective(m, stations, Lc * (1 + c)); }
+      else { a = c; c = d; Jc = Jd; d = a + gr * (b - a); Jd = objective(m, stations, Lc * (1 + d)); }
       done++;
       if (onProgress) onProgress(Math.min(1, done / totalSteps));
       if (yieldFn) await yieldFn();
     }
     let fBest = best.f, Jbest = best.J;
-    if (Jc > Jbest) { Jbest = Jc; fBest = Math.exp(c); }
-    if (Jd > Jbest) { Jbest = Jd; fBest = Math.exp(d); }
+    if (Jc > Jbest) { Jbest = Jc; fBest = c; }
+    if (Jd > Jbest) { Jbest = Jd; fBest = d; }
     return { L0: Lc * (1 + fBest), J: Jbest, Lc: Lc };
   }
 
