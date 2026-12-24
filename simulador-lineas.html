@@ -460,6 +460,7 @@ details li{margin:3px 0}
         <div class="grid2">
           <label>Estación cada (<span class="u-len"></span>)<input type="text" inputmode="decimal" id="d-step"></label>
           <label>Holgura mínima carga/piso (<span class="u-len"></span>)<input type="text" inputmode="decimal" id="d-minClear"></label>
+          <label>Cable extra para amarres (<span class="u-len"></span>)<input type="text" inputmode="decimal" id="d-reserva"></label>
           <label>Carga operativa máxima (<span class="u-frc"></span>)<input type="text" inputmode="decimal" id="d-opCap"></label>
           <label>Módulo elástico E (GPa)<input type="text" inputmode="decimal" id="d-E"></label>
         </div>
@@ -1258,11 +1259,11 @@ const n0 = v => nf(0).format(v), n1 = v => nf(1).format(v), n2 = v => nf(2).form
 /* ---------- Datos por defecto ---------- */
 const SEED_FUNDOS = [{"nombre": "EL BAJIO LOTE A", "activo": true, "rodales": [{"nombre": "199803", "vma": 0.38}, {"nombre": "199902", "vma": 0.47}, {"nombre": "199901", "vma": 0.48}, {"nombre": "199801", "vma": 0.54}]}, {"nombre": "HIJUELA LARGA Y OTROS", "activo": true, "rodales": [{"nombre": "199702", "vma": 1.25}, {"nombre": "199801", "vma": 1.25}]}, {"nombre": "JAUJA", "activo": true, "rodales": [{"nombre": "200105", "vma": 1.64}, {"nombre": "200409", "vma": 1}, {"nombre": "200405", "vma": 1}, {"nombre": "199802", "vma": 1.85}, {"nombre": "200002", "vma": 1.56}]}, {"nombre": "LOS ALPES HIJ 1", "activo": true, "rodales": [{"nombre": "199201", "vma": 1.14}, {"nombre": "199901", "vma": 1.14}, {"nombre": "200501", "vma": 0.53}, {"nombre": "200502", "vma": 0.74}, {"nombre": "200506", "vma": 0.53}, {"nombre": "200503", "vma": 0.53}]}, {"nombre": "EL OLIVILLO", "activo": false, "rodales": [{"nombre": "200401", "vma": 0.736}, {"nombre": "200601", "vma": 1.09}]}, {"nombre": "SANTA ROSA", "activo": false, "rodales": [{"nombre": "198801", "vma": 0.49}, {"nombre": "198802", "vma": 0.49}, {"nombre": "198803", "vma": 0.49}, {"nombre": "200501", "vma": 0.27}, {"nombre": "200502", "vma": 0.28}, {"nombre": "200504", "vma": 0.27}, {"nombre": "200505", "vma": 0.28}]}];
 const defConfig = () => ({ units:'metric', company:{ nombre:'', rut:'', direccion:'', telefono:'', correo:'' }, logo:null, firma:{ entrega:'', cargo:'' }, fundos:[],
-  defaults:{ step:10, minClear:0.5, opCap:3000, opRound:100, E:90 } });
+  defaults:{ step:10, minClear:0.5, opCap:3000, opRound:100, E:90, reserva:24 } });
 const defEquipos = () => ({
   torres:[
-    { id:'t-a', nombre:'Alpine · cable 20 mm (LoggerPC)', mastil:12, skyline:{diam:20,w:2.4,T:13000}, mainline:{diam:13,w:0.9,T:6500}, haulback:{diam:12,w:0.42,T:4022} },
-    { id:'t-b', nombre:'Alpine · cable 22 mm (Huequecura)', mastil:12, skyline:{diam:22,w:2.8,T:15000}, mainline:{diam:14,w:1.2,T:6570}, haulback:{diam:8,w:0.27,T:1593} }
+    { id:'t-a', nombre:'Alpine · cable 20 mm (LoggerPC)', mastil:12, largo:450, ext:20, skyline:{diam:20,w:2.4,T:13000}, mainline:{diam:13,w:0.9,T:6500}, haulback:{diam:12,w:0.42,T:4022} },
+    { id:'t-b', nombre:'Alpine · cable 22 mm (Huequecura)', mastil:12, largo:450, ext:20, skyline:{diam:22,w:2.8,T:15000}, mainline:{diam:14,w:1.2,T:6570}, haulback:{diam:8,w:0.27,T:1593} }
   ],
   carros:[
     { id:'c-bere', nombre:'Bereuter MGW-3045 con garra', tipo:'garra', peso:1300, tag:2, hoistMax:30, hoist:{ diam:null, mbl:null, sf:null, partes:1 } },
@@ -1564,7 +1565,8 @@ function render(){
   const res = R.res; if (!res) return;
   const cfg = res.m.cfg, fu = U('frc').u;
   let kind = 'good', text = '';
-  if (!res.feasible){ kind = 'bad'; text = 'No hay largo de cable que deje la holgura mínima en toda la zona de madereo. La línea necesita más altura de mástil, un soporte o una zona más corta.'; }
+  if (S.lenMode === 'manual' && res.L0 < res.Lc - 0.05){ kind = 'bad'; text = 'El largo sin estirar (' + F('len', res.L0) + ' ' + U('len').u + ') es menor que la distancia en línea recta entre torre, soportes y ancla (' + F('len', res.Lc) + ' ' + U('len').u + '): el cable no alcanza a llegar. Aumenta el largo o usa «Optimizar».'; }
+  else if (!res.feasible){ kind = 'bad'; text = 'No hay largo de cable que deje la holgura mínima en toda la zona de madereo. La línea necesita más altura de mástil, un soporte o una zona más corta.'; }
   else if (res.limitP < 1000){ kind = 'warn'; text = 'La carga límite es baja. Revisa el mástil, los soportes o la zona de madereo.'; }
   else { text = 'La línea carga hasta ' + F('frc', res.opSuggested) + ' ' + fu + ' en toda la zona de madereo con esta torre y este carro.'; }
   const over = res.hoistMax ? res.rows.filter(x => x.hoistNeed > res.hoistMax) : [];
@@ -1574,12 +1576,17 @@ function render(){
     text = 'La garra no alcanza el suelo en las estaciones ' + over.map(x => x.n).join(', ') + ': el cable aéreo queda a más de ' + F('len', res.hoistMax) + ' ' + U('len').u + ' (máx. ' + F('len', Math.max.apply(null, over.map(x => x.hoistNeed))) + ' ' + U('len').u + ' con el carro vacío). ' +
       (direct ? 'Al ser línea directa se puede trabajar con línea viva, bajando el cable aéreo para tomar la madera.' : 'Con soportes el cable debe ir siempre tenso. Cambia la altura de los soportes o la zona de madereo.') + ' ' + text;
   }
+  const tq = torre(), dfc = effDef(), reserva = dfc.reserva != null ? dfc.reserva : 24;
+  const avail = tq && tq.largo > 0 ? tq.largo : 450, extm = tq && tq.ext > 0 ? tq.ext : 20, need = res.L0 + reserva;
+  if (need > avail + extm + 0.05){ kind = 'bad'; text = 'El cable no alcanza: se necesitan unos ' + F('len', need) + ' ' + U('len').u + ' de cable carril y la torre tiene ' + F('len', avail) + ' ' + U('len').u + ' (' + F('len', avail + extm) + ' ' + U('len').u + ' con extensión). ' + (kind === 'bad' ? '' : '') + text; }
+  else if (need > avail + 0.05){ if (kind === 'good') kind = 'warn'; text = 'Hace falta una extensión de cable de unos ' + F('len', need - avail) + ' ' + U('len').u + ' al final (se puede hasta ' + F('len', extm) + ' ' + U('len').u + ', pero es poco usual). ' + text; }
   const lim = res.limitStation;
   const tiles = [
     ['Carga límite', F('frc', res.limitP), fu, 'la más baja de la zona', false],
     ['Carga operativa sugerida', F('frc', res.opSuggested), fu, 'centena inferior, máx. ' + F('frc', cfg.opCap), true],
     ['Largo sin estirar', F('len', res.L0), U('len').u, 'en línea recta: ' + F('len', res.Lc) + ' ' + U('len').u, false],
     ['Bajada máx. de la garra', F('len', Math.max.apply(null, res.rows.map(x => x.hoistNeed))), U('len').u, res.hoistMax ? 'límite del carro: ' + F('len', res.hoistMax) + ' ' + U('len').u : 'este carro no tiene límite', false],
+    ['Cable carril necesario', F('len', need), U('len').u, 'de ' + F('len', avail) + ' ' + U('len').u + ' que tiene la torre' + (need > avail + 0.05 ? (need > avail + extm + 0.05 ? ' · no alcanza' : ' · con extensión') : ''), false],
     ['Estación crítica', String(lim.n), '', 'a ' + F('len', lim.d) + ' ' + U('len').u + ' · limita por ' + lim.limit, false]
   ];
   $('tiles').innerHTML = tiles.map(t => '<div class="tile' + (t[4] ? ' main' : '') + '"><div class="k">' + t[0] + '</div><div class="v">' + t[1] + '<small>' + t[2] + '</small></div><div class="s">' + t[3] + '</div></div>').join('');
@@ -1770,7 +1777,7 @@ function eqInput(col, id, path, label, kind, val){
 function renderEquipos(){
   $('torres').innerHTML = EQ.torres.map(t =>
     '<div class="eqcard"><div class="head">' + eqInput('torres', t.id, 'nombre', 'Nombre', 'text', t.nombre) + '<button class="btn small danger" type="button" data-rm="torres" data-id="' + t.id + '">Eliminar</button></div>' +
-    '<div class="grid2">' + eqInput('torres', t.id, 'mastil', 'Altura del mástil', 'len', t.mastil) + '</div>' +
+    '<div class="grid2">' + eqInput('torres', t.id, 'mastil', 'Altura del mástil', 'len', t.mastil) + eqInput('torres', t.id, 'largo', 'Largo del cable carril', 'len', t.largo != null ? t.largo : 450) + eqInput('torres', t.id, 'ext', 'Extensión posible (poco usual)', 'len', t.ext != null ? t.ext : 20) + '</div>' +
     '<h3>Cable carril (skyline)</h3><div class="grid3">' + eqInput('torres', t.id, 'skyline.diam', 'Diámetro', 'mm', t.skyline.diam) + eqInput('torres', t.id, 'skyline.w', 'Masa por largo', 'mpl', t.skyline.w) + eqInput('torres', t.id, 'skyline.T', 'Tensión de diseño', 'frc', t.skyline.T) + '</div>' +
     '<h3>Línea de arrastre (mainline)</h3><div class="grid3">' + eqInput('torres', t.id, 'mainline.diam', 'Diámetro', 'mm', t.mainline.diam) + eqInput('torres', t.id, 'mainline.w', 'Masa por largo', 'mpl', t.mainline.w) + eqInput('torres', t.id, 'mainline.T', 'Tensión de diseño', 'frc', t.mainline.T) + '</div>' +
     '<h3>Retorno (haulback)</h3><div class="grid3">' + eqInput('torres', t.id, 'haulback.diam', 'Diámetro', 'mm', t.haulback.diam) + eqInput('torres', t.id, 'haulback.w', 'Masa por largo', 'mpl', t.haulback.w) + eqInput('torres', t.id, 'haulback.T', 'Tensión de diseño', 'frc', t.haulback.T) + '</div></div>').join('') || '<p class="hint">No hay torres. Agrega una.</p>';
@@ -1844,7 +1851,7 @@ function renderConfig(){
   const co = CFG.company;
   $('co-nombre').value = co.nombre; $('co-rut').value = co.rut; $('co-telefono').value = co.telefono; $('co-direccion').value = co.direccion; $('co-correo').value = co.correo;
   $('fi-entrega').value = CFG.firma.entrega; $('fi-cargo').value = CFG.firma.cargo;
-  $('d-step').value = fin('len', CFG.defaults.step); $('d-minClear').value = fin('len', CFG.defaults.minClear); $('d-opCap').value = fin('frc', CFG.defaults.opCap); $('d-E').value = String(CFG.defaults.E).replace('.',',');
+  $('d-step').value = fin('len', CFG.defaults.step); $('d-minClear').value = fin('len', CFG.defaults.minClear); $('d-reserva').value = fin('len', CFG.defaults.reserva != null ? CFG.defaults.reserva : 24); $('d-opCap').value = fin('frc', CFG.defaults.opCap); $('d-E').value = String(CFG.defaults.E).replace('.',',');
   renderBrand();
 }
 function renderBrand(){
@@ -1863,7 +1870,7 @@ function defNum(id, key, kind, min){
     $(id).value = fin(kind, CFG.defaults[key]);
   });
 }
-defNum('d-step','step','len',2); defNum('d-minClear','minClear','len',0); defNum('d-opCap','opCap','frc',100);
+defNum('d-step','step','len',2); defNum('d-reserva','reserva','len',0); defNum('d-minClear','minClear','len',0); defNum('d-opCap','opCap','frc',100);
 $('d-E').addEventListener('change', () => { const v = parseFloat($('d-E').value.replace(',','.')); if (Number.isFinite(v) && v > 10){ CFG.defaults.E = v; save(); schedule(0); } $('d-E').value = String(CFG.defaults.E).replace('.',','); });
 $('logo-file').addEventListener('change', e => {
   const f = e.target.files && e.target.files[0]; if (!f) return;
