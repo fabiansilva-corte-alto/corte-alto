@@ -1793,7 +1793,7 @@ function paintChart(cv, W, dpr, res, prof, selIdx, ex, showTrees, light){
   for (let k = Math.ceil(d0 / step); k * step <= d1; k++){
     const dk = k * step, zk = m.g(dk);
     g.fillRect(X(dk) - 0.5, Y(zk) - 2, 1, 4);
-    if ((k + 1) % stepSt === 0 || stepSt === 1) g.fillText(String(k + 1), X(dk), Y(zk) + 9);
+    if (k % stepSt === 0 || stepSt === 1) g.fillText(String(k), X(dk), Y(zk) + 9);
   }
   const n0_ = m.nodes[0], nl = m.nodes[m.nodes.length - 1];
   g.setLineDash([2,4]); g.strokeStyle = cMuted; g.lineWidth = 1; g.beginPath(); g.moveTo(X(n0_.d), Y(n0_.z)); g.lineTo(X(nl.d), Y(nl.z)); g.stroke();
