@@ -198,6 +198,10 @@ details li{margin:3px 0}
 .eqcard{border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:12px;background:var(--field)}
 .eqcard .head{display:flex;gap:10px;align-items:flex-end;margin-bottom:8px}
 .eqcard .head label{flex:1}
+.eqcard.locked{background:var(--surface)}
+.eqcard.locked input,.eqcard.locked select{opacity:.8;cursor:not-allowed}
+.eqcard .eqbtns{display:flex;gap:8px}
+.eqcard .editing-tag{font-size:12px;color:var(--warn);align-self:center}
 .logo-prev{display:flex;align-items:center;gap:12px;margin-top:10px}
 .logo-prev img{max-height:60px;max-width:200px;border:1px solid var(--line);border-radius:6px;padding:4px;background:#fff}
 .faint{opacity:.55;transition:opacity .15s}
@@ -1848,35 +1852,38 @@ $('btn-copy').addEventListener('click', async () => {
 });
 
 /* ---------- Equipos ---------- */
+const EQ_EDIT = new Set();
+function eqBtns(col, id){ return EQ_EDIT.has(id) ? '<div class="eqbtns"><button class="btn small primary" type="button" data-done="' + id + '">Listo</button><button class="btn small danger" type="button" data-rm="' + col + '" data-id="' + id + '">Eliminar</button></div>' : '<div class="eqbtns"><button class="btn small" type="button" data-edit="' + id + '">Editar</button></div>'; }
 function eqInput(col, id, path, label, kind, val){
   const unit = kind === 'len' ? ' (' + U('len').u + ')' : kind === 'frc' ? ' (' + U('frc').u + ')' : kind === 'mpl' ? ' (' + U('mpl').u + ')' : kind === 'mm' ? ' (mm)' : '';
-  const v = kind === 'text' ? esc(val) : kind === 'mm' ? String(val == null ? '' : val).replace('.',',') : fin(kind, val);
+  const v = kind === 'text' ? esc(val) : (kind === 'mm' || kind === 'num') ? String(val == null ? '' : val).replace('.',',') : fin(kind, val);
   return '<label>' + label + unit + '<input type="text" ' + (kind === 'text' ? 'class="txt" ' : 'inputmode="decimal" ') + 'data-col="' + col + '" data-id="' + id + '" data-path="' + path + '" data-kind="' + kind + '" value="' + v + '"></label>';
 }
 function renderEquipos(){
   $('torres').innerHTML = EQ.torres.map(t =>
-    '<div class="eqcard"><div class="head">' + eqInput('torres', t.id, 'nombre', 'Nombre', 'text', t.nombre) + '<button class="btn small danger" type="button" data-rm="torres" data-id="' + t.id + '">Eliminar</button></div>' +
+    '<div class="eqcard' + (EQ_EDIT.has(t.id) ? '' : ' locked') + '"><div class="head">' + eqInput('torres', t.id, 'nombre', 'Nombre', 'text', t.nombre) + eqBtns('torres', t.id) + '</div>' +
     '<div class="grid2">' + eqInput('torres', t.id, 'mastil', 'Altura del mástil', 'len', t.mastil) + eqInput('torres', t.id, 'largo', 'Largo del cable carril', 'len', t.largo != null ? t.largo : 450) + eqInput('torres', t.id, 'ext', 'Extensión posible (poco usual)', 'len', t.ext != null ? t.ext : 20) + eqInput('torres', t.id, 'Tmax', 'Tensión máx. de la torre, tambor lleno (0 = sin límite)', 'frc', t.Tmax || 0) + '</div>' +
     '<h3>Cable carril (skyline)</h3><div class="grid3">' + eqInput('torres', t.id, 'skyline.diam', 'Diámetro', 'mm', t.skyline.diam) + eqInput('torres', t.id, 'skyline.w', 'Masa por largo', 'mpl', t.skyline.w) + eqInput('torres', t.id, 'skyline.T', 'Tensión de diseño', 'frc', t.skyline.T) + '</div>' +
     '<h3>Línea de arrastre (mainline)</h3><div class="grid3">' + eqInput('torres', t.id, 'mainline.diam', 'Diámetro', 'mm', t.mainline.diam) + eqInput('torres', t.id, 'mainline.w', 'Masa por largo', 'mpl', t.mainline.w) + eqInput('torres', t.id, 'mainline.T', 'Tensión de diseño', 'frc', t.mainline.T) + '</div>' +
     '<h3>Retorno (haulback)</h3><div class="grid3">' + eqInput('torres', t.id, 'haulback.diam', 'Diámetro', 'mm', t.haulback.diam) + eqInput('torres', t.id, 'haulback.w', 'Masa por largo', 'mpl', t.haulback.w) + eqInput('torres', t.id, 'haulback.T', 'Tensión de diseño', 'frc', t.haulback.T) + '</div></div>').join('') || '<p class="hint">No hay torres. Agrega una.</p>';
   $('carros').innerHTML = EQ.carros.map(c =>
-    '<div class="eqcard"><div class="head">' + eqInput('carros', c.id, 'nombre', 'Nombre', 'text', c.nombre) + '<button class="btn small danger" type="button" data-rm="carros" data-id="' + c.id + '">Eliminar</button></div>' +
+    '<div class="eqcard' + (EQ_EDIT.has(c.id) ? '' : ' locked') + '"><div class="head">' + eqInput('carros', c.id, 'nombre', 'Nombre', 'text', c.nombre) + eqBtns('carros', c.id) + '</div>' +
     '<div class="grid3"><label>Tipo<select data-col="carros" data-id="' + c.id + '" data-path="tipo" data-kind="select"><option value="garra"' + (c.tipo === 'garra' ? ' selected' : '') + '>Con garra</option><option value="estroberos"' + (c.tipo === 'estroberos' ? ' selected' : '') + '>Con estroberos</option></select></label>' +
     eqInput('carros', c.id, 'peso', 'Peso', 'frc', c.peso) + eqInput('carros', c.id, 'tag', 'Tag (carro a carga)', 'len', c.tag) + '</div>' +
-    '<h3>Cable de elevación (baja la garra desde el yuguillo)</h3><div class="grid3">' + eqInput('carros', c.id, 'hoistMax', 'Bajada máxima (0 = sin límite)', 'len', c.hoistMax) + eqInput('carros', c.id, 'hoist.diam', 'Diámetro', 'mm', c.hoist && c.hoist.diam) + eqInput('carros', c.id, 'hoist.mbl', 'Carga de rotura', 'frc', c.hoist && c.hoist.mbl) + eqInput('carros', c.id, 'hoist.sf', 'Factor de seguridad', 'mm', c.hoist && c.hoist.sf) + eqInput('carros', c.id, 'hoist.partes', 'Partes del cable', 'mm', c.hoist && c.hoist.partes) + '</div>' +
+    '<h3>Cable de elevación (baja la garra desde el yuguillo)</h3><div class="grid3">' + eqInput('carros', c.id, 'hoistMax', 'Bajada máxima (0 = sin límite)', 'len', c.hoistMax) + eqInput('carros', c.id, 'hoist.diam', 'Diámetro', 'mm', c.hoist && c.hoist.diam) + eqInput('carros', c.id, 'hoist.mbl', 'Carga de rotura', 'frc', c.hoist && c.hoist.mbl) + eqInput('carros', c.id, 'hoist.sf', 'Factor de seguridad', 'num', c.hoist && c.hoist.sf) + eqInput('carros', c.id, 'hoist.partes', 'Partes del cable', 'num', c.hoist && c.hoist.partes) + '</div>' +
     (c.hoist && c.hoist.mbl > 0 && c.hoist.sf > 0 ? '<p class="hint">Tope de carga por el cable de elevación: ' + F('frc', hoistCapOf(c)) + ' ' + U('frc').u + '</p>' : '<p class="hint" style="color:var(--warn)">Faltan la carga de rotura y el factor de seguridad: por ahora el cable de elevación no limita la carga.</p>') +
     (c.peso > 0 ? '' : '<p class="hint" style="color:var(--warn)">Falta el peso. Hasta que lo completes no se puede simular con este carro.</p>') + '</div>').join('') || '<p class="hint">No hay carros. Agrega uno.</p>';
+  document.querySelectorAll('#torres .eqcard.locked, #carros .eqcard.locked').forEach(card => card.querySelectorAll('input,select').forEach(el => { el.disabled = true; el.title = 'Pulsa Editar para cambiar este equipo'; }));
 }
 function onEqEdit(e){
   const el = e.target; if (!el.dataset || !el.dataset.col) return;
   const item = EQ[el.dataset.col].find(x => x.id === el.dataset.id); if (!item) return;
   const kind = el.dataset.kind; let v;
   if (kind === 'text' || kind === 'select') v = el.value;
-  else if (kind === 'mm'){ v = parseFloat(el.value.replace(',','.')); if (!Number.isFinite(v)) return; }
+  else if (kind === 'mm' || kind === 'num'){ v = parseFloat(el.value.replace(',','.')); if (!Number.isFinite(v)) return; }
   else { v = pin(kind, el.value); if (!Number.isFinite(v)) return; }
   setPath(item, el.dataset.path, v);
-  if (e.type === 'change' && kind !== 'text' && kind !== 'select'){ el.value = kind === 'mm' ? String(v).replace('.',',') : fin(kind, v); }
+  if (e.type === 'change' && kind !== 'text' && kind !== 'select'){ el.value = (kind === 'mm' || kind === 'num') ? String(v).replace('.',',') : fin(kind, v); }
   renderSummary(); bindVal('mastilOv'); bindVal('tag');
   if (kind === 'text' || el.dataset.path === 'peso') refreshSelects();
   if (kind === 'select' || (kind !== 'text' && el.dataset.path === 'peso' && e.type === 'change')) renderEquipos();
@@ -1884,11 +1891,14 @@ function onEqEdit(e){
 }
 ['torres','carros'].forEach(id => { $(id).addEventListener('input', onEqEdit); $(id).addEventListener('change', onEqEdit); });
 document.getElementById('tab-equipos').addEventListener('click', e => {
+  const be = e.target.closest('[data-edit]'); if (be){ EQ_EDIT.add(be.dataset.edit); renderEquipos(); return; }
+  const bd = e.target.closest('[data-done]'); if (bd){ EQ_EDIT.delete(bd.dataset.done); renderEquipos(); save(); return; }
   const b = e.target.closest('[data-rm]'); if (!b) return;
-  const col = b.dataset.rm; EQ[col] = EQ[col].filter(x => x.id !== b.dataset.id); renderEquipos(); refreshSimFields(); schedule(0);
+  const col = b.dataset.rm, rid = b.dataset.id, it = EQ[col].find(x => x.id === rid);
+  ask('Eliminar equipo', '¿Eliminar «' + (it ? it.nombre : '') + '»? No se puede deshacer.', 'Eliminar', () => { EQ[col] = EQ[col].filter(x => x.id !== rid); EQ_EDIT.delete(rid); renderEquipos(); refreshSimFields(); schedule(0); });
 });
-$('add-torre').addEventListener('click', () => { EQ.torres.push({ id:'t-' + Date.now().toString(36), nombre:'Torre nueva', mastil:12, skyline:{diam:20,w:2.4,T:13000}, mainline:{diam:13,w:0.9,T:6500}, haulback:{diam:12,w:0.42,T:4022} }); renderEquipos(); refreshSimFields(); save(); });
-$('add-carro').addEventListener('click', () => { EQ.carros.push({ id:'c-' + Date.now().toString(36), nombre:'Carro nuevo', tipo:'garra', peso:0, tag:2, hoistMax:30, hoist:{ diam:null, mbl:null, sf:null, partes:1 } }); renderEquipos(); refreshSimFields(); save(); });
+$('add-torre').addEventListener('click', () => { const nid = 't-' + Date.now().toString(36); EQ_EDIT.add(nid); EQ.torres.push({ id:nid, nombre:'Torre nueva', mastil:12, skyline:{diam:20,w:2.4,T:13000}, mainline:{diam:13,w:0.9,T:6500}, haulback:{diam:12,w:0.42,T:4022} }); renderEquipos(); refreshSimFields(); save(); });
+$('add-carro').addEventListener('click', () => { const nid = 'c-' + Date.now().toString(36); EQ_EDIT.add(nid); EQ.carros.push({ id:nid, nombre:'Carro nuevo', tipo:'garra', peso:0, tag:2, hoistMax:30, hoist:{ diam:null, mbl:null, sf:null, partes:1 } }); renderEquipos(); refreshSimFields(); save(); });
 
 /* ---------- Configuración ---------- */
 $('imp-run').addEventListener('click', () => {
