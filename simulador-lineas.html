@@ -287,6 +287,7 @@ details li{margin:3px 0}
           <div id="sup-list"></div>
           <button class="btn small" id="btn-addsup" type="button">+ Agregar soporte</button>
           <p class="hint" id="pos-hint"></p>
+          <p class="msg bad" id="pos-err" role="alert" hidden></p>
         </section>
 
         <section class="card">
@@ -1268,6 +1269,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var n,r,i,a,
 
 </script>
 <script>
+var ST_OFF = 0;   // 0: las estaciones se muestran desde 1 (como el TP de LoggerPC); 1: desde 0
 const EXAMPLE = {"d":[0.0,1.0,2.0,3.0,4.0,5.0,6.0,7.0,8.0,9.0,10.0,11.0,12.0,13.0,14.0,15.0,16.0,17.0,18.0,19.0,20.0,21.0,22.0,23.0,24.0,25.0,26.0,27.0,28.0,29.0,30.0,31.0,32.0,33.0,34.0,35.0,36.0,37.0,38.0,39.0,40.0,41.0,42.0,43.0,44.0,45.0,46.0,47.0,48.0,49.0,50.0,51.0,52.0,53.0,54.0,55.0,56.0,57.0,58.0,59.0,60.0,61.0,62.0,63.0,64.0,65.0,66.0,67.0,68.0,69.0,70.0,71.0,72.0,73.0,74.0,75.0,76.0,77.0,78.0,79.0,80.0,81.0,82.0,83.0,84.0,85.0,86.0,87.0,88.0,89.0,90.0,91.0,92.0,93.0,94.0,95.0,96.0,97.0,98.0,99.0,100.0,101.0,102.0,103.0,104.0,105.0,106.0,107.0,108.0,109.0,110.0,111.0,112.0,113.0,114.0,115.0,116.0,117.0,118.0,119.0,120.0,121.0,122.0,123.0,124.0,125.0,126.0,127.0,128.0,129.0,130.0,131.0,132.0,133.0,134.0,135.0,136.0,137.0,138.0,139.0,140.0,141.0,142.0,143.0,144.0,145.0,146.0,147.0,148.0,149.0,150.0,151.0,152.0,153.0,154.0,155.0,156.0,157.0,158.0,159.0,160.0,161.0,162.0,163.0,164.0,165.0,166.0,167.0,168.0,169.0,170.0,171.0,172.0,173.0,174.0,175.0,176.0,177.0,178.0,179.0,180.0,181.0,182.0,183.0,184.0,185.0,186.0,187.0,188.0,189.0,190.0,191.0,192.0,193.0,194.0,195.0,196.0,197.0,198.0,199.0,200.0,201.0,202.0,203.0,204.0,205.0,206.0,207.0,208.0,209.0,210.0,211.0,212.0,213.0,214.0,215.0,216.0,217.0,218.0,219.0,220.0,221.0,222.0,223.0,224.0,225.0,226.0,227.0,228.0,229.0,230.0,231.0,232.0,233.0,234.0,235.0,236.0,237.0,238.0,239.0,240.0,241.0,242.0,243.0,244.0,245.0,246.0,247.0,248.0,249.0,250.0,251.0,252.0,253.0,254.0,255.0,256.0,257.0,258.0,259.0,260.0,261.0,262.0,263.0,264.0,265.0,266.0,267.0,267.02],"z":[764.98,765.03,765.09,765.18,765.25,765.31,765.34,765.34,765.35,765.37,765.38,765.39,765.4,765.42,765.43,765.42,765.36,765.27,765.02,764.64,764.27,763.88,763.43,763.02,762.66,762.34,762.04,761.8,761.51,761.25,761.0,760.67,760.52,760.37,760.12,760.06,759.98,759.64,759.35,759.05,758.74,758.47,758.33,758.04,757.72,757.4,757.13,756.97,756.78,756.54,756.32,756.14,755.89,755.66,755.49,755.28,754.98,754.73,754.42,754.09,753.67,753.38,753.16,752.89,752.62,752.3,751.85,751.55,751.37,751.23,751.02,750.82,750.65,750.28,749.97,749.81,749.62,749.4,749.1,748.63,748.16,747.84,747.6,747.33,747.06,746.74,746.43,746.16,745.95,745.72,745.4,745.12,744.85,744.53,744.22,743.97,743.77,743.57,743.28,742.84,742.3,741.91,741.67,741.39,741.12,740.81,740.48,740.21,739.97,739.73,739.37,738.98,738.66,738.22,737.84,737.61,737.37,737.13,736.94,736.68,736.31,735.85,735.31,734.8,734.35,733.93,733.62,733.3,732.88,732.48,732.09,731.61,731.2,730.91,730.44,730.0,729.7,729.43,729.11,728.83,728.6,728.31,727.77,727.17,726.73,726.45,726.18,725.95,725.76,725.71,725.74,725.73,726.01,726.54,726.94,727.32,727.86,728.51,729.12,729.64,730.08,730.53,730.93,731.36,731.87,732.33,732.67,732.95,733.36,733.75,734.14,734.54,734.85,735.09,735.33,735.58,735.85,736.12,736.29,736.47,736.6,736.67,736.79,736.78,736.77,736.74,736.59,736.71,736.9,737.09,737.23,737.23,737.21,737.2,737.19,737.18,737.14,737.1,737.13,737.17,737.29,737.46,737.49,737.44,737.35,737.32,737.31,737.33,737.18,737.01,737.02,737.06,736.99,736.86,736.77,736.81,736.81,736.71,736.76,736.77,736.7,736.69,736.62,736.54,736.51,736.51,736.41,736.24,736.16,736.2,736.08,735.9,735.68,735.44,735.2,734.93,734.7,734.45,734.2,733.92,733.72,733.48,733.16,732.96,732.72,732.41,732.07,731.75,731.48,731.23,730.95,730.54,730.13,729.7,729.25,728.89,728.58,728.34,728.1,727.75,727.39,727.04,726.66,726.37,726.1,725.8,725.53,725.11,725.1]};
 (function(){
 'use strict';
@@ -1450,7 +1452,7 @@ function bindVal(key){
   let v = getPath(S, key);
   if (key === 'mastilOv') v = eff.mastil();
   if (key === 'tag') v = eff.tag();
-  el.value = kind === 'st' ? (v == null ? '' : String(v - 1)) : fin('len', v);
+  el.value = kind === 'st' ? (v == null ? '' : String(v - ST_OFF)) : fin('len', v);
 }
 function refreshSelects(){
   const fzT = S.fz && S.fz.torre, fzC = S.fz && S.fz.carro;
@@ -1475,7 +1477,7 @@ function refreshSimFields(){
   renderSupports(); renderSummary();
   if (S.prof) setProfile(S.prof, S.fname);
   applyMode();
-  $('pos-hint').textContent = S.prof ? 'Estaciones de 0 a ' + (nStations() - 1) + ', una cada ' + F('len', effDef().step) + ' ' + U('len').u + '. La estación 0 es el primer punto del archivo y la estación 10 queda a ' + F('len', 10 * effDef().step) + ' ' + U('len').u + '.' : '';
+  $('pos-hint').textContent = S.prof ? 'Estaciones de ' + eN(1) + ' a ' + eN(nStations()) + ', una cada ' + F('len', effDef().step) + ' ' + U('len').u + '. La estación 1 es el primer punto del archivo (igual que el TP 1 de LoggerPC) y la estación 11 queda a ' + F('len', 10 * effDef().step) + ' ' + U('len').u + '.' : '';
 }
 $('tail-raised').addEventListener('change', e => {
   S.tailH = e.target.checked ? 10 : 0;
@@ -1487,7 +1489,7 @@ function renderSummary(){
 }
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch])); }
 
-const eN = n => n - 1;   // las estaciones se muestran desde 0 (est. 10 = 10 pasos desde la torre); por dentro siguen desde 1
+const eN = n => n - ST_OFF;   // las estaciones se muestran desde 1, igual que los TP de LoggerPC (la torre en el 1); ST_OFF = 0
 function treeW(vma){ return vma > 0 && CFG.defaults.dens > 0 ? vma * CFG.defaults.dens : 0; }
 function treesOf(op, vma){ const w = treeW(vma); return w > 0 ? Math.floor(op / w + 0.03) : null; }
 function treeRanges(rows, vma){
@@ -1505,7 +1507,7 @@ function commit(key, v){
 }
 document.getElementById('sim-left').addEventListener('input', e => {
   const el = e.target; const key = el.dataset && el.dataset.bind; if (!key) return;
-  const kind = el.dataset.kind; const v = kind === 'st' ? parseFloat(el.value) + 1 : pin('len', el.value);
+  const kind = el.dataset.kind; const v = kind === 'st' ? parseFloat(el.value) + ST_OFF : pin('len', el.value);
   el._dirty = true;
   if (!Number.isFinite(v)) return;
   if (kind === 'st') setPath(S, key, Math.round(v)); else setPath(S, key, v);
@@ -1515,13 +1517,13 @@ document.getElementById('sim-left').addEventListener('change', e => {
   const el = e.target; const key = el.dataset && el.dataset.bind; if (!key) return;
   if (!el._dirty) return;
   el._dirty = false;
-  const kind = el.dataset.kind; const v = kind === 'st' ? parseFloat(el.value) + 1 : pin('len', el.value);
+  const kind = el.dataset.kind; const v = kind === 'st' ? parseFloat(el.value) + ST_OFF : pin('len', el.value);
   if (Number.isFinite(v)) commit(key, v);
   if (/^supports\.\d+\.st$/.test(key)){ sortSupports(); renderSupports(); } else refreshBound(key);
   schedule(0);
 });
 function refreshBound(key){
-  if (key.indexOf('supports.') === 0){ const i = key.split('.')[1]; const kind = key.endsWith('.st') ? 'st' : 'len'; const el = document.querySelector('[data-bind="' + key + '"]'); if (el) el.value = kind === 'st' ? String(S.supports[i][key.split('.')[2]] - 1) : fin('len', S.supports[i].h); }
+  if (key.indexOf('supports.') === 0){ const i = key.split('.')[1]; const kind = key.endsWith('.st') ? 'st' : 'len'; const el = document.querySelector('[data-bind="' + key + '"]'); if (el) el.value = kind === 'st' ? String(S.supports[i][key.split('.')[2]] - ST_OFF) : fin('len', S.supports[i].h); }
   else bindVal(key);
 }
 document.getElementById('sim-left').addEventListener('click', e => {
@@ -1550,7 +1552,7 @@ function renderSupports(){
   S.supports.forEach((s,i) => {
     const row = document.createElement('div'); row.className = 'sup-row';
     row.innerHTML =
-      '<label>Soporte ' + (i+1) + ' · estación<div class="stp"><button type="button" data-nudge="supports.' + i + '.st" data-dir="-1" aria-label="Soporte ' + (i+1) + ' una estación atrás">−</button><input type="text" inputmode="numeric" id="ss-' + i + '" data-bind="supports.' + i + '.st" data-kind="st" value="' + (s.st - 1) + '"><button type="button" data-nudge="supports.' + i + '.st" data-dir="1" aria-label="Soporte ' + (i+1) + ' una estación adelante">+</button></div></label>' +
+      '<label>Soporte ' + (i+1) + ' · estación<div class="stp"><button type="button" data-nudge="supports.' + i + '.st" data-dir="-1" aria-label="Soporte ' + (i+1) + ' una estación atrás">−</button><input type="text" inputmode="numeric" id="ss-' + i + '" data-bind="supports.' + i + '.st" data-kind="st" value="' + (s.st - ST_OFF) + '"><button type="button" data-nudge="supports.' + i + '.st" data-dir="1" aria-label="Soporte ' + (i+1) + ' una estación adelante">+</button></div></label>' +
       '<label>Altura (' + U('len').u + ')<div class="stp"><button type="button" data-nudge="supports.' + i + '.h" data-dir="-1" aria-label="Bajar el soporte ' + (i+1) + '">−</button><input type="text" inputmode="decimal" id="sh-' + i + '" data-bind="supports.' + i + '.h" data-kind="len" value="' + fin('len', s.h) + '"><button type="button" data-nudge="supports.' + i + '.h" data-dir="1" aria-label="Subir el soporte ' + (i+1) + '">+</button></div></label>' +
       '<button class="btn" type="button" data-del="' + i + '" aria-label="Quitar soporte ' + (i+1) + '">✕</button>';
     box.appendChild(row);
@@ -1583,15 +1585,15 @@ function buildCfg(Sx){
   const ints = ['towerSt','tailSt','yardFromSt','yardToSt'];
   for (const k of ints) if (!Number.isFinite(Sx[k])) return { error:'Revisa las posiciones por estación: falta un número.' };
   if (Sx.tailSt <= Sx.towerSt + 2) return { error:'El ancla debe quedar al menos 3 estaciones después de la torre.' };
-  if (Sx.towerSt < 1 || Sx.tailSt > N) return { error:'Torre y ancla deben quedar entre las estaciones 0 y ' + (N - 1) + '.' };
-  if (Sx.yardFromSt > Sx.yardToSt) return { error:'El madereo empieza después de donde termina. Revisa las estaciones.' };
-  if (Sx.yardFromSt <= Sx.towerSt) return { error:'El madereo debe empezar después de la torre.' };
-  if (Sx.yardToSt >= Sx.tailSt) return { error:'El madereo debe terminar antes del ancla.' };
+  if (Sx.towerSt < 1 || Sx.tailSt > N) return { error:'Torre y ancla deben quedar entre las estaciones ' + eN(1) + ' y ' + eN(N) + '.' };
+  if (Sx.yardFromSt > Sx.yardToSt) return { error:'El madereo empieza en la estación ' + eN(Sx.yardFromSt) + ' pero termina en la ' + eN(Sx.yardToSt) + '. Revisa las estaciones.' };
+  if (Sx.yardFromSt <= Sx.towerSt) return { error:'El madereo debe empezar después de la torre (torre en la estación ' + eN(Sx.towerSt) + ').' };
+  if (Sx.yardToSt >= Sx.tailSt) return { error:'El madereo termina en la estación ' + eN(Sx.yardToSt) + ', pero el ancla está en la ' + eN(Sx.tailSt) + '. El madereo debe terminar antes del ancla: baja el fin del madereo o mueve el ancla más allá.' };
   const seen = {};
   for (const s of Sx.supports){
     if (!Number.isFinite(s.st) || !Number.isFinite(s.h) || s.h <= 0) return { error:'Revisa los soportes: falta estación o altura.' };
-    if (s.st <= Sx.towerSt || s.st >= Sx.tailSt) return { error:'Cada soporte debe quedar entre la torre y el ancla.' };
-    if (seen[s.st]) return { error:'Hay dos soportes en la misma estación.' };
+    if (s.st <= Sx.towerSt || s.st >= Sx.tailSt) return { error:'El soporte en la estación ' + eN(s.st) + ' queda fuera de la línea: debe estar entre la torre (' + eN(Sx.towerSt) + ') y el ancla (' + eN(Sx.tailSt) + ').' };
+    if (seen[s.st]) return { error:'Hay dos soportes en la misma estación (' + eN(s.st) + ').' };
     seen[s.st] = 1;
   }
   const mastil = Sx.mastilOv != null ? Sx.mastilOv : t.mastil, tag = Sx.tag != null ? Sx.tag : c.tag;
@@ -1611,7 +1613,8 @@ const ABORT = { abort:true };
 async function calculate(){
   const my = ++R.token;
   const b = buildCfg();
-  if (b.error){ showStatus('bad', b.error); $('calc-state').textContent = 'Revisa los datos'; return; }
+  if (b.error){ showStatus('bad', b.error); $('pos-err').innerHTML = b.error + ' <b>El dibujo y los resultados de abajo son de la configuración anterior.</b>'; $('pos-err').hidden = false; $('chart-card').classList.add('faint'); $('results-body').classList.add('faint'); $('calc-state').textContent = 'Revisa los datos'; return; }
+  $('pos-err').hidden = true; $('chart-card').classList.remove('faint');
   const bar = $('bar'), bi = $('bar-i'); bar.style.visibility = 'visible'; bi.style.width = '4%';
   $('results-body').classList.add('faint');
   try{
@@ -1793,7 +1796,7 @@ function paintChart(cv, W, dpr, res, prof, selIdx, ex, showTrees, light){
   for (let k = Math.ceil(d0 / step); k * step <= d1; k++){
     const dk = k * step, zk = m.g(dk);
     g.fillRect(X(dk) - 0.5, Y(zk) - 2, 1, 4);
-    if (k % stepSt === 0 || stepSt === 1) g.fillText(String(k), X(dk), Y(zk) + 9);
+    if (k % stepSt === 0 || stepSt === 1) g.fillText(String(k + 1 - ST_OFF), X(dk), Y(zk) + 9);
   }
   const n0_ = m.nodes[0], nl = m.nodes[m.nodes.length - 1];
   g.setLineDash([2,4]); g.strokeStyle = cMuted; g.lineWidth = 1; g.beginPath(); g.moveTo(X(n0_.d), Y(n0_.z)); g.lineTo(X(nl.d), Y(nl.z)); g.stroke();
