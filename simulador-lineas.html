@@ -2225,7 +2225,7 @@ async function makePdf(it){
   if (res.supports.length){
     para('FUERZA SOBRE LOS SOPORTES', 9, true, ink, 1.5);
     res.supports.forEach((sp, i) => {
-      para('Soporte ' + (i + 1) + ' · est. ' + Math.round(sp.node.d / cfg.step) + ' · altura ' + FL('len', sp.node.h) + ' ' + lu, 7.5, true, ink, 0.4);
+      para('Soporte ' + (i + 1) + ' · est. ' + eN(Math.round(sp.node.d / cfg.step) + 1) + ' · altura ' + FL('len', sp.node.h) + ' ' + lu, 7.5, true, ink, 0.4);
       para('Fuerza vertical máx. ' + FL('frc', sp.Fv) + ' ' + fu + ' · total máx. ' + FL('frc', sp.F) + ' ' + fu, 7.5, false, ink, 1.6);
     });
     ry += 1.5;
