@@ -475,6 +475,7 @@ details li{margin:3px 0}
           <label>Carga operativa máxima (<span class="u-frc"></span>)<input type="text" inputmode="decimal" id="d-opCap"></label>
           <label>Margen de seguridad del modelo (% de la tensión de diseño)<input type="text" inputmode="decimal" id="d-margen"></label>
           <label>Tolerancia del largo del cable, ± (<span class="u-len"></span>): el límite es el peor caso dentro de ese rango, 0 = sin tolerancia<input type="text" inputmode="decimal" id="d-L0tol"></label>
+          <label>Arrastre de la carga sobre el suelo (coeficiente, calibrado con LoggerPC)<input type="text" inputmode="decimal" id="d-kd"></label>
           <label>Módulo elástico E (GPa)<input type="text" inputmode="decimal" id="d-E"></label>
           <label>Densidad de la madera (kg/m³)<input type="text" inputmode="decimal" id="d-dens"></label>
         </div>
@@ -1036,6 +1037,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var n,r,i,a,
   }
 
   function cableZ(sp, s, x) {
+    if (s.ml) return x <= s.ml.a ? cableZ(s.ml.spl, s.ml.stl, x) : cableZ(s.ml.spr, s.ml.str, x - s.ml.a);
     const M = s.RA * x - sp.wh * x * x / 2 - (s.Q > 0 && x > s.a ? s.Q * (x - s.a) : 0);
     return sp.z0 + sp.s * x - M / s.H;
   }
@@ -1056,7 +1058,10 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var n,r,i,a,
     return m._fc[key];
   }
 
-  function stateAt(m, L0, dd, P) { return stateRaw(m, L0, dd, P * (P > 0 ? fracFor(m, L0, dd) : 1)); }
+  function stateAt(m, L0, dd, P) {
+    if (m.cfg.ml) { const r = stateML(m, L0, dd, P); if (r) return r; }
+    return stateRaw(m, L0, dd, P * (P > 0 ? fracFor(m, L0, dd) : 1));
+  }
 
   function stateRaw(m, L0, dd, P) {
     const load = loadAt(m, dd, m.cfg.Wc + P);
@@ -1071,11 +1076,130 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var n,r,i,a,
     return { st: st, load: load, maxT: maxT, zc: zc, dEff: dEff, clear: zc - m.g(dEff), H1: r.H1 };
   }
 
+
+  /* ---------- Modelo con tirón del cable de tracción (mainline) ----------
+   * El carro rueda sin roce sobre el cable carril (misma tensión a ambos lados). Sobre él actúan el peso
+   * (carro + parte suspendida de la carga), el tirón del mainline (catenaria hacia la punta de la torre) y el arrastre
+   * de la parte de la carga que va apoyada en el suelo. Incógnitas: H1, altura del carro y tensión del mainline. */
+  function lenSp(m, sp, s) {
+    const H = s.H;
+    segInt(sp.s - s.RA / H, sp.s - (s.RA - sp.wh * sp.L) / H, sp.L);
+    return _S - H * _Q2 / m.EA;
+  }
+  function subSpan(m, sp, x0, x1, zA, zB) {
+    const L = x1 - x0, sl = (zB - zA) / L;
+    return { k: sp.k, d0: sp.d0 + x0, L: L, s: sl, wh: m.cfg.w * Math.sqrt(1 + sl * sl), z0: zA, z1: zB };
+  }
+  function evalML(m, kc, a, W, D, H1, zc, Tm) {
+    const spans = m.spans, c = m.cfg;
+    let Tl = 0, len = 0;
+    const out = { st: new Array(spans.length) };
+    for (let k = 0; k < spans.length; k++) {
+      const sp = spans[k];
+      if (k !== kc) {
+        const st = k === 0 ? spanFromH(sp, H1, 0, 0) : spanFromT(sp, Tl, 0, 0);
+        if (!st) return null;
+        out.st[k] = st; len += lenSp(m, sp, st); Tl = st.Tr;
+      } else {
+        const sl = subSpan(m, sp, 0, a, sp.z0, zc), sr = subSpan(m, sp, a, sp.L, zc, sp.z1);
+        const stl = k === 0 ? spanFromH(sl, H1, 0, 0) : spanFromT(sl, Tl, 0, 0);
+        if (!stl) return null;
+        const str = spanFromT(sr, stl.Tr, 0, 0);
+        if (!str) return null;
+        len += lenSp(m, sl, stl) + lenSp(m, sr, str);
+        out.st[k] = { H: stl.H, Hr: str.H, Vl: stl.Vl, Vr: str.Vr, Tl: stl.Tl, Tr: str.Tr, Tc: stl.Tr, ml: { a: a, spl: sl, spr: sr, stl: stl, str: str } };
+        out.car = { stl: stl, str: str };
+        Tl = str.Tr;
+      }
+    }
+    // mainline: catenaria desde el carro hasta la punta de la torre
+    const tw = m.nodes[0], xc = spans[kc].d0 + a;
+    const Dm = Math.max(xc - tw.d, 1), dz = tw.z - zc;
+    let phi = Math.atan2(dz, Dm);
+    for (let i = 0; i < 4; i++) {
+      const Hm = Math.max(Tm * Math.cos(phi), 1);
+      phi = Math.atan(dz / Dm - (c.wm > 0 ? c.wm : 1.2) * Dm / (2 * Hm));
+    }
+    out.phi = phi;
+    out.len = len;
+    out.r2 = out.car.str.H - out.car.stl.H - Tm * Math.cos(phi) + D;
+    out.r3 = out.car.str.Vl - out.car.stl.Vr + Tm * Math.sin(phi) - W;
+    return out;
+  }
+  function solve3(f, x, scale) {
+    function res(x) { const o = f(x); return o ? [o.len - 0, o.r2, o.r3, o] : null; }
+    let r = res(x);
+    if (!r) return null;
+    for (let it = 0; it < 40; it++) {
+      const F = [r[0], r[1], r[2]];
+      const nrm = Math.abs(F[0]) * 500 + Math.abs(F[1]) + Math.abs(F[2]);
+      if (nrm < 0.02) return { x: x, o: r[3] };
+      const J = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+      for (let j = 0; j < 3; j++) {
+        const h = scale[j];
+        const xp = x.slice(); xp[j] += h;
+        const rp = res(xp);
+        if (!rp) return null;
+        for (let i = 0; i < 3; i++) J[i][j] = (rp[i] - F[i]) / h;
+      }
+      // resolver J dx = -F (Cramer)
+      const det = J[0][0] * (J[1][1] * J[2][2] - J[1][2] * J[2][1]) - J[0][1] * (J[1][0] * J[2][2] - J[1][2] * J[2][0]) + J[0][2] * (J[1][0] * J[2][1] - J[1][1] * J[2][0]);
+      if (!isFinite(det) || Math.abs(det) < 1e-30) return null;
+      const b = [-F[0], -F[1], -F[2]], dx = [0, 0, 0];
+      for (let c = 0; c < 3; c++) {
+        const M = [J[0].slice(), J[1].slice(), J[2].slice()];
+        for (let i = 0; i < 3; i++) M[i][c] = b[i];
+        dx[c] = (M[0][0] * (M[1][1] * M[2][2] - M[1][2] * M[2][1]) - M[0][1] * (M[1][0] * M[2][2] - M[1][2] * M[2][0]) + M[0][2] * (M[1][0] * M[2][1] - M[1][1] * M[2][0])) / det;
+      }
+      let lam = 1, ok = false, rn = null;
+      for (let ls = 0; ls < 12; ls++) {
+        const xn = [x[0] + lam * dx[0], x[1] + lam * dx[1], x[2] + lam * dx[2]];
+        if (xn[0] > 0 && xn[2] > 0) {
+          rn = res(xn);
+          if (rn) {
+            const nn = Math.abs(rn[0]) * 500 + Math.abs(rn[1]) + Math.abs(rn[2]);
+            if (nn < nrm) { x = xn; r = rn; ok = true; break; }
+          }
+        }
+        lam /= 2;
+      }
+      if (!ok) return null;
+    }
+    return null;
+  }
+
+  function stateML(m, L0, dd, P) {
+    const c = m.cfg;
+    const frac = (P > 0) ? fracFor(m, L0, dd) : 1;
+    const W = c.Wc + P * frac;
+    const D = (c.kd > 0 ? c.kd : 0.45) * P;
+    const load = loadAt(m, dd, W), kc = load.k, a = load.a;
+    const sp = m.spans[kc];
+    const f = function (x) { const o = evalML(m, kc, a, W, D, x[0], x[1], x[2]); if (o) o.len -= L0; return o; };
+    m._ws = m._ws || {};
+    let sol = null;
+    const w0 = m._ws[dd];
+    const sc = function (h1) { return [Math.max(h1 * 1e-6, 1e-4), 1e-4, 0.05]; };
+    if (w0) sol = solve3(f, w0.slice(), sc(w0[0]));
+    if (!sol) {
+      const s0 = stateRaw(m, L0, dd, P * frac);
+      if (!s0) return null;
+      sol = solve3(f, [s0.H1, s0.zc, Math.max(50, W * 0.3 + D)], sc(s0.H1));
+    }
+    if (!sol) return null;
+    m._ws[dd] = sol.x.slice();
+    const o = sol.o;
+    let maxT = 0;
+    for (let i = 0; i < o.st.length; i++) { if (o.st[i].Tl > maxT) maxT = o.st[i].Tl; if (o.st[i].Tr > maxT) maxT = o.st[i].Tr; }
+    const zc = sol.x[1], dEff = sp.d0 + a;
+    return { st: o.st, load: load, maxT: maxT, zc: zc, dEff: dEff, clear: zc - m.g(dEff), H1: sol.x[0], Tm: sol.x[2], phi: o.phi, kc: kc, a: a };
+  }
+
   function capacityAt(m, L0, dd) {
     const c = m.cfg, Pmax = c.Pmax;
     function ok(P) {
       const s = stateAt(m, L0, dd, P);
-      return !!s && s.maxT <= c.Tdes && (s.clear - c.tag) >= c.minClear;
+      return !!s && s.maxT <= c.Tdes && (s.clear - c.tag) >= c.minClear && !(c.TmMax > 0 && s.Tm > c.TmMax);
     }
     if (!ok(0)) return 0;
     if (ok(Pmax)) return Pmax;
@@ -1166,7 +1290,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var n,r,i,a,
     const out = [];
     for (let k = 1; k < st.length; k++) {
       const Fv = st[k - 1].Vr - st[k].Vl;   // fuerza hacia abajo sobre el soporte
-      const Fh = st[k].H - st[k - 1].H;     // componente horizontal neta (hacia el ancla +)
+      const Fh = st[k].H - (st[k - 1].Hr || st[k - 1].H);     // componente horizontal neta (hacia el ancla +)
       out.push({ node: m.nodes[k], Fv: Fv, Fh: Fh, F: Math.hypot(Fv, Fh) });
     }
     return out;
@@ -1200,7 +1324,8 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var n,r,i,a,
       const row = {
         n: Math.round(dd / cfg.step) + 1, d: dd, ground: m.g(dd), net: net, toLanding: toLanding, op: op,
         tensionNet: sNet ? sNet.maxT : NaN,
-        limit: !sNet ? 'sin solución' : (sNet.maxT >= cfg.Tdes * 0.995 ? 'tensión' : (net >= cfg.Pmax ? 'sin límite' : 'holgura')),
+        limit: !sNet ? 'sin solución' : (sNet.maxT >= cfg.Tdes * 0.995 ? 'tensión' : (cfg.TmMax > 0 && sNet.Tm >= cfg.TmMax * 0.995 ? 'mainline' : (net >= cfg.Pmax ? 'sin límite' : 'holgura'))),
+        mainT: sOp && sOp.Tm ? sOp.Tm : NaN,
         tensionOp: sOp ? sOp.maxT : NaN,
         clearCarriage: sOp ? sOp.clear : NaN,
         clearLoad: sOp ? sOp.clear - cfg.tag : NaN,
@@ -1254,7 +1379,9 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var n,r,i,a,
   function shapeAt(m, L0, dd, P) {
     // P === null: cable solo (sin carro ni carga)
     const load = (P === null || P === undefined) ? null : loadAt(m, dd, m.cfg.Wc + P * fracFor(m, L0, dd));
-    const r = solveH(m, load, L0);
+    let r = null;
+    if (load && m.cfg.ml) { const q = stateML(m, L0, dd, P); if (q) r = { st: q.st }; }
+    if (!r) r = solveH(m, load, L0);
     if (!r || !r.st) return null;
     const pts = [];
     for (let k = 0; k < r.st.length; k++) {
@@ -1274,7 +1401,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var n,r,i,a,
   root.Skyline = {
     parseXYZ: parseXYZ, buildProfile: buildProfile, profileFromArrays: profileFromArrays,
     buildModel: buildModel, makeStations: makeStations, capacityAt: capacityAt, stateAt: stateAt,
-    analyze: analyze, shapeAt: shapeAt, makeGround: makeGround,
+    analyze: analyze, shapeAt: shapeAt, stateML: stateML, makeGround: makeGround,
     _internal: { chain: chain, lengthOf: lengthOf, solveH: solveH, loadAt: loadAt, cableZ: cableZ, spanFromH: spanFromH, spanFromT: spanFromT }
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.Skyline;
@@ -1307,7 +1434,7 @@ const n0 = v => nf(0).format(v), n1 = v => nf(1).format(v), n2 = v => nf(2).form
 /* ---------- Datos por defecto ---------- */
 const SEED_FUNDOS = [{"nombre": "EL BAJIO LOTE A", "activo": true, "rodales": [{"nombre": "199803", "vma": 0.38}, {"nombre": "199902", "vma": 0.47}, {"nombre": "199901", "vma": 0.48}, {"nombre": "199801", "vma": 0.54}]}, {"nombre": "HIJUELA LARGA Y OTROS", "activo": true, "rodales": [{"nombre": "199702", "vma": 1.25}, {"nombre": "199801", "vma": 1.25}]}, {"nombre": "JAUJA", "activo": true, "rodales": [{"nombre": "200105", "vma": 1.64}, {"nombre": "200409", "vma": 1}, {"nombre": "200405", "vma": 1}, {"nombre": "199802", "vma": 1.85}, {"nombre": "200002", "vma": 1.56}]}, {"nombre": "LOS ALPES HIJ 1", "activo": true, "rodales": [{"nombre": "199201", "vma": 1.14}, {"nombre": "199901", "vma": 1.14}, {"nombre": "200501", "vma": 0.53}, {"nombre": "200502", "vma": 0.74}, {"nombre": "200506", "vma": 0.53}, {"nombre": "200503", "vma": 0.53}]}, {"nombre": "EL OLIVILLO", "activo": false, "rodales": [{"nombre": "200401", "vma": 0.736}, {"nombre": "200601", "vma": 1.09}]}, {"nombre": "SANTA ROSA", "activo": false, "rodales": [{"nombre": "198801", "vma": 0.49}, {"nombre": "198802", "vma": 0.49}, {"nombre": "198803", "vma": 0.49}, {"nombre": "200501", "vma": 0.27}, {"nombre": "200502", "vma": 0.28}, {"nombre": "200504", "vma": 0.27}, {"nombre": "200505", "vma": 0.28}]}];
 const defConfig = () => ({ units:'metric', company:{ nombre:'', rut:'', direccion:'', telefono:'', correo:'' }, logo:null, firma:{ entrega:'', cargo:'' }, fundos:[],
-  defaults:{ step:10, minClear:0.5, opCap:3000, opRound:100, E:85, reserva:24, dens:803, margen:10, L0tol:0.2 } });
+  defaults:{ step:10, minClear:0.5, opCap:3000, opRound:100, E:85, reserva:24, dens:803, margen:5, L0tol:0.1, kd:0.45 } });
 const defEquipos = () => ({
   torres:[
     { id:'t-c', nombre:'Alpine · cable aéreo 7/8" (22 mm)', mastil:12, largo:450, ext:20, Tmax:12000, skyline:{diam:22,w:2.86,T:13200}, mainline:{diam:14,w:1.2,T:5930}, haulback:{diam:8,w:0.27,T:1593} },
@@ -1320,7 +1447,7 @@ const defEquipos = () => ({
   ]
 });
 const defSim = () => ({ prof:null, fname:'', header:{ fundo:'', cancha:'', perfil:'', rodal:'', vma:null, autor:(CFG && CFG.firma ? CFG.firma.entrega : '') || '' }, torreId:'t-c', carroId:'c-bere',
-  towerSt:2, tailSt:19, tailH:0, yardFromSt:3, yardToSt:13, supports:[], mastilOv:null, tag:null, lenMode:'auto', L0:null, treeLen:27, susp:'auto', frac:0.5, showTrees:true, bajador:false });
+  towerSt:2, tailSt:19, tailH:0, yardFromSt:3, yardToSt:13, supports:[], mastilOv:null, tag:null, lenMode:'auto', L0:null, treeLen:27, susp:'auto', frac:0.7, showTrees:true, bajador:false });
 CFG = defConfig(); EQ = defEquipos(); S = defSim();
 const R = { res:null, sel:0, token:0, timer:null };
 let PF = [];
@@ -1373,8 +1500,8 @@ window.addEventListener('hashchange', () => showTab(location.hash.replace('#',''
 const torreOf = Sx => (Sx.fz && Sx.fz.torre) || EQ.torres.find(t => t.id === Sx.torreId) || EQ.torres[0];
 const carroOf = Sx => (Sx.fz && Sx.fz.carro) || EQ.carros.find(c => c.id === Sx.carroId) || EQ.carros[0];
 const defsOf = Sx => (Sx.fz && Sx.fz.defs) || CFG.defaults;
-const margenOf = df => (df && df.margen != null && df.margen >= 0 && df.margen < 50) ? df.margen : 10;   // % que se descuenta a la tensión de diseño por la incertidumbre del modelo
-const L0tolOf = df => (df && df.L0tol != null && df.L0tol >= 0 && df.L0tol <= 3) ? df.L0tol : 0.2;
+const margenOf = df => (df && df.margen != null && df.margen >= 0 && df.margen < 50) ? df.margen : 5;   // % que se descuenta a la tensión de diseño por la incertidumbre del modelo
+const L0tolOf = df => (df && df.L0tol != null && df.L0tol >= 0 && df.L0tol <= 3) ? df.L0tol : 0.1;
 const tdesBase = t => (t.Tmax > 0 ? Math.min(t.skyline.T, t.Tmax) : t.skyline.T);
 const tdesOf = (t, df) => tdesBase(t) * (1 - margenOf(df) / 100);
 const torre = () => torreOf(S), carro = () => carroOf(S), effDef = () => defsOf(S);
@@ -1617,7 +1744,7 @@ function buildCfg(Sx){
   if (!(mastil > 0) || !Number.isFinite(tag) || tag < 0) return { error:'Revisa el mástil y el largo del tag.' };
   if (Sx.lenMode === 'manual' && !(Sx.L0 > 0)) return { error:'Escribe el largo sin estirar o vuelve a Optimizar.' };
   return { cfg:{ towerD:(Sx.towerSt-1)*step, tailD:(Sx.tailSt-1)*step, yardFrom:(Sx.yardFromSt-1)*step, yardTo:(Sx.yardToSt-1)*step,
-    towerH:mastil, tailH:Sx.tailH || 0, w:t.skyline.w, Tdes:tdesOf(t, df), L0tol:L0tolOf(df), bajador:!!Sx.bajador, E:df.E, Wc:c.peso, tag:tag, minClear:df.minClear, step:step,
+    towerH:mastil, tailH:Sx.tailH || 0, w:t.skyline.w, Tdes:tdesOf(t, df), L0tol:L0tolOf(df), ml:true, wm:(t.mainline && t.mainline.w > 0 ? t.mainline.w : 1.2), TmMax:(t.mainline && t.mainline.T > 0 ? t.mainline.T : 0), kd:(df.kd > 0 && df.kd < 2 ? df.kd : 0.45), bajador:!!Sx.bajador, E:df.E, Wc:c.peso, tag:tag, minClear:df.minClear, step:step,
     opCap:df.opCap, opRound:df.opRound, Pmax:15000, hoistMax:(c.hoistMax > 0 ? c.hoistMax : 0), hoistCap:hoistCapOf(c), treeLen:Sx.treeLen, susp:Sx.susp, frac:Sx.frac,
     supports:Sx.supports.map(s => ({ d:(s.st-1)*step, h:s.h })), L0:Sx.lenMode === 'manual' ? Sx.L0 : 0 } };
 }
@@ -1699,11 +1826,11 @@ function renderTrees(){
 }
 function renderTable(){
   const res = R.res, cfg = res.m.cfg, lu = U('len').u, fu = U('frc').u;
-  $('tbl').tHead.innerHTML = '<tr><th>Est.</th><th>Dist. (' + lu + ')</th><th>Terreno (' + lu + ')</th><th>Carga máx. (' + fu + ')</th><th>A torre (' + fu + ')</th><th>Operativa (' + fu + ')</th><th>Árboles</th><th>Tensión (' + fu + ')</th><th>Carro / piso (' + lu + ')</th><th>Carga / piso (' + lu + ')</th><th>Bajada garra, carro vacío (' + lu + ')</th><th>Suspensión</th><th>Límite</th></tr>';
+  $('tbl').tHead.innerHTML = '<tr><th>Est.</th><th>Dist. (' + lu + ')</th><th>Terreno (' + lu + ')</th><th>Carga máx. (' + fu + ')</th><th>A torre (' + fu + ')</th><th>Operativa (' + fu + ')</th><th>Árboles</th><th>Tensión (' + fu + ')</th><th>Tracción (' + fu + ')</th><th>Carro / piso (' + lu + ')</th><th>Carga / piso (' + lu + ')</th><th>Bajada garra, carro vacío (' + lu + ')</th><th>Suspensión</th><th>Límite</th></tr>';
   $('tbl').tBodies[0].innerHTML = res.rows.map((x,i) =>
     '<tr class="row' + (i === R.sel ? ' sel' : '') + '" data-i="' + i + '" tabindex="0">' +
     '<td>' + eN(x.n) + '</td><td>' + F('len', x.d) + '</td><td>' + F('len', x.ground) + '</td><td>' + F('frc', x.net) + '</td><td>' + F('frc', x.toLanding) + '</td>' +
-    '<td><b>' + F('frc', x.op) + '</b></td><td>' + (treesOf(x.op, S.header.vma) == null ? '–' : treesOf(x.op, S.header.vma)) + '</td><td>' + F('frc', x.tensionOp) + '</td>' +
+    '<td><b>' + F('frc', x.op) + '</b></td><td>' + (treesOf(x.op, S.header.vma) == null ? '–' : treesOf(x.op, S.header.vma)) + '</td><td>' + F('frc', x.tensionOp) + '</td><td>' + (isFinite(x.mainT) ? F('frc', x.mainT) : '–') + '</td>' +
     '<td' + (x.clearCarriage < cfg.tag + cfg.minClear - 0.05 ? ' class="low"' : '') + '>' + F('len', x.clearCarriage) + '</td>' +
     '<td' + (x.clearLoad < cfg.minClear - 0.05 ? ' class="low"' : '') + '>' + F('len', x.clearLoad) + '</td>' +
     '<td' + (res.hoistMax && x.hoistNeed > res.hoistMax ? ' class="low"' : (res.hoistMax && x.hoistNeed > res.hoistMax - 2 ? ' class="warnc"' : '')) + '>' + F('len', x.hoistNeed) + '</td>' +
@@ -1960,7 +2087,7 @@ function renderConfig(){
   const co = CFG.company;
   $('co-nombre').value = co.nombre; $('co-rut').value = co.rut; $('co-telefono').value = co.telefono; $('co-direccion').value = co.direccion; $('co-correo').value = co.correo;
   $('fi-entrega').value = CFG.firma.entrega; $('fi-cargo').value = CFG.firma.cargo;
-  $('d-step').value = fin('len', CFG.defaults.step); $('d-minClear').value = fin('len', CFG.defaults.minClear); $('d-reserva').value = fin('len', CFG.defaults.reserva != null ? CFG.defaults.reserva : 24); $('d-opCap').value = fin('frc', CFG.defaults.opCap); $('d-margen').value = String(margenOf(CFG.defaults)).replace('.',','); $('d-L0tol').value = fin('len', L0tolOf(CFG.defaults)); $('d-E').value = String(CFG.defaults.E).replace('.',','); $('d-dens').value = String(CFG.defaults.dens || 803).replace('.',',');
+  $('d-step').value = fin('len', CFG.defaults.step); $('d-minClear').value = fin('len', CFG.defaults.minClear); $('d-reserva').value = fin('len', CFG.defaults.reserva != null ? CFG.defaults.reserva : 24); $('d-opCap').value = fin('frc', CFG.defaults.opCap); $('d-margen').value = String(margenOf(CFG.defaults)).replace('.',','); $('d-L0tol').value = fin('len', L0tolOf(CFG.defaults)); $('d-kd').value = String(CFG.defaults.kd > 0 ? CFG.defaults.kd : 0.45).replace('.',','); $('d-E').value = String(CFG.defaults.E).replace('.',','); $('d-dens').value = String(CFG.defaults.dens || 803).replace('.',',');
   renderBrand();
 }
 function renderBrand(){
@@ -1981,6 +2108,7 @@ function defNum(id, key, kind, min){
 }
 defNum('d-step','step','len',2); defNum('d-reserva','reserva','len',0); defNum('d-minClear','minClear','len',0); defNum('d-opCap','opCap','frc',100);
 $('d-dens').addEventListener('change', () => { const v = parseFloat($('d-dens').value.replace(',','.')); if (Number.isFinite(v) && v >= 300 && v <= 1200){ CFG.defaults.dens = v; save(); schedule(0); } $('d-dens').value = String(CFG.defaults.dens).replace('.',','); });
+$('d-kd').addEventListener('change', () => { const v = parseFloat($('d-kd').value.replace(',','.')); if (Number.isFinite(v) && v > 0 && v < 2){ CFG.defaults.kd = v; save(); schedule(0); } $('d-kd').value = String(CFG.defaults.kd > 0 ? CFG.defaults.kd : 0.45).replace('.',','); });
 $('d-L0tol').addEventListener('change', () => { const v = pin('len', $('d-L0tol').value); if (Number.isFinite(v) && v >= 0 && v <= 3){ CFG.defaults.L0tol = v; save(); schedule(0); } $('d-L0tol').value = fin('len', L0tolOf(CFG.defaults)); });
 $('d-margen').addEventListener('change', () => { const v = parseFloat($('d-margen').value.replace(',','.')); if (Number.isFinite(v) && v >= 0 && v < 50){ CFG.defaults.margen = v; save(); schedule(0); } $('d-margen').value = String(margenOf(CFG.defaults)).replace('.',','); });
 $('d-E').addEventListener('change', () => { const v = parseFloat($('d-E').value.replace(',','.')); if (Number.isFinite(v) && v > 10){ CFG.defaults.E = v; save(); schedule(0); } $('d-E').value = String(CFG.defaults.E).replace('.',','); });
@@ -2185,7 +2313,7 @@ async function makePdf(it){
   // tabla por estación (angosta, a la izquierda) y columna de textos a la derecha
   doc.addPage(); head();
   const TW = 186, RX = M + TW + 6, RW = PW - M - RX, RH = 4.4;
-  const cols = [['Est.', '', 11, 'l'], ['Dist.', '(' + lu + ')', 15], ['Terreno', '(' + lu + ')', 17], ['Carga máx.', '(' + fu + ')', 17], ['Operativa', '(' + fu + ')', 17], ['Árboles', '', 13], ['Tensión', '(' + fu + ')', 17], ['Carro / piso', '(' + lu + ')', 17], ['Carga / piso', '(' + lu + ')', 17], ['Bajada', 'garra (' + lu + ')', 17], ['Susp.', '', 12], ['Límite', '', 16]];
+  const cols = [['Est.', '', 10, 'l'], ['Dist.', '(' + lu + ')', 14], ['Terreno', '(' + lu + ')', 15], ['Carga máx.', '(' + fu + ')', 16], ['Operativa', '(' + fu + ')', 16], ['Árboles', '', 11], ['Tensión', '(' + fu + ')', 15], ['Tracción', '(' + fu + ')', 15], ['Carro / piso', '(' + lu + ')', 16], ['Carga / piso', '(' + lu + ')', 16], ['Bajada', 'garra (' + lu + ')', 16], ['Susp.', '', 11], ['Límite', '', 15]];
   let y = M + 25;
   function thead(){
     doc.setFillColor(green[0], green[1], green[2]).rect(M, y, TW, 8, 'F'); doc.setFont('helvetica','bold').setFontSize(6.6).setTextColor(255, 255, 255);
@@ -2199,7 +2327,7 @@ async function makePdf(it){
   res.rows.forEach((r, i) => {
     if (y > PH - 14){ doc.addPage(); head(); y = M + 20; thead(); }
     if (i % 2) doc.setFillColor(soft[0], soft[1], soft[2]).rect(M, y, TW, RH, 'F');
-    const vals = [String(eN(r.n)), FL('len', r.d), FL('len', r.ground), FL('frc', r.net), FL('frc', r.op), (treesOf(r.op, h.vma) == null ? '–' : String(treesOf(r.op, h.vma))), FL('frc', r.tensionOp), FL('len', r.clearCarriage), FL('len', r.clearLoad), FL('len', r.hoistNeed), r.frac < 1 ? 'parcial' : 'total', r.limit];
+    const vals = [String(eN(r.n)), FL('len', r.d), FL('len', r.ground), FL('frc', r.net), FL('frc', r.op), (treesOf(r.op, h.vma) == null ? '–' : String(treesOf(r.op, h.vma))), FL('frc', r.tensionOp), (isFinite(r.mainT) ? FL('frc', r.mainT) : '–'), FL('len', r.clearCarriage), FL('len', r.clearLoad), FL('len', r.hoistNeed), r.frac < 1 ? 'parcial' : 'total', r.limit];
     let x = M;
     vals.forEach((v, k) => {
       doc.setFont('helvetica', k === 4 ? 'bold' : 'normal').setFontSize(k >= 10 ? 6.3 : 7);
