@@ -473,9 +473,12 @@ details li{margin:3px 0}
           <label>Holgura mínima carga/piso (<span class="u-len"></span>)<input type="text" inputmode="decimal" id="d-minClear"></label>
           <label>Cable extra para amarres (<span class="u-len"></span>)<input type="text" inputmode="decimal" id="d-reserva"></label>
           <label>Carga operativa máxima (<span class="u-frc"></span>)<input type="text" inputmode="decimal" id="d-opCap"></label>
+          <details style="grid-column:1/-1"><summary>Avanzado · calibración del modelo (no cambiar en terreno)</summary>
+          <div class="grid2" style="margin-top:8px">
           <label>Margen de seguridad del modelo (% de la tensión de diseño)<input type="text" inputmode="decimal" id="d-margen"></label>
           <label>Tolerancia del largo del cable, ± (<span class="u-len"></span>): el límite es el peor caso dentro de ese rango, 0 = sin tolerancia<input type="text" inputmode="decimal" id="d-L0tol"></label>
           <label>Arrastre de la carga sobre el suelo (coeficiente, calibrado con LoggerPC)<input type="text" inputmode="decimal" id="d-kd"></label>
+          </div></details>
           <label>Módulo elástico E (GPa)<input type="text" inputmode="decimal" id="d-E"></label>
           <label>Densidad de la madera (kg/m³)<input type="text" inputmode="decimal" id="d-dens"></label>
         </div>
@@ -1434,7 +1437,7 @@ const n0 = v => nf(0).format(v), n1 = v => nf(1).format(v), n2 = v => nf(2).form
 /* ---------- Datos por defecto ---------- */
 const SEED_FUNDOS = [{"nombre": "EL BAJIO LOTE A", "activo": true, "rodales": [{"nombre": "199803", "vma": 0.38}, {"nombre": "199902", "vma": 0.47}, {"nombre": "199901", "vma": 0.48}, {"nombre": "199801", "vma": 0.54}]}, {"nombre": "HIJUELA LARGA Y OTROS", "activo": true, "rodales": [{"nombre": "199702", "vma": 1.25}, {"nombre": "199801", "vma": 1.25}]}, {"nombre": "JAUJA", "activo": true, "rodales": [{"nombre": "200105", "vma": 1.64}, {"nombre": "200409", "vma": 1}, {"nombre": "200405", "vma": 1}, {"nombre": "199802", "vma": 1.85}, {"nombre": "200002", "vma": 1.56}]}, {"nombre": "LOS ALPES HIJ 1", "activo": true, "rodales": [{"nombre": "199201", "vma": 1.14}, {"nombre": "199901", "vma": 1.14}, {"nombre": "200501", "vma": 0.53}, {"nombre": "200502", "vma": 0.74}, {"nombre": "200506", "vma": 0.53}, {"nombre": "200503", "vma": 0.53}]}, {"nombre": "EL OLIVILLO", "activo": false, "rodales": [{"nombre": "200401", "vma": 0.736}, {"nombre": "200601", "vma": 1.09}]}, {"nombre": "SANTA ROSA", "activo": false, "rodales": [{"nombre": "198801", "vma": 0.49}, {"nombre": "198802", "vma": 0.49}, {"nombre": "198803", "vma": 0.49}, {"nombre": "200501", "vma": 0.27}, {"nombre": "200502", "vma": 0.28}, {"nombre": "200504", "vma": 0.27}, {"nombre": "200505", "vma": 0.28}]}];
 const defConfig = () => ({ units:'metric', company:{ nombre:'', rut:'', direccion:'', telefono:'', correo:'' }, logo:null, firma:{ entrega:'', cargo:'' }, fundos:[],
-  defaults:{ step:10, minClear:0.5, opCap:3000, opRound:100, E:85, reserva:24, dens:803, margen:5, L0tol:0.1, kd:0.45 } });
+  defaults:{ step:10, minClear:0.5, opCap:3000, opRound:100, E:85, reserva:24, dens:803, margen:5, L0tol:0.1, kd:0.45, calVer:2 } });
 const defEquipos = () => ({
   torres:[
     { id:'t-c', nombre:'Alpine · cable aéreo 7/8" (22 mm)', mastil:12, largo:450, ext:20, Tmax:12000, skyline:{diam:22,w:2.86,T:13200}, mainline:{diam:14,w:1.2,T:5930}, haulback:{diam:8,w:0.27,T:1593} },
@@ -1469,6 +1472,7 @@ function applySnapshot(d){
   if (!d || typeof d !== 'object') return false;
   if (d.config) CFG = Object.assign(defConfig(), d.config, { company:Object.assign(defConfig().company, d.config.company||{}), firma:Object.assign(defConfig().firma, d.config.firma||{}), defaults:Object.assign(defConfig().defaults, d.config.defaults||{}) });
   if (CFG.defaults.E === 90) CFG.defaults.E = 85;
+  if (!(CFG.defaults.calVer >= 2)){ CFG.defaults.margen = 5; CFG.defaults.L0tol = 0.1; CFG.defaults.kd = 0.45; CFG.defaults.calVer = 2; }   // calibración fija con LoggerPC (8 casos)
   if (d.equipos && Array.isArray(d.equipos.torres) && Array.isArray(d.equipos.carros)){
     EQ = d.equipos;
     const seed = defEquipos();
@@ -1643,6 +1647,11 @@ function treeRanges(rows, vma){
 }
 function treeRangesTxt(rg){ return rg.map(r => 'est. ' + r.a + (r.b > r.a ? ' a ' + r.b : '') + ': ' + (r.n >= 1 ? r.n + (r.n === 1 ? ' árbol' : ' árboles') : 'menos de 1 árbol')).join('  ·  '); }
 function clampSt(v){ return Math.min(nStations(), Math.max(1, Math.round(v))); }
+// Al mover la torre el madereo empieza una estación después; al mover el ancla termina una antes.
+function syncYard(key){
+  if (key === 'towerSt' && Number.isFinite(S.towerSt)){ S.yardFromSt = clampSt(S.towerSt + 1); bindVal('yardFromSt'); }
+  else if (key === 'tailSt' && Number.isFinite(S.tailSt)){ S.yardToSt = clampSt(S.tailSt - 1); bindVal('yardToSt'); }
+}
 function commit(key, v){
   const el = document.querySelector('[data-bind="' + key + '"]');
   const kind = el ? el.dataset.kind : (key.endsWith('.st') ? 'st' : 'len');
@@ -1655,6 +1664,7 @@ document.getElementById('sim-left').addEventListener('input', e => {
   el._dirty = true;
   if (!Number.isFinite(v)) return;
   if (kind === 'st') setPath(S, key, Math.round(v)); else setPath(S, key, v);
+  syncYard(key);
   schedule(260);
 });
 document.getElementById('sim-left').addEventListener('change', e => {
@@ -1663,6 +1673,7 @@ document.getElementById('sim-left').addEventListener('change', e => {
   el._dirty = false;
   const kind = el.dataset.kind; const v = kind === 'st' ? parseFloat(el.value) + ST_OFF : pin('len', el.value);
   if (Number.isFinite(v)) commit(key, v);
+  syncYard(key);
   if (/^supports\.\d+\.st$/.test(key)){ sortSupports(); renderSupports(); } else refreshBound(key);
   schedule(0);
 });
@@ -1678,6 +1689,7 @@ document.getElementById('sim-left').addEventListener('click', e => {
   if (!Number.isFinite(cur)) cur = 0;
   const stepLen = CFG.units === 'imperial' ? 0.3048 : 0.5;
   commit(key, kind === 'st' ? cur + dir : Math.max(0, cur + dir * stepLen));
+  syncYard(key);
   if (/^supports\.\d+\.st$/.test(key)){ sortSupports(); renderSupports(); } else refreshBound(key);
   schedule(180);
 });
