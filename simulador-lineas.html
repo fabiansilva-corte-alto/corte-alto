@@ -1404,7 +1404,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var n,r,i,a,
   root.Skyline = {
     parseXYZ: parseXYZ, buildProfile: buildProfile, profileFromArrays: profileFromArrays,
     buildModel: buildModel, makeStations: makeStations, capacityAt: capacityAt, stateAt: stateAt,
-    analyze: analyze, shapeAt: shapeAt, stateML: stateML, makeGround: makeGround,
+    analyze: analyze, shapeAt: shapeAt, stateML: stateML, supportForces: supportForces, makeGround: makeGround,
     _internal: { chain: chain, lengthOf: lengthOf, solveH: solveH, loadAt: loadAt, cableZ: cableZ, spanFromH: spanFromH, spanFromT: spanFromT }
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.Skyline;
@@ -1439,13 +1439,14 @@ const SEED_FUNDOS = [{"nombre": "EL BAJIO LOTE A", "activo": true, "rodales": [{
 const defConfig = () => ({ units:'metric', company:{ nombre:'', rut:'', direccion:'', telefono:'', correo:'' }, logo:null, firma:{ entrega:'', cargo:'' }, fundos:[],
   defaults:{ step:10, minClear:0.5, opCap:3000, opRound:100, E:85, reserva:24, dens:803, margen:5, L0tol:0.1, kd:0.45, calVer:2 } });
 const defEquipos = () => ({
+  ver:2,
   torres:[
-    { id:'t-c', nombre:'Alpine · cable aéreo 7/8" (22 mm)', mastil:12, largo:450, ext:20, Tmax:12000, skyline:{diam:22,w:2.86,T:13200}, mainline:{diam:14,w:1.2,T:5930}, haulback:{diam:8,w:0.27,T:1593} },
+    { id:'t-c', nombre:'Alpine · cable aéreo 13/16" (20,6 mm), K Forestop', mastil:12, largo:450, ext:20, Tmax:12000, skyline:{diam:20.6,w:2.37,T:13620}, mainline:{diam:14.3,w:1.16,T:6570}, haulback:{diam:8,w:0.27,T:1593} },
     { id:'t-a', nombre:'Alpine · cable 20 mm (LoggerPC)', mastil:12, largo:450, ext:20, skyline:{diam:20,w:2.4,T:13000}, mainline:{diam:13,w:0.9,T:6500}, haulback:{diam:12,w:0.42,T:4022} },
     { id:'t-b', nombre:'Alpine · cable 22 mm (Huequecura)', mastil:12, largo:450, ext:20, skyline:{diam:22,w:2.8,T:15000}, mainline:{diam:14,w:1.2,T:6570}, haulback:{diam:8,w:0.27,T:1593} }
   ],
   carros:[
-    { id:'c-bere', nombre:'Bereuter MGW-3045 con garra', tipo:'garra', peso:1350, tag:2, hoistMax:30, hoist:{ diam:null, mbl:null, sf:null, partes:1 } },
+    { id:'c-bere', nombre:'Bereuter MGW-3045 con garra', tipo:'garra', peso:1350, tag:2, hoistMax:30, hoist:{ diam:12.7, mbl:15700, sf:3, partes:2 } },
     { id:'c-wyssen', nombre:'Wyssen con estroberos (peso por confirmar)', tipo:'estroberos', peso:0, tag:2, hoistMax:0, hoist:{ diam:null, mbl:null, sf:null, partes:1 } }
   ]
 });
@@ -1478,6 +1479,12 @@ function applySnapshot(d){
     const seed = defEquipos();
     if (!EQ.torres.some(t => t.id === 't-c')) EQ.torres.unshift(seed.torres[0]);
     EQ.carros.forEach(c => { if (c.id === 'c-bere' && c.peso === 1300) c.peso = 1350; });
+    if (!(EQ.ver >= 2)){   // datos reales de cables (ficha técnica Küpfer K Forestop): aéreo 13/16", tracción 9/16", izaje 1/2"
+      const sd = defEquipos(), tc = EQ.torres.find(t => t.id === 't-c'), tcs = sd.torres.find(t => t.id === 't-c');
+      if (tc && tcs){ tc.nombre = tcs.nombre; tc.skyline = tcs.skyline; tc.mainline = tcs.mainline; }
+      const cb = EQ.carros.find(c => c.id === 'c-bere'); if (cb) cb.hoist = { diam:12.7, mbl:15700, sf:3, partes:2 };
+      EQ.ver = 2;
+    }
   }
   if (d.sim){
     S = Object.assign(defSim(), d.sim, { header:Object.assign(defSim().header, d.sim.header||{}) });
