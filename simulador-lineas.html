@@ -1437,7 +1437,7 @@ const n0 = v => nf(0).format(v), n1 = v => nf(1).format(v), n2 = v => nf(2).form
 /* ---------- Datos por defecto ---------- */
 const SEED_FUNDOS = [{"nombre": "EL BAJIO LOTE A", "activo": true, "rodales": [{"nombre": "199803", "vma": 0.38}, {"nombre": "199902", "vma": 0.47}, {"nombre": "199901", "vma": 0.48}, {"nombre": "199801", "vma": 0.54}]}, {"nombre": "HIJUELA LARGA Y OTROS", "activo": true, "rodales": [{"nombre": "199702", "vma": 1.25}, {"nombre": "199801", "vma": 1.25}]}, {"nombre": "JAUJA", "activo": true, "rodales": [{"nombre": "200105", "vma": 1.64}, {"nombre": "200409", "vma": 1}, {"nombre": "200405", "vma": 1}, {"nombre": "199802", "vma": 1.85}, {"nombre": "200002", "vma": 1.56}]}, {"nombre": "LOS ALPES HIJ 1", "activo": true, "rodales": [{"nombre": "199201", "vma": 1.14}, {"nombre": "199901", "vma": 1.14}, {"nombre": "200501", "vma": 0.53}, {"nombre": "200502", "vma": 0.74}, {"nombre": "200506", "vma": 0.53}, {"nombre": "200503", "vma": 0.53}]}, {"nombre": "EL OLIVILLO", "activo": false, "rodales": [{"nombre": "200401", "vma": 0.736}, {"nombre": "200601", "vma": 1.09}]}, {"nombre": "SANTA ROSA", "activo": false, "rodales": [{"nombre": "198801", "vma": 0.49}, {"nombre": "198802", "vma": 0.49}, {"nombre": "198803", "vma": 0.49}, {"nombre": "200501", "vma": 0.27}, {"nombre": "200502", "vma": 0.28}, {"nombre": "200504", "vma": 0.27}, {"nombre": "200505", "vma": 0.28}]}];
 const defConfig = () => ({ units:'metric', company:{ nombre:'', rut:'', direccion:'', telefono:'', correo:'' }, logo:null, firma:{ entrega:'', cargo:'' }, fundos:[],
-  defaults:{ step:10, minClear:0.5, opCap:3000, opRound:100, E:85, reserva:24, dens:803, margen:5, L0tol:0.1, kd:0.45, calVer:2 } });
+  defaults:{ step:10, minClear:0.5, opCap:3000, opRound:100, E:85, reserva:24, dens:803, margen:10, L0tol:0.1, kd:0.45, calVer:3 } });
 const defEquipos = () => ({
   ver:3,
   torres:[
@@ -1473,7 +1473,7 @@ function applySnapshot(d){
   if (!d || typeof d !== 'object') return false;
   if (d.config) CFG = Object.assign(defConfig(), d.config, { company:Object.assign(defConfig().company, d.config.company||{}), firma:Object.assign(defConfig().firma, d.config.firma||{}), defaults:Object.assign(defConfig().defaults, d.config.defaults||{}) });
   if (CFG.defaults.E === 90) CFG.defaults.E = 85;
-  if (!(CFG.defaults.calVer >= 2)){ CFG.defaults.margen = 5; CFG.defaults.L0tol = 0.1; CFG.defaults.kd = 0.45; CFG.defaults.calVer = 2; }   // calibración fija con LoggerPC (8 casos)
+  if (!(CFG.defaults.calVer >= 3)){ CFG.defaults.margen = 10; CFG.defaults.L0tol = 0.1; CFG.defaults.kd = 0.45; CFG.defaults.calVer = 3; }   // calibración fija con LoggerPC (8 casos)
   if (d.equipos && Array.isArray(d.equipos.torres) && Array.isArray(d.equipos.carros)){
     EQ = d.equipos;
     const seed = defEquipos();
@@ -1516,10 +1516,12 @@ window.addEventListener('hashchange', () => showTab(location.hash.replace('#',''
 const torreOf = Sx => (Sx.fz && Sx.fz.torre) || EQ.torres.find(t => t.id === Sx.torreId) || EQ.torres[0];
 const carroOf = Sx => (Sx.fz && Sx.fz.carro) || EQ.carros.find(c => c.id === Sx.carroId) || EQ.carros[0];
 const defsOf = Sx => (Sx.fz && Sx.fz.defs) || CFG.defaults;
-const margenOf = df => (df && df.margen != null && df.margen >= 0 && df.margen < 50) ? df.margen : 5;   // % que se descuenta a la tensión de diseño por la incertidumbre del modelo
+const margenOf = df => (df && df.margen != null && df.margen >= 0 && df.margen < 50) ? df.margen : 10;   // % que se descuenta a la tensión de diseño por la incertidumbre del modelo
 const L0tolOf = df => (df && df.L0tol != null && df.L0tol >= 0 && df.L0tol <= 3) ? df.L0tol : 0.1;
 const tdesBase = t => (t.Tmax > 0 ? Math.min(t.skyline.T, t.Tmax) : t.skyline.T);
-const tdesOf = (t, df) => tdesBase(t) * (1 - margenOf(df) / 100);
+const MARG_SOP = 5, SF_SOP = 1.2;   // margen extra (puntos %) en líneas con soportes y factor sobre las fuerzas en los soportes (calibrado con LoggerPC, cancha 8 perfil 5)
+const margenEff = (df, n) => margenOf(df) + (n > 0 ? MARG_SOP : 0);
+const tdesOf = (t, df, n) => tdesBase(t) * (1 - margenEff(df, n) / 100);
 const torre = () => torreOf(S), carro = () => carroOf(S), effDef = () => defsOf(S);
 const eff = { mastil:() => S.mastilOv != null ? S.mastilOv : (torre() ? torre().mastil : NaN), tag:() => S.tag != null ? S.tag : (carro() ? carro().tag : NaN) };
 const nStations = () => S.prof ? Math.floor(S.prof.total / effDef().step + 1e-9) + 1 : 1;
@@ -1645,7 +1647,7 @@ $('tail-raised').addEventListener('change', e => {
 });
 function renderSummary(){
   const t = torre(), c = carro(); if (!t || !c){ $('sum-equip').textContent = ''; return; }
-  $('sum-equip').textContent = 'Cable ' + F('mpl', t.skyline.w) + ' ' + U('mpl').u + ' · tensión de diseño ' + F('frc', tdesBase(t)) + ' ' + U('frc').u + (t.Tmax > 0 && t.Tmax < t.skyline.T ? ' (límite de la torre)' : '') + (margenOf(effDef()) > 0 ? ' · se calcula con ' + F('frc', tdesOf(t, effDef())) + ' ' + U('frc').u + ' (margen del modelo ' + nf(1).format(margenOf(effDef())) + ' %)' : '') + ' · carro ' + F('frc', c.peso) + ' ' + U('frc').u;
+  $('sum-equip').textContent = 'Cable ' + F('mpl', t.skyline.w) + ' ' + U('mpl').u + ' · tensión de diseño ' + F('frc', tdesBase(t)) + ' ' + U('frc').u + (t.Tmax > 0 && t.Tmax < t.skyline.T ? ' (límite de la torre)' : '') + (margenEff(effDef(), S.supports.length) > 0 ? ' · se calcula con ' + F('frc', tdesOf(t, effDef(), S.supports.length)) + ' ' + U('frc').u + ' (margen del modelo ' + nf(1).format(margenEff(effDef(), S.supports.length)) + ' %)' : '') + ' · carro ' + F('frc', c.peso) + ' ' + U('frc').u;
 }
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch])); }
 
@@ -1768,7 +1770,7 @@ function buildCfg(Sx){
   if (!(mastil > 0) || !Number.isFinite(tag) || tag < 0) return { error:'Revisa el mástil y el largo del tag.' };
   if (Sx.lenMode === 'manual' && !(Sx.L0 > 0)) return { error:'Escribe el largo sin estirar o vuelve a Optimizar.' };
   return { cfg:{ towerD:(Sx.towerSt-1)*step, tailD:(Sx.tailSt-1)*step, yardFrom:(Sx.yardFromSt-1)*step, yardTo:(Sx.yardToSt-1)*step,
-    towerH:mastil, tailH:Sx.tailH || 0, w:t.skyline.w, Tdes:tdesOf(t, df), L0tol:L0tolOf(df), ml:true, wm:(t.mainline && t.mainline.w > 0 ? t.mainline.w : 1.2), TmMax:(t.mainline && t.mainline.T > 0 ? t.mainline.T : 0), kd:(df.kd > 0 && df.kd < 2 ? df.kd : 0.45), bajador:!!Sx.bajador, E:df.E, Wc:c.peso, tag:tag, minClear:df.minClear, step:step,
+    towerH:mastil, tailH:Sx.tailH || 0, w:t.skyline.w, Tdes:tdesOf(t, df, Sx.supports.length), L0tol:L0tolOf(df), ml:true, wm:(t.mainline && t.mainline.w > 0 ? t.mainline.w : 1.2), TmMax:(t.mainline && t.mainline.T > 0 ? t.mainline.T : 0), kd:(df.kd > 0 && df.kd < 2 ? df.kd : 0.45), bajador:!!Sx.bajador, E:df.E, Wc:c.peso, tag:tag, minClear:df.minClear, step:step,
     opCap:df.opCap, opRound:df.opRound, Pmax:15000, hoistMax:(c.hoistMax > 0 ? c.hoistMax : 0), hoistCap:hoistCapOf(c), treeLen:Sx.treeLen, susp:Sx.susp, frac:Sx.frac,
     supports:Sx.supports.map(s => ({ d:(s.st-1)*step, h:s.h })), L0:Sx.lenMode === 'manual' ? Sx.L0 : 0 } };
 }
@@ -1888,7 +1890,7 @@ function renderSupportsResult(){
   const res = R.res, box = $('sup-body'), step = res.m.cfg.step, lu = U('len').u, fu = U('frc').u;
   if (!res.supports.length){ box.innerHTML = '<p class="hint" style="margin:0">Esta línea es directa, sin soportes. Agrega uno en el paso 3 y verás aquí la fuerza que le llega.</p>'; return; }
   box.innerHTML = '<div class="tablewrap"><table><thead><tr><th>Soporte</th><th>Estación</th><th>Altura (' + lu + ')</th><th>Fuerza vertical máx. (' + fu + ')</th><th>Fuerza total máx. (' + fu + ')</th><th>Con el carro en est.</th></tr></thead><tbody>' +
-    res.supports.map((s,i) => '<tr><td>' + (i+1) + '</td><td>' + (Math.round(s.node.d / step)) + '</td><td>' + F('len', s.node.h) + '</td><td><b>' + F('frc', s.Fv) + '</b></td><td>' + F('frc', s.F) + '</td><td>' + (s.atStation != null ? Math.round(s.atStation / step) + 1 : '—') + '</td></tr>').join('') +
+    res.supports.map((s,i) => '<tr><td>' + (i+1) + '</td><td>' + (Math.round(s.node.d / step)) + '</td><td>' + F('len', s.node.h) + '</td><td><b>' + F('frc', s.Fv * SF_SOP) + '</b></td><td>' + F('frc', s.F * SF_SOP) + '</td><td>' + (s.atStation != null ? Math.round(s.atStation / step) + 1 : '—') + '</td></tr>').join('') +
     '</tbody></table></div>' + (S.header.vma > 0 ? (S.header.vma > 0 && S.header.vma <= 0.6 ? '<p class="hint" style="color:var(--warn)"><b>Recomendación:</b> con VMA ' + nf(3).format(S.header.vma) + ' (igual o menor a 0,6) usar canillera protectora en los árboles soporte, como en la pág. 89 del manual.</p>' : '') + '<p class="hint">Soporte artificial o tutor: cortarlo a la altura del soporte más 2 m, y sacar los 2 primeros ciclos con el 50 % de la carga.</p>' + '<p class="hint">Rodal ' + esc(S.header.rodal || '—') + ' · VMA ' + nf(3).format(S.header.vma) + ' m³/árbol. Es el dato de referencia del árbol de soporte; aún no hay una regla que lo compare con la fuerza.</p>' : '<p class="hint">Elige el rodal en el paso 1 para tener el VMA como referencia del árbol de soporte.</p>') + '<p class="hint">Es la fuerza del cable con la carga operativa sugerida en cada estación, y se informa la más alta. Compárala con lo que aguanta el árbol según el VMA del rodal.</p>';
 }
 
@@ -2324,7 +2326,7 @@ async function makePdf(it){
   row(M + 17, [['FUNDO', h.fundo], ['CANCHA', h.cancha], ['PERFIL N°', h.perfil], ['RODAL', h.rodal], ['VMA (m³/árbol)', h.vma > 0 ? nf(2).format(h.vma) : ''], ['HECHO POR', h.autor], ['FECHA', new Date().toLocaleDateString('es-CL')]]);
   const sups = Sx.supports.map(s => 'est. ' + eN(s.st) + ' a ' + FL('len', s.h) + ' ' + lu).join(' · ') || 'sin soportes';
   const suspTxt = Sx.susp === 'auto' ? 'automática' : Sx.susp === 'partial' ? 'parcial (' + nf(2).format(Sx.frac) + ')' : 'total';
-  row(M + 31, [['TORRE', t.nombre + ' · mástil ' + FL('len', cfg.towerH) + ' ' + lu], ['CABLE CARRIL', FL('mpl', t.skyline.w) + ' ' + U('mpl').u + ' · trabajo ' + FL('frc', tdesOf(t, defsOf(Sx))) + ' ' + fu], ['CARRO', c.nombre + ' · ' + FL('frc', c.peso) + ' ' + fu], ['CARGA', 'árbol ' + FL('len', cfg.treeLen) + ' ' + lu + ' · susp. ' + suspTxt],
+  row(M + 31, [['TORRE', t.nombre + ' · mástil ' + FL('len', cfg.towerH) + ' ' + lu], ['CABLE CARRIL', FL('mpl', t.skyline.w) + ' ' + U('mpl').u + ' · trabajo ' + FL('frc', tdesOf(t, defsOf(Sx), Sx.supports.length)) + ' ' + fu], ['CARRO', c.nombre + ' · ' + FL('frc', c.peso) + ' ' + fu], ['CARGA', 'árbol ' + FL('len', cfg.treeLen) + ' ' + lu + ' · susp. ' + suspTxt],
     ['TORRE / ANCLA', 'est. ' + eN(Sx.towerSt) + ' / est. ' + eN(Sx.tailSt) + (cfg.tailH ? ' (ancla a ' + FL('len', cfg.tailH) + ' ' + lu + ')' : '')], ['MADEREO', 'est. ' + eN(Sx.yardFromSt) + ' a est. ' + eN(Sx.yardToSt)], ['SOPORTES', sups]]);
   const hoistMax = Math.max.apply(null, res.rows.map(x => x.hoistNeed));
   row(M + 45, [['CARGA LÍMITE (' + fu + ')', FL('frc', res.limitP)], ['CARGA OPERATIVA SUGERIDA (' + fu + ')', FL('frc', res.opSuggested)], ['LARGO DEL CABLE SIN ESTIRAR (' + lu + ')', FL('len', res.L0)], ['BAJADA MÁX. DE LA GARRA (' + lu + ')', FL('len', hoistMax) + (cfg.hoistMax ? ' de ' + FL('len', cfg.hoistMax) : '')], ['ESTACIÓN CRÍTICA', eN(res.limitStation.n) + ' · limita por ' + res.limitStation.limit]]);
@@ -2333,7 +2335,7 @@ async function makePdf(it){
   doc.addImage(img, 'JPEG', M + (cw - cwFit) / 2, M + 60, cwFit, chh);
   doc.setFont('helvetica','normal').setFontSize(7).setTextColor(grey[0], grey[1], grey[2]);
   doc.text('Cable con carga en la estación crítica (' + eN(res.limitStation.n) + '). Los árboles se dibujan colgando de la garra en cada estación.', M, M + 60 + chh + 4);
-  doc.text('Tensión de trabajo ' + FL('frc', tdesOf(t, defsOf(Sx))) + ' ' + fu + ' = tensión de diseño ' + FL('frc', tdesBase(t)) + ' ' + fu + (t.Tmax > 0 && t.Tmax < t.skyline.T ? ' (límite del tambor de la torre)' : '') + ' menos ' + nf(1).format(margenOf(defsOf(Sx))) + ' % de margen de seguridad del modelo.', M, M + 60 + chh + 8);
+  doc.text('Tensión de trabajo ' + FL('frc', tdesOf(t, defsOf(Sx), Sx.supports.length)) + ' ' + fu + ' = tensión de diseño ' + FL('frc', tdesBase(t)) + ' ' + fu + (t.Tmax > 0 && t.Tmax < t.skyline.T ? ' (límite del tambor de la torre)' : '') + ' menos ' + nf(1).format(margenEff(defsOf(Sx), Sx.supports.length)) + ' % de margen de seguridad del modelo' + (Sx.supports.length ? ' (incluye ' + MARG_SOP + ' % adicional por soportes); fuerzas sobre los soportes con +' + Math.round((SF_SOP-1)*100) + ' % de seguridad.' : '.'), M, M + 60 + chh + 8);
   // tabla por estación (angosta, a la izquierda) y columna de textos a la derecha
   doc.addPage(); head();
   const TW = 186, RX = M + TW + 6, RW = PW - M - RX, RH = 4.4;
@@ -2378,7 +2380,7 @@ async function makePdf(it){
     para('FUERZA SOBRE LOS SOPORTES', 9, true, ink, 1.5);
     res.supports.forEach((sp, i) => {
       para('Soporte ' + (i + 1) + ' · est. ' + eN(Math.round(sp.node.d / cfg.step) + 1) + ' · altura ' + FL('len', sp.node.h) + ' ' + lu, 7.5, true, ink, 0.4);
-      para('Fuerza vertical máx. ' + FL('frc', sp.Fv) + ' ' + fu + ' · total máx. ' + FL('frc', sp.F) + ' ' + fu, 7.5, false, ink, 1.6);
+      para('Fuerza vertical máx. ' + FL('frc', sp.Fv * SF_SOP) + ' ' + fu + ' · total máx. ' + FL('frc', sp.F * SF_SOP) + ' ' + fu, 7.5, false, ink, 1.6);
     });
     ry += 1.5;
     const vmaP = Sx.header.vma;
