@@ -1439,14 +1439,14 @@ const SEED_FUNDOS = [{"nombre": "EL BAJIO LOTE A", "activo": true, "rodales": [{
 const defConfig = () => ({ units:'metric', company:{ nombre:'', rut:'', direccion:'', telefono:'', correo:'' }, logo:null, firma:{ entrega:'', cargo:'' }, fundos:[],
   defaults:{ step:10, minClear:0.5, opCap:3000, opRound:100, E:85, reserva:24, dens:803, margen:5, L0tol:0.1, kd:0.45, calVer:2 } });
 const defEquipos = () => ({
-  ver:2,
+  ver:3,
   torres:[
-    { id:'t-c', nombre:'Alpine · cable aéreo 13/16" (20,6 mm), K Forestop', mastil:12, largo:450, ext:20, Tmax:12000, skyline:{diam:20.6,w:2.37,T:13620}, mainline:{diam:14.3,w:1.16,T:6570}, haulback:{diam:8,w:0.27,T:1593} },
+    { id:'t-c', nombre:'Alpine · cable aéreo 13/16" (20,6 mm), K Forestop', mastil:12, largo:450, ext:20, Tmax:15000, skyline:{diam:20.6,w:2.37,T:13620}, mainline:{diam:14.3,w:1.16,T:6570}, haulback:{diam:8,w:0.27,T:1593} },
     { id:'t-a', nombre:'Alpine · cable 20 mm (LoggerPC)', mastil:12, largo:450, ext:20, skyline:{diam:20,w:2.4,T:13000}, mainline:{diam:13,w:0.9,T:6500}, haulback:{diam:12,w:0.42,T:4022} },
     { id:'t-b', nombre:'Alpine · cable 22 mm (Huequecura)', mastil:12, largo:450, ext:20, skyline:{diam:22,w:2.8,T:15000}, mainline:{diam:14,w:1.2,T:6570}, haulback:{diam:8,w:0.27,T:1593} }
   ],
   carros:[
-    { id:'c-bere', nombre:'Bereuter MGW-3045 con garra', tipo:'garra', peso:1350, tag:2, hoistMax:30, hoist:{ diam:12.7, mbl:15700, sf:3, partes:2 } },
+    { id:'c-bere', nombre:'Bereuter MGW-3045 con garra', tipo:'garra', peso:1250, tag:2, hoistMax:30, hoist:{ diam:12.7, mbl:15700, sf:3, partes:2 } },
     { id:'c-wyssen', nombre:'Wyssen con estroberos (peso por confirmar)', tipo:'estroberos', peso:0, tag:2, hoistMax:0, hoist:{ diam:null, mbl:null, sf:null, partes:1 } }
   ]
 });
@@ -1484,6 +1484,11 @@ function applySnapshot(d){
       if (tc && tcs){ tc.nombre = tcs.nombre; tc.skyline = tcs.skyline; tc.mainline = tcs.mainline; }
       const cb = EQ.carros.find(c => c.id === 'c-bere'); if (cb) cb.hoist = { diam:12.7, mbl:15700, sf:3, partes:2 };
       EQ.ver = 2;
+    }
+    if (!(EQ.ver >= 3)){   // carro Bereuter 1.250 kg y tensión máxima de la torre 15 t (confirmados por el usuario)
+      const tc3 = EQ.torres.find(t => t.id === 't-c'); if (tc3) tc3.Tmax = 15000;
+      const cb3 = EQ.carros.find(c => c.id === 'c-bere'); if (cb3) cb3.peso = 1250;
+      EQ.ver = 3;
     }
   }
   if (d.sim){
