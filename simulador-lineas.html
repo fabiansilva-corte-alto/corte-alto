@@ -1437,7 +1437,7 @@ const n0 = v => nf(0).format(v), n1 = v => nf(1).format(v), n2 = v => nf(2).form
 /* ---------- Datos por defecto ---------- */
 const SEED_FUNDOS = [{"nombre": "EL BAJIO LOTE A", "activo": true, "rodales": [{"nombre": "199803", "vma": 0.38}, {"nombre": "199902", "vma": 0.47}, {"nombre": "199901", "vma": 0.48}, {"nombre": "199801", "vma": 0.54}]}, {"nombre": "HIJUELA LARGA Y OTROS", "activo": true, "rodales": [{"nombre": "199702", "vma": 1.25}, {"nombre": "199801", "vma": 1.25}]}, {"nombre": "JAUJA", "activo": true, "rodales": [{"nombre": "200105", "vma": 1.64}, {"nombre": "200409", "vma": 1}, {"nombre": "200405", "vma": 1}, {"nombre": "199802", "vma": 1.85}, {"nombre": "200002", "vma": 1.56}]}, {"nombre": "LOS ALPES HIJ 1", "activo": true, "rodales": [{"nombre": "199201", "vma": 1.14}, {"nombre": "199901", "vma": 1.14}, {"nombre": "200501", "vma": 0.53}, {"nombre": "200502", "vma": 0.74}, {"nombre": "200506", "vma": 0.53}, {"nombre": "200503", "vma": 0.53}]}, {"nombre": "EL OLIVILLO", "activo": false, "rodales": [{"nombre": "200401", "vma": 0.736}, {"nombre": "200601", "vma": 1.09}]}, {"nombre": "SANTA ROSA", "activo": false, "rodales": [{"nombre": "198801", "vma": 0.49}, {"nombre": "198802", "vma": 0.49}, {"nombre": "198803", "vma": 0.49}, {"nombre": "200501", "vma": 0.27}, {"nombre": "200502", "vma": 0.28}, {"nombre": "200504", "vma": 0.27}, {"nombre": "200505", "vma": 0.28}]}];
 const defConfig = () => ({ units:'metric', company:{ nombre:'', rut:'', direccion:'', telefono:'', correo:'' }, logo:null, firma:{ entrega:'', cargo:'' }, fundos:[],
-  defaults:{ step:10, minClear:0.5, opCap:3000, opRound:100, E:85, reserva:24, dens:803, margen:10, L0tol:0.1, kd:0.45, calVer:3 } });
+  defaults:{ step:10, minClear:0.5, opCap:3000, opRound:100, E:85, reserva:24, dens:803, margen:6, L0tol:0.1, kd:0.45, calVer:4 } });
 const defEquipos = () => ({
   ver:3,
   torres:[
@@ -1473,7 +1473,7 @@ function applySnapshot(d){
   if (!d || typeof d !== 'object') return false;
   if (d.config) CFG = Object.assign(defConfig(), d.config, { company:Object.assign(defConfig().company, d.config.company||{}), firma:Object.assign(defConfig().firma, d.config.firma||{}), defaults:Object.assign(defConfig().defaults, d.config.defaults||{}) });
   if (CFG.defaults.E === 90) CFG.defaults.E = 85;
-  if (!(CFG.defaults.calVer >= 3)){ CFG.defaults.margen = 10; CFG.defaults.L0tol = 0.1; CFG.defaults.kd = 0.45; CFG.defaults.calVer = 3; }   // calibración fija con LoggerPC (8 casos)
+  if (!(CFG.defaults.calVer >= 4)){ CFG.defaults.margen = 6; CFG.defaults.L0tol = 0.1; CFG.defaults.kd = 0.45; CFG.defaults.calVer = 4; }   // calibración fija con LoggerPC (8 casos)
   if (d.equipos && Array.isArray(d.equipos.torres) && Array.isArray(d.equipos.carros)){
     EQ = d.equipos;
     const seed = defEquipos();
@@ -1516,10 +1516,10 @@ window.addEventListener('hashchange', () => showTab(location.hash.replace('#',''
 const torreOf = Sx => (Sx.fz && Sx.fz.torre) || EQ.torres.find(t => t.id === Sx.torreId) || EQ.torres[0];
 const carroOf = Sx => (Sx.fz && Sx.fz.carro) || EQ.carros.find(c => c.id === Sx.carroId) || EQ.carros[0];
 const defsOf = Sx => (Sx.fz && Sx.fz.defs) || CFG.defaults;
-const margenOf = df => (df && df.margen != null && df.margen >= 0 && df.margen < 50) ? df.margen : 10;   // % que se descuenta a la tensión de diseño por la incertidumbre del modelo
+const margenOf = df => (df && df.margen != null && df.margen >= 0 && df.margen < 50) ? df.margen : 6;   // % que se descuenta a la tensión de diseño por la incertidumbre del modelo
 const L0tolOf = df => (df && df.L0tol != null && df.L0tol >= 0 && df.L0tol <= 3) ? df.L0tol : 0.1;
 const tdesBase = t => (t.Tmax > 0 ? Math.min(t.skyline.T, t.Tmax) : t.skyline.T);
-const MARG_SOP = 5, SF_SOP = 1.2;   // margen extra (puntos %) en líneas con soportes y factor sobre las fuerzas en los soportes (calibrado con LoggerPC, cancha 8 perfil 5)
+const MARG_SOP = 6, SF_SOP = 1.3;   // margen extra (puntos %) en líneas con soportes y factor sobre las fuerzas en los soportes (calibrado con LoggerPC, cancha 8 perfil 5)
 const margenEff = (df, n) => margenOf(df) + (n > 0 ? MARG_SOP : 0);
 const tdesOf = (t, df, n) => tdesBase(t) * (1 - margenEff(df, n) / 100);
 const torre = () => torreOf(S), carro = () => carroOf(S), effDef = () => defsOf(S);
@@ -1770,7 +1770,7 @@ function buildCfg(Sx){
   if (!(mastil > 0) || !Number.isFinite(tag) || tag < 0) return { error:'Revisa el mástil y el largo del tag.' };
   if (Sx.lenMode === 'manual' && !(Sx.L0 > 0)) return { error:'Escribe el largo sin estirar o vuelve a Optimizar.' };
   return { cfg:{ towerD:(Sx.towerSt-1)*step, tailD:(Sx.tailSt-1)*step, yardFrom:(Sx.yardFromSt-1)*step, yardTo:(Sx.yardToSt-1)*step,
-    towerH:mastil, tailH:Sx.tailH || 0, w:t.skyline.w, Tdes:tdesOf(t, df, Sx.supports.length), L0tol:L0tolOf(df), ml:true, wm:(t.mainline && t.mainline.w > 0 ? t.mainline.w : 1.2), TmMax:(t.mainline && t.mainline.T > 0 ? t.mainline.T : 0), kd:(df.kd > 0 && df.kd < 2 ? df.kd : 0.45), bajador:!!Sx.bajador, E:df.E, Wc:c.peso, tag:tag, minClear:df.minClear, step:step,
+    towerH:mastil, tailH:Sx.tailH || 0, w:t.skyline.w, Tdes:tdesOf(t, df, Sx.supports.length), TdesFull:tdesBase(t), L0tol:L0tolOf(df), ml:true, wm:(t.mainline && t.mainline.w > 0 ? t.mainline.w : 1.2), TmMax:(t.mainline && t.mainline.T > 0 ? t.mainline.T : 0), kd:(df.kd > 0 && df.kd < 2 ? df.kd : 0.45), bajador:!!Sx.bajador, E:df.E, Wc:c.peso, tag:tag, minClear:df.minClear, step:step,
     opCap:df.opCap, opRound:df.opRound, Pmax:15000, hoistMax:(c.hoistMax > 0 ? c.hoistMax : 0), hoistCap:hoistCapOf(c), treeLen:Sx.treeLen, susp:Sx.susp, frac:Sx.frac,
     supports:Sx.supports.map(s => ({ d:(s.st-1)*step, h:s.h })), L0:Sx.lenMode === 'manual' ? Sx.L0 : 0 } };
 }
@@ -1780,6 +1780,15 @@ function hoistCapOf(c){
 }
 function schedule(ms){ clearTimeout(R.timer); save(); $('calc-state').textContent = 'Calculando…'; R.timer = setTimeout(calculate, ms); }
 const ABORT = { abort:true };
+// El largo sin estirar se optimiza a la tensión de diseño completa (como LoggerPC, es el que se corta en terreno);
+// el margen de seguridad solo rebaja los límites de carga calculados con ese largo.
+async function analyzeFull(prof, cfg, opts){
+  if (!(cfg.L0 > 0) && cfg.TdesFull > 0){
+    const a0 = await Skyline.analyze(prof, Object.assign({}, cfg, { Tdes:cfg.TdesFull, L0tol:0 }), { yieldFn:opts && opts.yieldFn });
+    cfg = Object.assign({}, cfg, { L0:a0.L0 });
+  }
+  return Skyline.analyze(prof, cfg, opts);
+}
 async function calculate(){
   const my = ++R.token;
   const b = buildCfg();
@@ -1788,7 +1797,7 @@ async function calculate(){
   const bar = $('bar'), bi = $('bar-i'); bar.style.visibility = 'visible'; bi.style.width = '4%';
   $('results-body').classList.add('faint');
   try{
-    const res = await Skyline.analyze(S.prof, b.cfg, {
+    const res = await analyzeFull(S.prof, b.cfg, {
       onProgress: p => { if (my === R.token) bi.style.width = Math.round(p*100) + '%'; },
       yieldFn: async () => { await new Promise(ok => setTimeout(ok,0)); if (my !== R.token) throw ABORT; }
     });
@@ -2293,7 +2302,7 @@ async function makePdf(it){
   const Sx = Object.assign(defSim(), it.sim, { header:Object.assign(defSim().header, it.sim.header) });
   Sx.prof = Skyline.profileFromArrays(it.sim.prof.d, it.sim.prof.z);
   const b = buildCfg(Sx); if (b.error) throw new Error(b.error.replace(/<[^>]+>/g, ''));
-  const res = await Skyline.analyze(Sx.prof, b.cfg, {});
+  const res = await analyzeFull(Sx.prof, b.cfg, {});
   const cfg = res.m.cfg, h = Sx.header, df = defsOf(Sx), t = torreOf(Sx), c = carroOf(Sx), co = CFG.company, fi = CFG.firma;
   let crit = 0; res.rows.forEach((x, i) => { if (x.net < res.rows[crit].net) crit = i; });
   const cv = document.createElement('canvas'); paintChart(cv, 1100, 2, res, Sx.prof, crit, 1.5, true, true);
